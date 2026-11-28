@@ -9,6 +9,8 @@
 > **[PROCESSUS-APPLICATION.md](PROCESSUS-APPLICATION.md)** — Guide opérationnel transversal des processus : acteurs, étapes, contrôles, résultats et limites connues.
 >
 > **[LIAISONS-TABLES-BDD.md](LIAISONS-TABLES-BDD.md)** — Inventaire des tables Sequelize du backend et des relations entre elles.
+>
+> **[COMMUNICATION-API-EXTERNE.md](COMMUNICATION-API-EXTERNE.md)** — Procédure complète pour intégrer une application externe : OAuth/API, scopes, webhooks, idempotence, sécurité, tests et déploiement.
 
 ## Structure par Pôles
 

@@ -37,6 +37,7 @@ import PointageRealtimeService from './modules/inscription/services/PointageReal
 import HikvisionEnrollmentService from './modules/inscription/services/HikvisionEnrollmentService'
 import HikvisionAlertStreamService from './modules/inscription/services/HikvisionAlertStreamService'
 import { getDocumentsRoot, logStorageMountStatus } from './core/services/DocumentStorageService'
+import { ExternalWebhookService } from './modules/integration/services/ExternalWebhookService'
 
 // ── Dernière barrière de diagnostic (cf. audit erreurs silencieuses §28) ──
 // Ces handlers ne remplacent PAS la gestion locale des erreurs : ils garantissent
@@ -71,13 +72,27 @@ const SSL_CERT = process.env.SSL_CERT
 
 /** CORS Configuration */
 const corsOrigin = process.env.CORS_ORIGIN
-if (!corsOrigin) {
-    throw new Error('CORS_ORIGIN is required. Set it in your .env file.')
+const corsOrigins = String(process.env.CORS_ORIGINS || corsOrigin || '')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean)
+if (corsOrigins.length === 0) {
+    throw new Error('CORS_ORIGIN or CORS_ORIGINS is required. Set it in your .env file.')
 }
 var corsOptions = {
-    origin: corsOrigin,
+    origin: corsOrigins.length === 1 ? corsOrigins[0] : corsOrigins,
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-Requested-With',
+        'X-API-Key',
+        'X-Application-Id',
+        'X-Route-Key-ID',
+        'X-Route-Key',
+        'Idempotency-Key',
+        'X-Request-ID',
+    ],
     exposedHeaders: ['Content-Disposition', 'Content-Type']
 }
 
@@ -85,8 +100,8 @@ var corsOptions = {
 const helmetCspDirectives = helmet.contentSecurityPolicy.getDefaultDirectives();
 delete helmetCspDirectives['frame-ancestors'];
 const frameOrigins = ["'self'", "http://localhost:4200"]
-if (process.env.CORS_ORIGIN && !frameOrigins.includes(process.env.CORS_ORIGIN)) {
-  frameOrigins.push(process.env.CORS_ORIGIN)
+for (const origin of corsOrigins) {
+  if (!frameOrigins.includes(origin)) frameOrigins.push(origin)
 }
 helmetCspDirectives['frame-ancestors'] = frameOrigins;
 helmetCspDirectives['style-src'] = ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://fonts.gstatic.com"];
@@ -133,6 +148,10 @@ app.use('/media/profiles', express.static(path.resolve('public', 'auth', 'profil
 app.use('/media/scolarite/documents', Authenticate, express.static(path.resolve('public', 'scolarite', 'documents')))
 app.use('/media/inscription/bordereaux', express.static(path.resolve('public', 'inscription', 'bordereaux')))
 app.use('/media/elearning/cours', express.static(path.resolve('public', 'elearning', 'cours')))
+app.use('/partner-portal', express.static(path.resolve(__dirname, '..', 'partner-portal'), {
+    index: 'index.html',
+    setHeaders: (res) => res.setHeader('Cache-Control', 'no-store'),
+}))
 
 app.get('/logo-esa.png', (req, res) => {
   const filePath = path.resolve('public', 'logo-esa.png')
@@ -363,7 +382,7 @@ if (SSL_KEY && SSL_CERT && fs.existsSync(SSL_KEY) && fs.existsSync(SSL_CERT)) {
 
 /** Socket.io setup */
 const io = new SocketIOServer(server, {
-    cors: { origin: corsOrigin }
+    cors: { origin: corsOrigins }
 })
 app.set('io', io)
 PointageRealtimeService.initialize(io)
@@ -397,6 +416,11 @@ server.on("listening", async () => {
     // Database Connection initialisation
     const databaseConnection = DatabaseConnection.getInstance();
     await databaseConnection.init();
+    setInterval(() => {
+        void ExternalWebhookService.processPending().catch(error => {
+            console.error("[ExternalAPI] Traitement des webhooks impossible", error);
+        });
+    }, 30_000);
     HikvisionAlertStreamService.start();
     let hikvisionRecoveryInProgress = false;
     const resumeHikvisionEvents = async (): Promise<void> => {

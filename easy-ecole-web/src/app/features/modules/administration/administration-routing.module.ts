@@ -11,6 +11,7 @@ import { AuditLogsPageComponent } from './pages/audit-logs-page/audit-logs-page.
 import { ConfigurationPageComponent } from './pages/configuration-page/configuration-page.component';
 import { ComiteMembresPageComponent } from './pages/comite-membres-page/comite-membres-page.component';
 import { SitesPageComponent } from './pages/sites-page/sites-page.component';
+import { IntegrationsPageComponent } from './pages/integrations-page/integrations-page.component';
 
 const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
@@ -26,6 +27,7 @@ const routes: Routes = [
   { path: 'configuration', component: ConfigurationPageComponent },
   { path: 'comite-membres', component: ComiteMembresPageComponent },
   { path: 'sites', component: SitesPageComponent },
+  { path: 'integrations', component: IntegrationsPageComponent },
 ];
 
 @NgModule({

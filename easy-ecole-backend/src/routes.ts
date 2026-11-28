@@ -29,6 +29,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { getTmpDir } from './core/services/PdfStorageService';
+import ExternalApiRouter from './modules/integration/routers/ExternalApiRouter';
 const router = express.Router();
 
 router
@@ -82,6 +83,7 @@ router
             timestamp: new Date().toISOString(),
         });
     })
+    .use('/', ExternalApiRouter)
     .use('/auth', AuthRoutes)
     .use('/orientation', OrientationRoutes)
     .use('/inscription', InscriptionRoutes)

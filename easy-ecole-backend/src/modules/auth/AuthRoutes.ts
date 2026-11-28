@@ -11,6 +11,7 @@ import ComiteOrientationRouter from "./routers/ComiteOrientationRouter";
 import PermissionRouter from "./routers/PermissionRouter";
 import RoleRouter from "./routers/RoleRouter";
 import PersonnelAdministratifRouter from "./routers/PersonnelAdministratifRouter";
+import ExternalIntegrationRouter from "../integration/routers/ExternalIntegrationRouter";
 
 const router = express.Router();
 
@@ -25,5 +26,6 @@ router
     .use('/comite-orientation', [Authenticate], ComiteOrientationRouter)
     .use('/permissions', [Authenticate], PermissionRouter)
     .use('/roles', [Authenticate], RoleRouter)
+    .use('/integrations', [Authenticate], ExternalIntegrationRouter)
 
 export default router;

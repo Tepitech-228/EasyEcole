@@ -1,0 +1,184 @@
+<div class="flex justify-between items-start mb-8">
+  <app-header-title title="Applications partenaires" subtitle="Créer un compte partenaire et limiter son accès aux routes API autorisées"></app-header-title>
+  <button (click)="ouvrirCreation()" class="px-4 py-2 bg-green-600 text-white rounded-md text-sm font-semibold">
+    Nouvelle application
+  </button>
+</div>
+
+<app-loading-spinner *ngIf="loading"></app-loading-spinner>
+
+<div *ngIf="!loading" class="bg-white rounded-lg shadow border overflow-hidden">
+  <table class="min-w-full divide-y divide-gray-200">
+    <thead class="bg-gray-50">
+      <tr>
+        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Application</th>
+        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Environnement</th>
+        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Scopes</th>
+        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Quota/min</th>
+        <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Etat</th>
+        <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-200">
+      <tr *ngFor="let application of applications">
+        <td class="px-6 py-4">
+          <div class="font-medium text-gray-900">{{ application.name }}</div>
+          <div class="text-xs text-gray-500">{{ application.code }} · Compte : {{ application.partnerUsername || 'non configuré' }}</div>
+        </td>
+        <td class="px-6 py-4 text-sm">{{ application.environment }}</td>
+        <td class="px-6 py-4">
+          <div class="flex flex-wrap gap-1">
+            <span *ngFor="let scope of application.allowedScopes" class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs">{{ scope }}</span>
+          </div>
+        </td>
+        <td class="px-6 py-4 text-sm">{{ application.rateLimitPerMinute }}</td>
+        <td class="px-6 py-4">
+          <span [ngClass]="application.active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'"
+            class="px-2.5 py-1 rounded-full text-xs font-medium">
+            {{ application.active ? 'Actif' : 'Inactif' }}
+          </span>
+        </td>
+        <td class="px-6 py-4 text-right space-x-3">
+          <button (click)="chargerAudit(application)" class="text-blue-600 text-sm">Audit</button>
+          <button (click)="renouvelerMotDePasse(application)" class="text-amber-700 text-sm">Réinitialiser mot de passe</button>
+          <button (click)="renouvelerSecret(application)" class="text-purple-700 text-sm">Renouveler le secret</button>
+          <button (click)="basculer(application)" class="text-red-600 text-sm">
+            {{ application.active ? 'Désactiver' : 'Activer' }}
+          </button>
+        </td>
+      </tr>
+      <tr *ngIf="applications.length === 0">
+        <td colspan="6" class="px-6 py-12 text-center text-gray-500">Aucune application partenaire</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<div *ngIf="auditRows.length > 0" class="mt-6 bg-white rounded-lg shadow border p-4">
+  <h3 class="font-semibold mb-3">Derniers appels</h3>
+  <div class="space-y-2 max-h-64 overflow-auto">
+    <div *ngFor="let row of auditRows" class="text-xs text-gray-700 border-b pb-2">
+      {{ row.createdAt }} · {{ row.method }} {{ row.path }} · HTTP {{ row.httpStatus }} · {{ row.durationMs }} ms
+    </div>
+  </div>
+</div>
+
+<div *ngIf="showCreateModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 overflow-y-auto py-8">
+  <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-3xl mx-4">
+    <h3 class="text-lg font-semibold mb-4">Nouvelle application partenaire</h3>
+    <form [formGroup]="createForm" (ngSubmit)="creer()" class="space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Nom</label>
+          <input formControlName="name" class="w-full border rounded-md px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Code technique</label>
+          <input formControlName="code" placeholder="erp-finance" class="w-full border rounded-md px-3 py-2">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Identifiant de connexion partenaire</label>
+          <input formControlName="partnerUsername" autocomplete="off" class="w-full border rounded-md px-3 py-2">
+          <p class="mt-1 text-xs text-gray-500">3 à 100 caractères : lettres, chiffres, point, tiret ou souligné.</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Photo du partenaire (facultatif)</label>
+          <input type="file" accept="image/jpeg,image/png,image/webp" (change)="selectionnerPhoto($event)"
+            class="w-full border rounded-md px-3 py-2">
+          <p class="mt-1 text-xs text-gray-500">{{ partnerPhotoName || 'JPEG, PNG ou WebP, 2 Mo maximum.' }}</p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Environnement</label>
+          <select formControlName="environment" class="w-full border rounded-md px-3 py-2">
+            <option value="local">Local</option>
+            <option value="recette">Recette</option>
+            <option value="production">Production</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Quota par minute</label>
+          <input type="number" formControlName="rateLimitPerMinute" class="w-full border rounded-md px-3 py-2">
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium mb-2">Routes exactes à exposer</label>
+        <p class="text-xs text-gray-500 mb-2">Chaque route accorde uniquement le scope indiqué. Sans route sélectionnée, le compte ne pourra pas se connecter.</p>
+        <div class="space-y-2">
+          <button type="button" *ngFor="let route of routes" (click)="toggleRoute(route.path)"
+            [ngClass]="routeSelectionnee(route.path) ? 'border-blue-500 bg-blue-50' : 'border-gray-200 bg-white'"
+            class="w-full border rounded-md px-3 py-2 text-left">
+            <span class="font-mono text-xs font-semibold text-gray-700">{{ route.method }} {{ route.path }}</span>
+            <span class="block text-xs text-gray-500">{{ route.description }} · {{ route.scope }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium mb-2">Sites autorisés</label>
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+          <button type="button" *ngFor="let site of sites" (click)="toggleSite(+$any(site.id))"
+            [ngClass]="siteSelectionne(+$any(site.id)) ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700'"
+            class="px-3 py-2 rounded-md text-xs text-left">
+            {{ site.nom }}
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Adresses IP autorisées</label>
+          <textarea formControlName="allowedIpAddresses" rows="3" placeholder="Une adresse par ligne ou séparée par virgule"
+            class="w-full border rounded-md px-3 py-2"></textarea>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">URL du webhook</label>
+          <input formControlName="webhookUrl" placeholder="https://..." class="w-full border rounded-md px-3 py-2">
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-3">
+        <button type="button" (click)="fermerCreation()" class="px-4 py-2 border rounded-md">Annuler</button>
+        <button type="submit" [disabled]="saving" class="px-4 py-2 bg-green-600 text-white rounded-md">
+          {{ saving ? 'Création...' : 'Créer' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div *ngIf="showSecretModal" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60">
+  <div class="bg-white rounded-lg shadow-xl p-6 w-full max-w-xl mx-4">
+    <h3 class="text-lg font-semibold mb-3">Accès partenaire générés</h3>
+    <p class="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-3 mb-4">
+      Transmets ces accès au partenaire par un canal sécurisé. Le mot de passe et les clés ne seront plus affichés après fermeture.
+    </p>
+    <div class="space-y-3 text-sm">
+      <div>
+        <label class="block font-medium">Lien dédié au partenaire</label>
+        <code class="block break-all bg-gray-100 p-2 rounded">{{ generatedPartnerPortalUrl }}</code>
+      </div>
+      <div>
+        <label class="block font-medium">Identifiant</label>
+        <code class="block break-all bg-gray-100 p-2 rounded">{{ generatedPartnerUsername }}</code>
+      </div>
+      <div>
+        <label class="block font-medium">Mot de passe temporaire</label>
+        <code class="block break-all bg-gray-100 p-2 rounded">{{ generatedPartnerPassword }}</code>
+      </div>
+      <div *ngIf="generatedRouteKeys.length > 0">
+        <label class="block font-medium mb-2">Clés par route</label>
+        <div class="space-y-2">
+          <div *ngFor="let routeKey of generatedRouteKeys" class="bg-gray-100 p-2 rounded">
+            <div class="text-xs font-medium">{{ routeKey.route }}</div>
+            <code class="block break-all text-xs">ID: {{ routeKey.routeKeyId }}</code>
+            <code class="block break-all text-xs">Clé: {{ routeKey.routeKey }}</code>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="mt-5 text-right">
+      <button (click)="fermerSecrets()" class="px-4 py-2 bg-green-600 text-white rounded-md">J’ai enregistré les accès</button>
+    </div>
+  </div>
+</div>

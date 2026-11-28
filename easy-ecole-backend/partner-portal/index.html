@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Portail partenaire EasyEcole</title>
+  <style>
+    :root { color-scheme: light; font-family: Arial, sans-serif; color: #172033; background: #f3f6fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+    main { width: min(100%, 880px); }
+    .card { background: #fff; border: 1px solid #dfe5ee; border-radius: 12px; box-shadow: 0 8px 28px #14213d12; padding: 28px; }
+    h1 { margin: 0 0 8px; color: #002147; font-size: 24px; }
+    h2 { margin: 0 0 12px; font-size: 18px; }
+    p { line-height: 1.5; }
+    label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+    input { width: 100%; padding: 11px 12px; border: 1px solid #cbd4e1; border-radius: 6px; font-size: 14px; }
+    button { border: 0; border-radius: 6px; background: #002147; color: #fff; cursor: pointer; font-weight: 600; padding: 11px 16px; }
+    button:disabled { cursor: wait; opacity: .65; }
+    .muted { color: #5b6575; font-size: 14px; }
+    .error { color: #a61b1b; margin-top: 12px; }
+    .success { color: #17643b; margin-top: 12px; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .toolbar button { background: #536176; }
+    .partner-photo { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 2px solid #dfe5ee; }
+    .route { border: 1px solid #dfe5ee; border-radius: 8px; padding: 18px; margin-top: 14px; }
+    .route code { color: #002147; overflow-wrap: anywhere; }
+    .route button { margin-top: 14px; }
+    pre { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #111827; color: #e5e7eb; padding: 14px; border-radius: 6px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 560px) { .card { padding: 20px; } .toolbar { align-items: flex-start; flex-direction: column; } }
+  </style>
+  <script defer src="./portal.js"></script>
+</head>
+<body>
+  <main>
+    <section class="card" id="login-panel">
+      <h1>Portail partenaire EasyEcole</h1>
+      <p class="muted">Connectez-vous avec le compte fourni par l’administration. Ce portail ne donne accès qu’aux routes et aux clés autorisées pour votre partenaire.</p>
+      <form id="login-form" autocomplete="on">
+        <label for="username">Identifiant partenaire</label>
+        <input id="username" name="username" autocomplete="username" required>
+        <label for="password">Mot de passe</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <p><button id="login-button" type="submit">Se connecter</button></p>
+        <p class="error" id="login-error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="card" id="workspace" hidden>
+      <div class="toolbar">
+        <div>
+          <img id="partner-photo" class="partner-photo" alt="Photo du partenaire" hidden>
+          <h1 id="partner-name">Espace partenaire</h1>
+          <p class="muted">Session temporaire : elle expire après une heure. Chaque route exige aussi sa clé individuelle.</p>
+        </div>
+        <button id="logout-button" type="button">Se déconnecter</button>
+      </div>
+      <div id="route-list"></div>
+    </section>
+  </main>
+</body>
+</html>

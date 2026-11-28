@@ -14,6 +14,7 @@ import { ConfigurationPageComponent } from './pages/configuration-page/configura
 import { ComiteMembresPageComponent } from './pages/comite-membres-page/comite-membres-page.component';
 import { SitesPageComponent } from './pages/sites-page/sites-page.component';
 import { ReactiveFormsModule } from '@angular/forms';
+import { IntegrationsPageComponent } from './pages/integrations-page/integrations-page.component';
 
 @NgModule({
   declarations: [
@@ -28,6 +29,7 @@ import { ReactiveFormsModule } from '@angular/forms';
     ConfigurationPageComponent,
     ComiteMembresPageComponent,
     SitesPageComponent,
+    IntegrationsPageComponent,
   ],
   imports: [
     CommonModule,
