@@ -906,6 +906,16 @@
 
 .pointage-manual-actions { display: flex; justify-content: center; gap: 0.6rem; margin-top: 0.9rem; }
 
+.pointage-attendance-result {
+  border: 2px solid transparent;
+  border-radius: 22px;
+  padding: 1rem;
+
+  &--warning { border-color: #dc2626; background: #fee2e2; }
+  &--success { border-color: #047857; background: #d1fae5; }
+  &--settled { border-color: #2563eb; background: #dbeafe; }
+}
+
 .pointage-scanned-card {
   overflow: hidden;
   border: 1px solid var(--pt-border);
@@ -913,20 +923,17 @@
   background: #fff;
   animation: scaleIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  &--vert { border: 2px solid #047857; box-shadow: 0 0 0 4px rgba(4, 120, 87, 0.18); }
-  &--rouge { border-color: #fecaca; box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.06); }
+  &--vert { border: 2px solid #047857; background: #d1fae5; box-shadow: 0 0 0 4px rgba(4, 120, 87, 0.18); }
+  &--rouge { border: 2px solid #dc2626; background: #fee2e2; box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.12); }
+  &--bleu { border: 2px solid #2563eb; background: #dbeafe; box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16); }
 }
 
 .pointage-scanned-head {
   padding: 1.5rem 1.25rem 1.15rem;
   text-align: center;
-  background: radial-gradient(circle at 50% 0%, #f4f7ff, #fff 72%);
+  background: transparent;
 
   h4 { margin: 0; color: var(--pt-ink); font-size: 1.1rem; font-weight: 800; letter-spacing: -0.01em; }
-}
-
-.pointage-scanned-card--vert .pointage-scanned-head {
-  background: radial-gradient(circle at 50% 0%, #d1fae5, #fff 76%);
 }
 
 .pointage-scanned-photo-wrapper {
@@ -955,6 +962,7 @@
 
   &.avatar--vert { background: linear-gradient(135deg, #047857, #065f46); }
   &.avatar--rouge { background: linear-gradient(135deg, #ef4444, #dc2626); }
+  &.avatar--bleu { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
 }
 
 .pointage-scanned-role { margin: 0.15rem 0 0.2rem; color: var(--pt-soft); font-size: 0.74rem; text-transform: capitalize; }
@@ -985,10 +993,12 @@
   .dot { width: 6px; height: 6px; border-radius: 50%; }
   &--vert { color: #047857; background: #ecfdf5; box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.2); }
   &--rouge { color: #b91c1c; background: #fef2f2; box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.2); }
+  &--bleu { color: #1d4ed8; background: #eff6ff; box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.25); }
 }
 
 .pointage-scanned-badge--vert .dot { background: #10b981; }
 .pointage-scanned-badge--rouge .dot { background: #ef4444; }
+.pointage-scanned-badge--bleu .dot { background: #3b82f6; }
 
 .pointage-finance { padding: 0 1.25rem 1.25rem; }
 .pointage-finance--result {
@@ -1007,6 +1017,18 @@
     border-color: rgba(255, 255, 255, 0.45);
     h5 { color: #fff; }
   }
+}
+
+.pointage-finance--result-settled {
+  border-color: rgba(37, 99, 235, 0.35);
+  background: #dbeafe;
+
+  .pointage-finance-head {
+    border-color: rgba(37, 99, 235, 0.25);
+    h5 { color: #1e3a8a; }
+  }
+
+  .pointage-finance-status { color: #1d4ed8; background: #eff6ff; }
 }
 
 .pointage-finance--result-warning .pointage-finance-status,

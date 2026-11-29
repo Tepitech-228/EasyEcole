@@ -1097,6 +1097,9 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   get statutFinancierDernierPointage(): 'non-a-jour' | 'a-jour' | 'solde' {
     const situation = this.lastAttendanceSituationFinanciere
     if (!situation) return 'non-a-jour'
+    if (situation.statutPointage === 'bleu') return 'solde'
+    if (situation.statutPointage === 'rouge') return 'non-a-jour'
+    if (situation.statutPointage === 'vert') return 'a-jour'
     if (situation.sommeGlobale > 0 && situation.resteAPayer <= 0) return 'solde'
     return situation.estAJour ? 'a-jour' : 'non-a-jour'
   }
@@ -1409,7 +1412,13 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   }
 
   private displayScannedResult(res: any, playFeedback: boolean = true): void {
-    const autorise = res.statut === 'vert'
+    const statutSituation = res.situationFinanciere?.statutPointage
+    const statut = res.statut === 'rouge' || statutSituation === 'rouge'
+      ? 'rouge'
+      : res.statut === 'bleu' || statutSituation === 'bleu'
+        ? 'bleu'
+        : 'vert'
+    const autorise = statut !== 'rouge'
     if (playFeedback && !autorise) {
       this.playBeepRefus()
     } else if (playFeedback) {
@@ -1427,8 +1436,8 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
       nom: res.nom || 'Inconnu',
       prenoms: res.prenoms || '',
       role: res.role || 'apprenant',
-      statut: autorise ? 'vert' : 'rouge',
-      message: res.message || (autorise ? 'Accès autorisé' : 'Accès refusé'),
+      statut,
+      message: res.message || res.situationFinanciere?.messagePointage || (autorise ? 'Accès autorisé' : 'Accès refusé'),
       avertissementPaiement: res.avertissementPaiement || '',
       photo: res.photo || '',
       photoUrl: this.buildPhotoUrl(res.photo, res.photoType),

@@ -549,7 +549,7 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
           </div>
 
           <div *ngIf="scannedUser" class="pointage-scanned-card"
-                [ngClass]="scannedUser.statut === 'vert' ? 'pointage-scanned-card--vert' : 'pointage-scanned-card--rouge'">
+                [ngClass]="scannedUser.statut === 'rouge' ? 'pointage-scanned-card--rouge' : (scannedUser.statut === 'bleu' ? 'pointage-scanned-card--bleu' : 'pointage-scanned-card--vert')">
             <div class="pointage-scanned-head">
               <div *ngIf="scannedUser.photoUrl" class="pointage-scanned-photo-wrapper">
                 <img [src]="scannedUser.photoUrl" [alt]="'Photo de ' + scannedUser.nom"
@@ -557,7 +557,7 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
               </div>
               <div *ngIf="!scannedUser.photoUrl"
                 class="pointage-scanned-avatar"
-                [ngClass]="scannedUser.statut === 'vert' ? 'avatar--vert' : 'avatar--rouge'">
+                [ngClass]="scannedUser.statut === 'rouge' ? 'avatar--rouge' : (scannedUser.statut === 'bleu' ? 'avatar--bleu' : 'avatar--vert')">
                 {{ (scannedUser.nom || '?')[0] }}{{ (scannedUser.prenoms || '')[0] }}
               </div>
               <h4>{{ scannedUser.nom }} {{ scannedUser.prenoms }}</h4>
@@ -568,9 +568,9 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 {{ scannedUser.avertissementPaiement }}
               </p>
               <span class="pointage-scanned-badge"
-                  [ngClass]="scannedUser.statut === 'vert' ? 'pointage-scanned-badge--vert' : 'pointage-scanned-badge--rouge'">
+                  [ngClass]="scannedUser.statut === 'rouge' ? 'pointage-scanned-badge--rouge' : (scannedUser.statut === 'bleu' ? 'pointage-scanned-badge--bleu' : 'pointage-scanned-badge--vert')">
                 <span class="dot"></span>
-                {{ scannedUser.statut === 'vert' ? 'Autorisé' : 'Refusé' }}
+                {{ scannedUser.statut === 'rouge' ? 'Refusé' : (scannedUser.statut === 'bleu' ? 'Soldé' : 'Autorisé') }}
               </span>
             </div>
 
@@ -578,9 +578,13 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
               <div class="pointage-finance-head">
                 <h5>Situation financière</h5>
                 <span class="pointage-finance-status"
-                  [ngClass]="scannedUser.situationFinanciere.estAJour ? 'is-ok' : 'is-late'">
-                  <span class="material-symbols-outlined">{{ scannedUser.situationFinanciere.estAJour ? 'check_circle' : 'warning' }}</span>
-                  {{ scannedUser.situationFinanciere.estAJour ? 'À jour' : 'En retard' }}
+                  [ngClass]="{
+                    'is-ok': scannedUser.situationFinanciere.statutPointage === 'vert',
+                    'is-late': scannedUser.situationFinanciere.statutPointage === 'rouge',
+                    'bg-blue-100 text-blue-800': scannedUser.situationFinanciere.statutPointage === 'bleu'
+                  }">
+                  <span class="material-symbols-outlined">{{ scannedUser.situationFinanciere.statutPointage === 'rouge' ? 'warning' : 'check_circle' }}</span>
+                  {{ scannedUser.situationFinanciere.statutPointage === 'bleu' ? 'Soldé' : (scannedUser.situationFinanciere.statutPointage === 'vert' ? 'À jour' : (scannedUser.situationFinanciere.statutPointage === 'rouge' ? 'En retard' : (scannedUser.situationFinanciere.estAJour ? 'À jour' : 'En retard'))) }}
                 </span>
               </div>
 
@@ -869,7 +873,8 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
           <div *ngIf="scanSuccess && !departureResultPopup" class="pointage-attendance-result"
             [ngClass]="{
               'pointage-attendance-result--warning': estDernierPointageEtudiant && statutFinancierDernierPointage === 'non-a-jour',
-              'pointage-attendance-result--success': estDernierPointageEtudiant && statutFinancierDernierPointage !== 'non-a-jour'
+              'pointage-attendance-result--success': estDernierPointageEtudiant && statutFinancierDernierPointage === 'a-jour',
+              'pointage-attendance-result--settled': estDernierPointageEtudiant && statutFinancierDernierPointage === 'solde'
             }">
           <div class="pointage-state-card"
             [ngClass]="{
@@ -889,9 +894,9 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
               <span class="rounded-full px-3 py-1 text-xs font-bold uppercase"
                 [ngClass]="{
                   'pointage-financial-status--warning': estDernierPointageEtudiant && statutFinancierDernierPointage === 'non-a-jour',
-                  'pointage-financial-status--success': estDernierPointageEtudiant && statutFinancierDernierPointage !== 'non-a-jour',
+                  'pointage-financial-status--success': estDernierPointageEtudiant && statutFinancierDernierPointage === 'a-jour',
                   'bg-green-100 text-green-800': (estDernierPointageEtudiant && statutFinancierDernierPointage === 'a-jour') || (!estDernierPointageEtudiant && lastAttendanceMode === 'arrivee'),
-                  'bg-blue-100 text-blue-800': !estDernierPointageEtudiant && lastAttendanceMode === 'depart',
+                  'bg-blue-100 text-blue-800': (estDernierPointageEtudiant && statutFinancierDernierPointage === 'solde') || (!estDernierPointageEtudiant && lastAttendanceMode === 'depart'),
                   'bg-slate-100 text-slate-700': !estDernierPointageEtudiant && lastAttendanceMode === 'passage'
                 }">
                 {{ estDernierPointageEtudiant
@@ -953,7 +958,8 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
             class="pointage-finance pointage-finance--result"
             [ngClass]="{
               'pointage-finance--result-warning': statutFinancierDernierPointage === 'non-a-jour',
-              'pointage-finance--result-success': statutFinancierDernierPointage !== 'non-a-jour'
+              'pointage-finance--result-success': statutFinancierDernierPointage === 'a-jour',
+              'pointage-finance--result-settled': statutFinancierDernierPointage === 'solde'
             }"
             role="status">
             <div class="pointage-finance-head">

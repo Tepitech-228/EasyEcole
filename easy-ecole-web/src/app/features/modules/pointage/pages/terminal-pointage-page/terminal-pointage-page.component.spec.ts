@@ -124,8 +124,31 @@ describe('TerminalPointagePageComponent', () => {
       resteAPayer: 0
     };
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.pointage-attendance-result--success')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.pointage-attendance-result--settled')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.pointage-state-card--solde')).not.toBeNull();
+  });
+
+  it('fills the entire scanned student card with the financial status color', () => {
+    const component = fixture.componentInstance as any;
+    const cases = [
+      { statut: 'rouge', background: 'rgb(254, 226, 226)', className: 'pointage-scanned-card--rouge' },
+      { statut: 'vert', background: 'rgb(209, 250, 229)', className: 'pointage-scanned-card--vert' },
+      { statut: 'bleu', background: 'rgb(219, 234, 254)', className: 'pointage-scanned-card--bleu' }
+    ];
+
+    for (const result of cases) {
+      component.displayScannedResult({
+        statut: result.statut,
+        utilisateurId: 'u1',
+        nom: 'Test',
+        situationFinanciere: { statutPointage: result.statut }
+      }, false);
+      fixture.detectChanges();
+
+      const card = fixture.nativeElement.querySelector('.pointage-scanned-card') as HTMLElement;
+      expect(card.classList.contains(result.className)).toBeTrue();
+      expect(getComputedStyle(card).backgroundColor).toBe(result.background);
+    }
   });
 
   it('displays the actual QR scan time in the shared attendance result card', () => {

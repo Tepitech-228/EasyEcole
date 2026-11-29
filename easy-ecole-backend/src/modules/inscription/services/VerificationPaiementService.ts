@@ -1,10 +1,10 @@
 import { DossierEtudiant } from "../models/DossierEtudiant"
-import { Echeance } from "../models/Echeance"
+import SituationFinanciereService, { EcheanceSituationFinanciere } from "./SituationFinanciereService"
 
 export interface VerificationPaiementResult {
-    statut: 'vert' | 'rouge'
+    statut: 'vert' | 'rouge' | 'bleu'
     echeancesEnRetard: number
-    echeancesRestantes: Echeance[]
+    echeancesRestantes: EcheanceSituationFinanciere[]
     message: string
     avertissementPaiement: string | null
 }
@@ -22,15 +22,15 @@ export interface StatutPaiementDetail extends VerificationPaiementResult {
  * Vérification de paiement partagée entre le scan de présence
  * (PresenceController.scanPresence) et le scan de pointage
  * (PointageController.verifierStatutByQR).
- * Règle de référence : une échéance de scolarité est considérée en retard si son statut
- * est 'impaye' | 'en_retard' ET que sa dateLimite est passée (dateLimite <= now).
+ * Le statut de pointage compare le montant payé au cumul exigible à la date du jour,
+ * puis au total de la session pour distinguer "à jour" de "soldé".
  */
 export class VerificationPaiementService {
 
     /**
      * Vérifie le statut de paiement d'un dossier étudiant déjà chargé (avec ses échéances).
      */
-    static verifierDossier(dossier: DossierEtudiant): VerificationPaiementResult {
+    static verifierDossier(dossier: DossierEtudiant, referenceDate: Date = new Date()): VerificationPaiementResult {
         if (dossier.statut == 'suspendu' || dossier.statut == 'archive') {
             return {
                 statut: 'rouge',
@@ -41,24 +41,20 @@ export class VerificationPaiementService {
             }
         }
 
-        const now = new Date()
-        const echeancesScolarite = (dossier.echeances || []).filter(e => e.type === 'scolarite')
-        const echeancesImpayees = echeancesScolarite.filter(
-            e => (e.statut == 'impaye' || e.statut == 'en_retard') && new Date(e.dateLimite) <= now
+        const situation = SituationFinanciereService.calculer(dossier, referenceDate)
+        const echeancesRestantes = [
+            ...situation.echeancesInscription,
+            ...situation.echeances,
+        ].filter(echeance => echeance.enRetard)
+
+        const echeancesPartiellementPayees = (dossier.echeances || []).filter(
+            echeance => echeance.type === 'scolarite' &&
+                echeance.statut === 'partiel' &&
+                (
+                    !Number.isFinite(Number(echeance.montant)) ||
+                    (echeance.montantPaye || 0) < echeance.montant
+                )
         )
-
-        if (echeancesImpayees.length > 0) {
-            const premiereImpayee = echeancesImpayees[0]
-            return {
-                statut: 'rouge',
-                echeancesEnRetard: echeancesImpayees.length,
-                echeancesRestantes: echeancesImpayees,
-                message: `Échéance mois ${premiereImpayee.numeroEcheance} ${premiereImpayee.statut == 'en_retard' ? 'en retard' : 'impayée'}`,
-                avertissementPaiement: null
-            }
-        }
-
-        const echeancesPartiellementPayees = echeancesScolarite.filter(e => e.statut == 'partiel')
         const avertissementPaiement = echeancesPartiellementPayees.length === 1
             ? `Échéance mois ${echeancesPartiellementPayees[0].numeroEcheance} partiellement payée.`
             : echeancesPartiellementPayees.length > 1
@@ -66,10 +62,10 @@ export class VerificationPaiementService {
                 : null
 
         return {
-            statut: 'vert',
-            echeancesEnRetard: 0,
-            echeancesRestantes: [],
-            message: 'Accès autorisé',
+            statut: situation.statutPointage,
+            echeancesEnRetard: situation.echeancesEnRetard,
+            echeancesRestantes,
+            message: situation.messagePointage,
             avertissementPaiement
         }
     }

@@ -17,6 +17,10 @@ export interface PointageSituationFinanciere {
   sommeGlobale: number;
   montantPaye: number;
   resteAPayer: number;
+  montantAttenduDate?: number;
+  montantRetard?: number;
+  statutPointage?: 'rouge' | 'vert' | 'bleu';
+  messagePointage?: string;
   fraisInscriptionSession?: number;
   fraisScolariteSession?: number;
   montantInscriptionPaye?: number;
