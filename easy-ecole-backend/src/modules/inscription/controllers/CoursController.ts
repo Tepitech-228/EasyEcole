@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { CountOptions, FindOptions, InferAttributes, Op } from "sequelize";
+import { CountOptions, FindOptions, InferAttributes, literal, Op } from "sequelize";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { Cours } from "../models/Cours";
 import { NiveauEtude } from "../models/NiveauEtude";
@@ -9,6 +9,17 @@ import { Utilisateur } from "../../auth/models/Utilisateur";
 import { CoursParticipant } from "../models/CoursParticipant";
 import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
 import { getSurveillantSiteId } from "../../../core/helpers/SurveillantSiteScope";
+
+const coursSiteScope = (etablissementId: number): any[] => [
+    { [Op.or]: [{ etablissementId }, { etablissementId: null }] },
+    literal(`(\`InsCours\`.\`etablissementId\` IS NOT NULL OR NOT EXISTS (
+        SELECT 1 FROM \`ins_cours\` AS \`site_cours\`
+        WHERE \`site_cours\`.\`code\` = \`InsCours\`.\`code\`
+          AND \`site_cours\`.\`parcoursId\` = \`InsCours\`.\`parcoursId\`
+          AND \`site_cours\`.\`etablissementId\` = ${etablissementId}
+          AND \`site_cours\`.\`deletedAt\` IS NULL
+    ))`),
+];
 
 export default class CoursController {
 
@@ -23,15 +34,13 @@ export default class CoursController {
         const orderDir = (req.query.orderDir as string)?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
         const filters: any = {};
-        const requestedSiteId = req.query.etablissementId;
+        const requestedSiteId = req.query.etablissementId ?? (req as any).etablissementId;
         if (requestedSiteId !== undefined) {
             const etablissementId = Number(requestedSiteId);
             if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) {
                 return res.status(400).json({ success: false, message: "Identifiant de site invalide." });
             }
-            filters[Op.and] = [{
-                [Op.or]: [{ etablissementId }, { etablissementId: null }],
-            }];
+            filters[Op.and] = coursSiteScope(etablissementId);
         }
         if (req.query.parcoursId) filters.parcoursId = req.query.parcoursId as string;
         if (req.query.classeId) filters.classeId = req.query.classeId as string;
@@ -90,7 +99,7 @@ export default class CoursController {
                 }
                 (options.where as any)[Op.and] = [
                     ...((options.where as any)[Op.and] || []),
-                    { [Op.or]: [{ etablissementId: siteId }, { etablissementId: null }] },
+                    ...coursSiteScope(siteId),
                 ];
             }
             if (hasPagination) {

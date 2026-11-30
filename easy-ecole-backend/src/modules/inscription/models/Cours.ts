@@ -60,13 +60,11 @@ Cours.init({
   },
   code: {
     type: new DataTypes.STRING,
-    allowNull: false,
-    unique: 'code-parcours'
+    allowNull: false
   },
   parcoursId: {
     type: DataTypes.INTEGER.UNSIGNED,
-    allowNull: false,
-    unique: 'code-parcours'
+    allowNull: false
   },
   intitule: {
     type: new DataTypes.STRING,
@@ -126,5 +124,8 @@ Cours.init({
   paranoid: true,
   modelName: MODULE_MODEL_PREFIX + 'Cours',
   tableName: MODULE_TABLE_PREFIX + 'cours',
-  timestamps: true
+  timestamps: true,
+  indexes: [
+    { unique: true, name: 'uq_ins_cours_code_parcours_site', fields: ['code', 'parcoursId', 'etablissementId'] }
+  ]
 })

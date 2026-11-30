@@ -880,7 +880,7 @@ export default class ExcelController {
     static async importUe(req: Request, res: Response): Promise<Response> {
     if (!req.file) return res.status(400).json({ success: false, message: "Aucun fichier fourni" });
 
-    const results: { code?: string; intitule?: string; ecueCode?: string; ligne?: number; semestre?: string; categorie?: string | null; statut: string; message: string; coursId?: number; ecueLibelle?: string; type?: string | null; cmHoraire?: number; tdTpHoraire?: number; tpeHoraire?: number; vhHoraire?: number | null; creditEcts?: number; enseignant?: string | null; enseignantId?: number }[] = [];
+    const results: { code?: string; intitule?: string; ecueCode?: string; ligne?: number; semestre?: string; categorie?: string | null; statut: string; message: string; coursId?: number; etablissementId?: number; ecueLibelle?: string; type?: string | null; cmHoraire?: number; tdTpHoraire?: number; tpeHoraire?: number; vhHoraire?: number | null; creditEcts?: number; enseignant?: string | null; enseignantId?: number }[] = [];
     const filePath = req.file.path;
     const isWord = /\.docx$/i.test(req.file.originalname);
     const parcoursCycleMismatch = (parcoursType: unknown): string | null =>
@@ -921,6 +921,14 @@ export default class ExcelController {
         return res.status(200).json({ success: true, importedCount: 0, errorCount: 0, ignoredCount: ignoredRowsCount, details: [], message: "Maquette vide importée" });
       }
 
+      const sitesActifs = await Etablissement.findAll({ where: { actif: true }, attributes: ['id'] });
+      const etablissementIds = sitesActifs
+        .map(site => Number(site.id))
+        .filter(id => Number.isSafeInteger(id) && id > 0);
+      if (etablissementIds.length === 0) {
+        return res.status(400).json({ success: false, message: "Aucun établissement actif n'est disponible pour importer les UE." });
+      }
+
       let lineOffset = 0;
       for (const matrix of matrices) {
         const format = detectFormat(matrix);
@@ -951,21 +959,35 @@ export default class ExcelController {
             const tdTpHoraire = parseInt(row[col('TD/TP', 6) - 1] || '0') || 0;
             const tpeHoraire = parseInt(row[col('TPE', 7) - 1] || '0') || 0;
             const ecueType = (row[col('TYPE', 4) - 1] || '').toUpperCase() || null;
-            const [cours, created] = await Cours.findOrCreate({
-              where: { code, parcoursId: p.id },
-              defaults: { code, intitule, parcoursId: p.id, etablissementId: null, credit, creditEcts, semestre: semestreDemande || 'semestre1', coefficient: credit, volumeHoraire: cmHoraire + tdTpHoraire, estObligatoire: true, objectifs: null, enseignantId: null, categorieUe: null },
-            } as any);
-            coursModified = true;
-            if (!created) await cours.update({ intitule, credit, creditEcts, semestre: semestreDemande || 'semestre1', coefficient: credit, volumeHoraire: cmHoraire + tdTpHoraire, estObligatoire: true, objectifs: null } as any);
             const ecueCode = row[col('CONTENUS DES ENSEIGNEMENTS', 3) - 1] || `${code}-${i}`;
             const ecueLibelle = row[col('CONTENUS DES ENSEIGNEMENTS', 3) - 1] || intitule;
             if (ecueCode) {
-              const [ecue, ecueCreated] = await Ecue.findOrCreate({ where: { code: ecueCode, coursId: cours.id }, defaults: { code: ecueCode, libelle: ecueLibelle, coursId: cours.id, creditEcts, cmHoraire, tdTpHoraire, tpeHoraire, vhHoraire: null, type: ['F', 'T', 'S', 'C', 'L', 'M'].includes(ecueType || '') ? ecueType : null, enseignantId: null } as any });
-              if (!ecueCreated) await ecue.update({ libelle: ecueLibelle, creditEcts, cmHoraire, tdTpHoraire, tpeHoraire, type: ecueType } as any);
-              imported++;
-              const enseignantId = (ecue.enseignantId as unknown as number) || null;
-              if (enseignantId) enseignantIds.add(enseignantId);
-              results.push({ code, intitule, ecueCode, ligne: lineOffset + i + 1, semestre: semestreDemande || 'semestre1', categorie: null, statut: "succès", message: created ? "Créé" : "Mis à jour", coursId: cours.id, ecueLibelle, type: ecueType, cmHoraire, tdTpHoraire, tpeHoraire, vhHoraire: null, creditEcts, enseignantId: enseignantId as number | undefined });
+              const transaction = await Cours.sequelize!.transaction();
+              try {
+                const rowResults: typeof results = [];
+                for (const etablissementId of etablissementIds) {
+                  const [cours, created] = await Cours.findOrCreate({
+                    where: { code, parcoursId: p.id, etablissementId },
+                    defaults: { code, intitule, parcoursId: p.id, etablissementId, credit, creditEcts, semestre: semestreDemande || 'semestre1', coefficient: credit, volumeHoraire: cmHoraire + tdTpHoraire, estObligatoire: true, objectifs: null, enseignantId: null, categorieUe: null },
+                    transaction,
+                  } as any);
+                  if (!created) await cours.update({ intitule, credit, creditEcts, semestre: semestreDemande || 'semestre1', coefficient: credit, volumeHoraire: cmHoraire + tdTpHoraire, estObligatoire: true, objectifs: null } as any, { transaction } as any);
+                  const [ecue, ecueCreated] = await Ecue.findOrCreate({ where: { code: ecueCode, coursId: cours.id }, defaults: { code: ecueCode, libelle: ecueLibelle, coursId: cours.id, creditEcts, cmHoraire, tdTpHoraire, tpeHoraire, vhHoraire: null, type: ['F', 'T', 'S', 'C', 'L', 'M'].includes(ecueType || '') ? ecueType : null, enseignantId: null } as any, transaction });
+                  if (!ecueCreated) await ecue.update({ libelle: ecueLibelle, creditEcts, cmHoraire, tdTpHoraire, tpeHoraire, type: ecueType } as any, { transaction } as any);
+                  const enseignantId = (ecue.enseignantId as unknown as number) || null;
+                  rowResults.push({ code, intitule, ecueCode, ligne: lineOffset + i + 1, semestre: semestreDemande || 'semestre1', categorie: null, statut: "succès", message: created ? "Créé" : "Mis à jour", coursId: cours.id, etablissementId, ecueLibelle, type: ecueType, cmHoraire, tdTpHoraire, tpeHoraire, vhHoraire: null, creditEcts, enseignantId: enseignantId as number | undefined });
+                }
+                await transaction.commit();
+                coursModified = true;
+                imported += rowResults.length;
+                rowResults.forEach(result => {
+                  if (result.enseignantId) enseignantIds.add(result.enseignantId);
+                  results.push(result);
+                });
+              } catch (error) {
+                await transaction.rollback();
+                throw error;
+              }
             }
           } catch (err: any) { errors++; results.push({ code, intitule, ligne: lineOffset + i + 1, semestre: semestreDemande || 'semestre1', categorie: null, statut: "erreur", message: err.message }); }
         }
@@ -1011,23 +1033,25 @@ export default class ExcelController {
             try {
               const creditSum = blockEcueData.reduce((s, e) => s + e.creditEcts, 0);
               const volumeSum = blockEcueData.reduce((s, e) => s + (e.vhHoraire ?? e.cmHoraire + e.tdTpHoraire + e.tpeHoraire), 0);
-              const [cours, created] = await Cours.findOrCreate({
-                 where: { code: blockUeCode, parcoursId },
-                 defaults: { code: blockUeCode, intitule: blockUeIntitule, parcoursId, etablissementId: null, credit: creditSum || null, creditEcts: creditSum || null, semestre: blockSemestre || semestreDemande || 'semestre1', coefficient: creditSum || null, volumeHoraire: volumeSum || null, estObligatoire: true, objectifs: null, enseignantId: null, categorieUe: currentCategorieUe },
-                 transaction,
-              } as any);
-              if (!created) await cours.update({ intitule: blockUeIntitule, credit: creditSum || null, creditEcts: creditSum || null, semestre: blockSemestre || semestreDemande || 'semestre1', coefficient: creditSum || null, volumeHoraire: volumeSum || null, estObligatoire: true, objectifs: null, categorieUe: currentCategorieUe } as any, { transaction } as any);
               const blockResults: typeof results = [];
-              for (const ed of blockEcueData) {
-                 const [ecue, ecueCreated] = await Ecue.findOrCreate({
-                   where: { code: ed.ecueCode, coursId: cours.id },
-                   defaults: { code: ed.ecueCode, libelle: ed.ecueLibelle, coursId: cours.id, creditEcts: ed.creditEcts, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, type: ed.type, enseignantId: null } as any,
-                   transaction,
-                 } as any);
-                 if (!ecueCreated) await ecue.update({ libelle: ed.ecueLibelle, creditEcts: ed.creditEcts, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, type: ed.type } as any, { transaction } as any);
-                 const enseignantId = (ecue.enseignantId as unknown as number) || null;
-                 const action = ecueCreated ? 'Créé' : 'Mis à jour';
-                 blockResults.push({ code: blockUeCode, intitule: blockUeIntitule, ecueCode: ed.ecueCode, ligne: ed.ligne, semestre: blockSemestre || semestreDemande || 'semestre1', categorie: currentCategorieUe, statut: "succès", message: ed.codeGenerated ? `${action} — code généré` : action, coursId: cours.id, ecueLibelle: ed.ecueLibelle, type: ed.type, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, creditEcts: ed.creditEcts, enseignantId: enseignantId as number | undefined });
+              for (const etablissementId of etablissementIds) {
+                const [cours, created] = await Cours.findOrCreate({
+                  where: { code: blockUeCode, parcoursId, etablissementId },
+                  defaults: { code: blockUeCode, intitule: blockUeIntitule, parcoursId, etablissementId, credit: creditSum || null, creditEcts: creditSum || null, semestre: blockSemestre || semestreDemande || 'semestre1', coefficient: creditSum || null, volumeHoraire: volumeSum || null, estObligatoire: true, objectifs: null, enseignantId: null, categorieUe: currentCategorieUe },
+                  transaction,
+                } as any);
+                if (!created) await cours.update({ intitule: blockUeIntitule, credit: creditSum || null, creditEcts: creditSum || null, semestre: blockSemestre || semestreDemande || 'semestre1', coefficient: creditSum || null, volumeHoraire: volumeSum || null, estObligatoire: true, objectifs: null, categorieUe: currentCategorieUe } as any, { transaction } as any);
+                for (const ed of blockEcueData) {
+                  const [ecue, ecueCreated] = await Ecue.findOrCreate({
+                    where: { code: ed.ecueCode, coursId: cours.id },
+                    defaults: { code: ed.ecueCode, libelle: ed.ecueLibelle, coursId: cours.id, creditEcts: ed.creditEcts, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, type: ed.type, enseignantId: null } as any,
+                    transaction,
+                  } as any);
+                  if (!ecueCreated) await ecue.update({ libelle: ed.ecueLibelle, creditEcts: ed.creditEcts, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, type: ed.type } as any, { transaction } as any);
+                  const enseignantId = (ecue.enseignantId as unknown as number) || null;
+                  const action = ecueCreated ? 'Créé' : 'Mis à jour';
+                  blockResults.push({ code: blockUeCode, intitule: blockUeIntitule, ecueCode: ed.ecueCode, ligne: ed.ligne, semestre: blockSemestre || semestreDemande || 'semestre1', categorie: currentCategorieUe, statut: "succès", message: ed.codeGenerated ? `${action} — code généré` : action, coursId: cours.id, etablissementId, ecueLibelle: ed.ecueLibelle, type: ed.type, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, creditEcts: ed.creditEcts, enseignantId: enseignantId as number | undefined });
+                }
               }
               await transaction.commit();
               coursModified = true;

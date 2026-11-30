@@ -6,6 +6,7 @@ import { Parcours } from '../models/Parcours';
 import { Enseignant } from '../../auth/models/Enseignant';
 import { Utilisateur } from '../../auth/models/Utilisateur';
 import { RolesUtilisateur } from '../../../core/enums/RolesUtilisateur';
+import { Etablissement } from '../../etablissement/models/Etablissement';
 
 export class ExcelImportService {
   static async importUe(filePath: string): Promise<{ importedCount: number; errorCount: number; details: any[] }> {
@@ -67,12 +68,23 @@ export class ExcelImportService {
     }
 
     if (rows.length > 0) {
-      await Cours.bulkCreate(rows, {
+      const sitesActifs = await Etablissement.findAll({ where: { actif: true }, attributes: ['id'] });
+      const etablissementIds = sitesActifs
+        .map((site: any) => Number(site.id))
+        .filter((id: number) => Number.isSafeInteger(id) && id > 0);
+      if (etablissementIds.length === 0) {
+        throw new Error("Aucun établissement actif n'est disponible pour importer les UE.");
+      }
+      const rowsParEtablissement = rows.flatMap(row =>
+        etablissementIds.map(etablissementId => ({ ...row, etablissementId })),
+      );
+      await Cours.bulkCreate(rowsParEtablissement, {
         updateOnDuplicate: [
           'intitule', 'credit', 'creditEcts', 'semestre', 'coefficient',
           'volumeHoraire', 'estObligatoire', 'objectifs', 'enseignantId', 'updatedAt',
         ],
       } as any);
+      return { importedCount: rowsParEtablissement.length, errorCount, details };
     }
 
     return { importedCount: rows.length, errorCount, details };

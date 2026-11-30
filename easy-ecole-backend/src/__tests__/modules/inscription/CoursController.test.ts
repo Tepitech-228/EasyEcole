@@ -92,6 +92,21 @@ describe('getAllCours', () => {
     )
   })
 
+  it('scopes course lists to the authenticated site and suppresses copied global duplicates', async () => {
+    const req = mockRequest({ utilisateurRole: 'institution', etablissementId: 7 } as any)
+    const res = mockResponse()
+    ;(Cours.findAll as jest.Mock).mockResolvedValue([])
+
+    await Ctrl.getAllCours(req, res)
+
+    const options = (Cours.findAll as jest.Mock).mock.calls[0][0]
+    expect(options.where[Op.and][0]).toEqual({
+      [Op.or]: [{ etablissementId: 7 }, { etablissementId: null }],
+    })
+    expect(options.where[Op.and][1].val).toContain('NOT EXISTS')
+    expect(options.where[Op.and][1].val).toContain('etablissementId` = 7')
+  })
+
   it('should return all cours for SUPERVISEUR_GENERAL', async () => {
     const req = mockRequest({ utilisateurRole: 'superviseur_general', etablissementId: 1 } as any)
     const res = mockResponse()
@@ -123,7 +138,12 @@ describe('getAllCours', () => {
     await Ctrl.getAllCours(req, res)
 
     expect(Cours.findAll).toHaveBeenCalledWith(expect.objectContaining({
-      where: { [Op.or]: [{ etablissementId: 3 }, { etablissementId: null }] },
+      where: expect.objectContaining({
+        [Op.and]: expect.arrayContaining([
+          { [Op.or]: [{ etablissementId: 3 }, { etablissementId: null }] },
+          expect.any(Object),
+        ]),
+      }),
       include: [
         'classe',
         { association: 'enseignant', include: ['utilisateur'] },
