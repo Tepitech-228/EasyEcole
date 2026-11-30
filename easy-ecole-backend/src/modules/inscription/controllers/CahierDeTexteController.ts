@@ -139,7 +139,8 @@ export default class CahierDeTexteController {
 
     static async createCahierDeTexte(req: Request, res: Response): Promise<Response | null> {
 
-        if ((req as any).utilisateurRole != RolesUtilisateur.INSTITUTION) {
+        const role = (req as any).utilisateurRole;
+        if (role !== RolesUtilisateur.INSTITUTION && role !== RolesUtilisateur.ADMIN) {
             return res.status(403).json({ success: false })
         }
 

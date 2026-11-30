@@ -269,6 +269,21 @@ describe('createCahierDeTexte', () => {
     expect(res.send).toHaveBeenCalledWith(saved)
   })
 
+  it('should allow an administrator to create a cahier de texte', async () => {
+    const saved = { id: 2, titre: 'Nouveau Cahier Admin' }
+    const mockSave = jest.fn().mockResolvedValue(saved)
+    const req = mockRequest({ body: { titre: 'Nouveau Cahier Admin' }, utilisateurRole: 'admin' } as any)
+    const res = mockResponse()
+    ;(CahierDeTexte.findOne as jest.Mock).mockResolvedValue(null)
+    ;(CahierDeTexte as jest.Mock).mockReturnValue({ save: mockSave })
+
+    await Ctrl.createCahierDeTexte(req, res)
+
+    expect(mockSave).toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(201)
+    expect(res.send).toHaveBeenCalledWith(saved)
+  })
+
   it('refuses individual cahier creation by a teacher', async () => {
     const req = mockRequest({ body: { titre: 'Nouveau Cahier' }, utilisateurRole: 'enseignant' } as any)
     const res = mockResponse()
