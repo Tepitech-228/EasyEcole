@@ -23,8 +23,18 @@ CREATE TABLE IF NOT EXISTS ext_applications (
   UNIQUE KEY uq_ext_applications_client (clientId)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-ALTER TABLE ext_applications
-  ADD COLUMN IF NOT EXISTS allowedRoutes TEXT NOT NULL;
+SET @colExists := (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'ext_applications'
+    AND COLUMN_NAME = 'allowedRoutes'
+);
+SET @sql := IF(@colExists = 0,
+  'ALTER TABLE `ext_applications` ADD COLUMN `allowedRoutes` TEXT NOT NULL',
+  'SELECT ''colonne allowedRoutes deja presente''');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS ext_route_keys (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
