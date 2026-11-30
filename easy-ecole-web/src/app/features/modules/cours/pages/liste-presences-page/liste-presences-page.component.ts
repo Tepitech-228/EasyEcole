@@ -24,6 +24,7 @@ export class ListePresencesPageComponent extends BaseComponentClass implements O
 
   alreadyExists: boolean = false
   error: boolean = false
+  errorMessage: string | null = null
   generationEnCours: boolean = false
   generationMessage: string | null = null
   generationErreur: string | null = null
@@ -301,19 +302,24 @@ export class ListePresencesPageComponent extends BaseComponentClass implements O
 
       this.listePresenceService.create(listePresence).subscribe({
         next: (res) => {
+          this.error = false
+          this.alreadyExists = false
+          this.errorMessage = null
           this.getListesPresences()
           this.closeNouvelleListePresenceModal()
         },
         error: (err) => {
           console.log(err)
-          this.alreadyExists = err.error.alreadyExists
-          if (!this.alreadyExists) {
-            this.error = true
-          }
+          this.alreadyExists = err?.error?.alreadyExists === true
+          this.error = !this.alreadyExists
+          this.errorMessage = this.alreadyExists
+            ? 'Une liste de présence portant ce titre existe déjà.'
+            : err?.error?.message || 'Impossible de créer la liste de présence. Vérifiez vos autorisations et réessayez.'
 
           setTimeout(() => {
             this.error = false
             this.alreadyExists = false
+            this.errorMessage = null
           }, 3000)
         }
       })

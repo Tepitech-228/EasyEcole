@@ -344,7 +344,20 @@ export default class EnseignantController {
         const filePath = path.join(dir, fileName);
 
         if (!fs.existsSync(filePath)) {
-            return res.status(404).json({ success: false, message: 'QR code non trouvé' });
+            try {
+                const enseignant = await Enseignant.findOne({ where: { qrCode: fileName } });
+                if (!enseignant) {
+                    return res.status(404).json({ success: false, message: 'QR code non trouvé' });
+                }
+                await EnseignantBadgeService.ensureIdentity(enseignant);
+            } catch (error) {
+                console.error('Erreur régénération du QR code enseignant:', error);
+                return res.status(500).json({ success: false, message: 'Erreur génération du QR code' });
+            }
+
+            if (!fs.existsSync(filePath)) {
+                return res.status(404).json({ success: false, message: 'QR code non trouvé' });
+            }
         }
 
         res.setHeader('Content-Type', 'image/png');

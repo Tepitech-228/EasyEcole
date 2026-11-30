@@ -262,6 +262,21 @@ describe('createListePresence', () => {
     expect(res.status).toHaveBeenCalledWith(201)
     expect(res.send).toHaveBeenCalledWith(saved)
   })
+
+  it('should allow an administrator to create a presence list', async () => {
+    const req = mockRequest({ body: { titre: 'Liste administrateur' }, utilisateurRole: 'admin' } as any)
+    const res = mockResponse()
+    const saved = { id: 2, titre: 'Liste administrateur' }
+    const mockSave = jest.fn().mockResolvedValue(saved)
+    ;(ListePresence.findOne as jest.Mock).mockResolvedValue(null)
+    ;(ListePresence as jest.Mock).mockReturnValue({ save: mockSave })
+
+    await Ctrl.createListePresence(req, res)
+
+    expect(mockSave).toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(201)
+    expect(res.send).toHaveBeenCalledWith(saved)
+  })
 })
 
 describe('updateListePresence', () => {

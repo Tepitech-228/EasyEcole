@@ -179,7 +179,9 @@ export default class ListePresenceController {
     static async createListePresence(req: Request, res: Response): Promise<Response | null> {
 
         const role = (req as any).utilisateurRole;
-        if (role !== RolesUtilisateur.INSTITUTION && role !== RolesUtilisateur.SURVEILLANT) {
+        if (role !== RolesUtilisateur.INSTITUTION
+            && role !== RolesUtilisateur.SURVEILLANT
+            && role !== RolesUtilisateur.ADMIN) {
             return res.status(403).json({ success: false })
         }
 
