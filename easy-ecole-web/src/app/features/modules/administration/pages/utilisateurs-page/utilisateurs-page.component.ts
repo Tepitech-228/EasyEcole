@@ -30,7 +30,7 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
   availableSites: SiteUtilisateur[] = []
   sitesLoading: boolean = false
   sitesError: string = ''
-  exportingExcel: boolean = false
+  exportingFormat: 'xlsx' | 'docx' | null = null
   private sitesLoadRequestId = 0
 
   showDeleteModal: boolean = false
@@ -188,30 +188,31 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
     })
   }
 
-  exporterExcel(): void {
+  exporter(format: 'xlsx' | 'docx'): void {
     if (this.filteredUtilisateurs.length === 0) {
       this.toastService.error('Aucun utilisateur à exporter pour ces filtres')
       return
     }
 
-    this.exportingExcel = true
+    this.exportingFormat = format
     this.excelService.exportUtilisateursParRole(
       this.roleFilter || undefined,
       this.siteFilter ? Number(this.siteFilter) : undefined,
-      this.searchTerm
+      this.searchTerm,
+      format
     ).subscribe({
       next: blob => {
         const siteNom = this.availableSites.find(site => Number(site.id) === Number(this.siteFilter))?.nom || 'tous-sites'
         const suffixeSite = this.siteFilter
           ? siteNom.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
           : 'tous-sites'
-        ExcelService.downloadBlob(blob, `utilisateurs-${suffixeSite}-${new Date().toISOString().slice(0, 10)}.xlsx`)
-        this.exportingExcel = false
-        this.toastService.success('Export Excel téléchargé')
+        ExcelService.downloadBlob(blob, `utilisateurs-${suffixeSite}-${new Date().toISOString().slice(0, 10)}.${format}`)
+        this.exportingFormat = null
+        this.toastService.success(`Export ${format === 'xlsx' ? 'Excel' : 'Word'} téléchargé`)
       },
       error: err => {
-        this.exportingExcel = false
-        this.toastService.error(err?.error?.message || 'Erreur lors de l’export Excel des utilisateurs')
+        this.exportingFormat = null
+        this.toastService.error(err?.error?.message || `Erreur lors de l’export ${format === 'xlsx' ? 'Excel' : 'Word'} des utilisateurs`)
       }
     })
   }

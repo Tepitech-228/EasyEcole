@@ -28,7 +28,7 @@ import { SemestreAcademique } from "../models/SemestreAcademique";
 import { ParentEnfant } from "../../parent/models/ParentEnfant";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { QUEUE_NAMES, QueueService } from "../../../core/queue/QueueService";
-import { Document, Paragraph, Table, TableRow, TableCell, TableBorders, TextRun, AlignmentType, VerticalAlign, WidthType, VerticalMerge, GridSpan, Packer, TableLayoutType } from "docx";
+import { Document, Paragraph, Table, TableRow, TableCell, TableBorders, TextRun, AlignmentType, VerticalAlign, WidthType, VerticalMerge, GridSpan, Packer, TableLayoutType, PageOrientation } from "docx";
 import { CoursParticipant } from "../models/CoursParticipant";
 import { NoteEvaluation } from "../models/NoteEvaluation";
 import { ListeNoteEvaluation } from "../models/ListeNoteEvaluation";
@@ -685,6 +685,89 @@ async function createWordTemplate(headers: string[], title: string): Promise<Buf
   });
 
   return Packer.toBuffer(doc);
+}
+
+async function createUsersWordExport(
+  columns: Array<{ header: string; key: string; width: number }>,
+  rows: Array<Record<string, any>>,
+  title: string,
+  subtitle: string
+): Promise<Buffer> {
+  const border = { style: "single" as const, size: 4, color: "D1D5DB" };
+  const totalWidth = columns.reduce((total, column) => total + column.width, 0);
+  const columnWidths = columns.map(column => Math.max(1, Math.round(column.width / totalWidth * 100)));
+  columnWidths[columnWidths.length - 1] += 100 - columnWidths.reduce((total, width) => total + width, 0);
+
+  const createCell = (text: string, width: number, header: boolean, striped: boolean): TableCell =>
+    new TableCell({
+      width: { size: width, type: WidthType.PERCENTAGE },
+      verticalAlign: VerticalAlign.CENTER,
+      margins: { top: 50, bottom: 50, left: 60, right: 60 },
+      borders: { top: border, bottom: border, left: border, right: border },
+      ...(header ? { shading: { fill: "1E40AF" } } : striped ? { shading: { fill: "F3F4F6" } } : {}),
+      children: [new Paragraph({
+        children: [new TextRun({
+          text,
+          bold: header,
+          size: header ? 16 : 14,
+          font: "Calibri",
+          ...(header ? { color: "FFFFFF" } : {}),
+        })],
+      })],
+    });
+
+  const headerRow = new TableRow({
+    tableHeader: true,
+    cantSplit: true,
+    children: columns.map((column, index) => createCell(column.header, columnWidths[index], true, false)),
+  });
+  const dataRows = rows.map((row, rowIndex) => new TableRow({
+    cantSplit: true,
+    children: columns.map((column, columnIndex) =>
+      createCell(String(row[column.key] ?? ""), columnWidths[columnIndex], false, rowIndex % 2 === 1)
+    ),
+  }));
+  const document = new Document({
+    creator: "EasyEcole",
+    title,
+    sections: [{
+      properties: {
+        page: {
+          size: { width: 16838, height: 11906, orientation: PageOrientation.LANDSCAPE },
+          margin: { top: 600, right: 600, bottom: 600, left: 600 },
+        },
+      },
+      children: [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 100 },
+          children: [new TextRun({ text: title, bold: true, size: 28, font: "Calibri", color: "1E40AF" })],
+        }),
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 240 },
+          children: [new TextRun({ text: subtitle, size: 16, font: "Calibri", color: "64748B" })],
+        }),
+        new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          layout: TableLayoutType.FIXED,
+          rows: [headerRow, ...dataRows],
+        }),
+        new Paragraph({
+          spacing: { before: 200 },
+          children: [new TextRun({
+            text: `Document généré le ${new Date().toLocaleString("fr-FR")} — EasyEcole`,
+            italics: true,
+            size: 14,
+            font: "Calibri",
+            color: "94A3B8",
+          })],
+        }),
+      ],
+    }],
+  });
+
+  return Packer.toBuffer(document);
 }
 
 // ===========================================================================
@@ -4230,8 +4313,8 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
   }
 
   /**
-    * GET /excel/utilisateurs/export?role=...
-    * Exporte tous les utilisateurs, filtrés par rôle si fourni.
+    * GET /excel/utilisateurs/export?role=...&format=xlsx|docx
+    * Exporte les utilisateurs filtrés par rôle, site et recherche au format choisi.
     * Si le rôle a une table associée (Apprenant, Enseignant, ...), les infos
     * du profil sont incluses. Sans rôle : tous les utilisateurs.
     */
@@ -4246,6 +4329,14 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
       ];
       if (!rolesAutorises.includes(requesterRole)) {
         return res.status(403).json({ success: false, message: "Accès interdit à l’export des utilisateurs." });
+      }
+
+      const rawFormat = req.query.format;
+      const format = rawFormat === undefined
+        ? "xlsx"
+        : typeof rawFormat === "string" ? rawFormat.trim().toLowerCase() : "";
+      if (format !== "xlsx" && format !== "docx") {
+        return res.status(400).json({ success: false, message: "Format d’export non pris en charge (xlsx ou docx)." });
       }
 
       const rawRole = (req.query.role as string | undefined)?.trim();
@@ -4407,13 +4498,7 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
       }
       if (showParent) columns.push({ header: "Enfants", key: "enfants", width: 34 });
 
-      const wb = new ExcelJS.Workbook();
-      wb.creator = "EasyEcole";
-      const ws = wb.addWorksheet(sanitizeSheetName(role ? (ROLE_SHEET_NAMES[role] ?? "Utilisateurs") : "Utilisateurs"));
-      ws.columns = columns;
-      applyHeaderStyle(ws.getRow(1));
-
-      utilisateurs.forEach((u: any) => {
+      const exportRows: Array<Record<string, any>> = utilisateurs.map((u: any) => {
         const profil = u.apprenant || u.enseignant || u.institution || u.caissierBanque || u.comiteOrientation;
         const enfants = (u.parentEnfants ?? [])
           .map((pe: any) => {
@@ -4441,15 +4526,37 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
         }
         if (showParent) rowData.enfants = enfants;
 
-        const row = ws.addRow(rowData);
-        applyDataStyle(row);
+        return rowData;
       });
 
+      const filename = `utilisateurs${siteId ? `_site_${siteId}` : ""}`;
+      if (format === "docx") {
+        const roleLabel = role ? ROLE_LABELS[role] ?? role : "Tous les rôles";
+        const siteLabel = siteId ? `Site ${siteId}` : "Tous les sites";
+        const searchLabel = rawSearch ? `Recherche : ${rawSearch}` : "";
+        const subtitle = [`${exportRows.length} utilisateur(s)`, roleLabel, siteLabel, searchLabel]
+          .filter(Boolean)
+          .join(" · ");
+        const buffer = await createUsersWordExport(
+          columns,
+          exportRows,
+          role ? `Liste des utilisateurs — ${roleLabel}` : "Liste des utilisateurs",
+          subtitle
+        );
+        res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}.docx"`);
+        return res.status(200).send(buffer);
+      }
+
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "EasyEcole";
+      const ws = wb.addWorksheet(sanitizeSheetName(role ? (ROLE_SHEET_NAMES[role] ?? "Utilisateurs") : "Utilisateurs"));
+      ws.columns = columns;
+      applyHeaderStyle(ws.getRow(1));
+      exportRows.forEach(rowData => applyDataStyle(ws.addRow(rowData)));
+
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-      res.setHeader(
-        "Content-Disposition",
-        `attachment; filename="utilisateurs${siteId ? `_site_${siteId}` : ""}.xlsx"`
-      );
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}.xlsx"`);
       await wb.xlsx.write(res);
       return res.status(200).end();
     } catch (error: any) {

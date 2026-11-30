@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Document, Packer, Paragraph, Table, TableCell, TableRow, WidthType } from 'docx';
+import mammoth from 'mammoth';
 import {
   detectUeCategory,
   getParcoursCycleMismatch,
@@ -13,6 +14,10 @@ import {
   lireTableauxWord,
   parseMatiereCell,
 } from '../../../modules/inscription/controllers/ExcelController';
+import ExcelController from '../../../modules/inscription/controllers/ExcelController';
+import { Utilisateur } from '../../../modules/auth/models/Utilisateur';
+import { RolesUtilisateur } from '../../../core/enums/RolesUtilisateur';
+import { mockRequest, mockResponse } from '../../helpers/express-mocks';
 
 const makeCell = (
   text: string,
@@ -207,6 +212,56 @@ describe('ExcelController.lireTableauWord', () => {
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('ExcelController.exportUtilisateursParRole — Word', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('renvoie un document Word avec les utilisateurs filtrés', async () => {
+    jest.spyOn(Utilisateur, 'findAll').mockResolvedValue([{
+      id: 12,
+      nom: 'Ada',
+      prenoms: 'Lovelace',
+      email: 'ada@example.test',
+      contact: '12345678',
+      identifiant: 'ada',
+      role: RolesUtilisateur.ADMIN,
+      dateVerificationEmail: new Date('2026-01-01T00:00:00.000Z'),
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    } as Utilisateur]);
+    const req = mockRequest({
+      query: { format: 'docx', role: RolesUtilisateur.ADMIN },
+      utilisateurRole: RolesUtilisateur.ADMIN,
+    } as any);
+    const res = mockResponse();
+
+    await ExcelController.exportUtilisateursParRole(req, res);
+
+    expect(res.setHeader).toHaveBeenCalledWith(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    );
+    const buffer = (res.send as jest.Mock).mock.calls[0][0] as Buffer;
+    const documentText = await mammoth.extractRawText({ buffer });
+    expect(documentText.value).toContain('Ada');
+    expect(documentText.value).toContain('Email');
+  });
+
+  it('refuse les formats non pris en charge', async () => {
+    const findAllSpy = jest.spyOn(Utilisateur, 'findAll');
+    const req = mockRequest({
+      query: { format: 'pdf' },
+      utilisateurRole: RolesUtilisateur.ADMIN,
+    } as any);
+    const res = mockResponse();
+
+    await ExcelController.exportUtilisateursParRole(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(findAllSpy).not.toHaveBeenCalled();
   });
 });
 

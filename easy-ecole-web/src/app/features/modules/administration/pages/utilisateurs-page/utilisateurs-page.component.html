@@ -52,10 +52,15 @@
                 <option *ngFor="let k of roleKeys" [value]="RolesUtilisateur[k]">{{ roleLabels[RolesUtilisateur[k]] }}
                 </option>
             </select>
-            <button type="button" (click)="exporterExcel()" [disabled]="exportingExcel || loading || filteredUtilisateurs.length === 0"
+            <button type="button" (click)="exporter('xlsx')" [disabled]="exportingFormat !== null || loading || filteredUtilisateurs.length === 0"
                 class="inline-flex w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">
                 <span class="material-symbols-outlined text-lg">download</span>
-                {{ exportingExcel ? 'Export en cours…' : 'Exporter Excel' }}
+                {{ exportingFormat === 'xlsx' ? 'Export en cours…' : 'Exporter Excel' }}
+            </button>
+            <button type="button" (click)="exporter('docx')" [disabled]="exportingFormat !== null || loading || filteredUtilisateurs.length === 0"
+                class="inline-flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">
+                <span class="material-symbols-outlined text-lg">description</span>
+                {{ exportingFormat === 'docx' ? 'Export en cours…' : 'Exporter Word' }}
             </button>
         </div>
     </div>

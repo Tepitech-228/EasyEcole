@@ -228,11 +228,17 @@ export class ExcelService {
   }
 
   /** Exporter les utilisateurs par rôle (ou tous si rôle absent) */
-  exportUtilisateursParRole(role?: string, etablissementId?: number, search?: string): Observable<Blob> {
+  exportUtilisateursParRole(
+    role?: string,
+    etablissementId?: number,
+    search?: string,
+    format: 'xlsx' | 'docx' = 'xlsx'
+  ): Observable<Blob> {
     let params = new HttpParams();
     if (role) params = params.set('role', role);
     if (etablissementId) params = params.set('etablissementId', String(etablissementId));
     if (search?.trim()) params = params.set('search', search.trim());
+    params = params.set('format', format);
     return this.http.get(`${EXCEL_BASE}/utilisateurs/export`, { params, responseType: 'blob' });
   }
 

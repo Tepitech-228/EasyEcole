@@ -252,7 +252,7 @@ router.post("/utilisateurs/import", upload.single("fichier"), ExcelController.im
  * /inscription/excel/utilisateurs/export:
  *   get:
  *     tags: [Excel Import/Export]
- *     summary: Exporter les utilisateurs par rôle (ou tous si rôle absent)
+ *     summary: Exporter les utilisateurs en Excel ou Word, filtrés par rôle/site
  */
 router.get("/utilisateurs/export", ExcelController.exportUtilisateursParRole)
 
