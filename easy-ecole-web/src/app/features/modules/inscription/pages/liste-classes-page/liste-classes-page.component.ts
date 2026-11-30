@@ -6,6 +6,7 @@ import { ParcoursService } from 'src/app/data/modules/inscription/services/parco
 import { Classe } from 'src/app/data/modules/inscription/models/Classe.model';
 import { NiveauEtude } from 'src/app/data/modules/inscription/models/NiveauEtude.model';
 import { Parcours } from 'src/app/data/modules/inscription/models/Parcours.model';
+import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 
 @Component({
   selector: 'app-liste-classes-page',
@@ -17,25 +18,33 @@ export class ListeClassesPageComponent extends BaseComponentClass implements OnI
   filteredClasses: Classe[] = [];
   niveauEtudes: NiveauEtude[] = [];
   parcoursList: Parcours[] = [];
+  sitesDisponibles: SiteUtilisateur[] = [];
+  sitesError: string = '';
   loading: boolean = false;
   showForm: boolean = false;
   editingId: string | null = null;
   selectedNiveauEtudeId: string = '';
   selectedParcoursId: string = '';
+  selectedSiteId: string = '';
   selectedOption: string = '';
-  formData: { libelle: string; description: string; niveauEtudeId: string; parcoursId: string; option: string } = {
-    libelle: '', description: '', niveauEtudeId: '', parcoursId: '', option: ''
+  formData: { libelle: string; description: string; niveauEtudeId: string; parcoursId: string; option: string; etablissementId: string } = {
+    libelle: '', description: '', niveauEtudeId: '', parcoursId: '', option: '', etablissementId: ''
   };
 
   constructor(
     private classeService: ClasseService,
     private niveauEtudeService: NiveauEtudeService,
     private parcoursService: ParcoursService,
+    private authService: AuthService,
   ) { super(); }
 
   ngOnInit(): void {
     this.niveauEtudeService.getAll().subscribe(data => this.niveauEtudes = data);
     this.parcoursService.getAll().subscribe(data => this.parcoursList = data);
+    this.authService.getSitesMoi().subscribe({
+      next: (sites) => this.sitesDisponibles = sites,
+      error: () => this.sitesError = 'Les sites autorisés n’ont pas pu être chargés.'
+    });
     this.getClasses();
   }
 
@@ -52,6 +61,7 @@ export class ListeClassesPageComponent extends BaseComponentClass implements OnI
     this.filteredClasses = this.classes.filter(c => {
       if (this.selectedNiveauEtudeId && c.niveauEtudeId !== this.selectedNiveauEtudeId) return false;
       if (this.selectedParcoursId && c.parcoursId !== this.selectedParcoursId) return false;
+      if (this.selectedSiteId && c.etablissementId != null && String(c.etablissementId) !== this.selectedSiteId) return false;
       if (this.selectedOption && c.option !== this.selectedOption) return false;
       return true;
     });
@@ -61,7 +71,7 @@ export class ListeClassesPageComponent extends BaseComponentClass implements OnI
 
   ouvrirFormulaire() {
     this.editingId = null;
-    this.formData = { libelle: '', description: '', niveauEtudeId: '', parcoursId: '', option: '' };
+    this.formData = { libelle: '', description: '', niveauEtudeId: '', parcoursId: '', option: '', etablissementId: '' };
     this.showForm = true;
   }
 
@@ -73,6 +83,7 @@ export class ListeClassesPageComponent extends BaseComponentClass implements OnI
       niveauEtudeId: c.niveauEtudeId || '',
       parcoursId: c.parcoursId || '',
       option: c.option || '',
+      etablissementId: c.etablissementId == null ? '' : String(c.etablissementId),
     };
     this.showForm = true;
   }
@@ -81,12 +92,13 @@ export class ListeClassesPageComponent extends BaseComponentClass implements OnI
 
   sauvegarder() {
     if (!this.formData.libelle) return;
-    const data: any = {
+    const data: Classe = {
       libelle: this.formData.libelle,
       description: this.formData.description,
       niveauEtudeId: this.formData.niveauEtudeId,
       parcoursId: this.formData.parcoursId,
       option: (this.formData.option || null) as Classe['option'],
+      etablissementId: this.formData.etablissementId || null,
     };
     if (this.editingId) {
       data.id = this.editingId;
@@ -116,6 +128,11 @@ export class ListeClassesPageComponent extends BaseComponentClass implements OnI
   getParcoursTitre(id?: string): string {
     const p = this.parcoursList.find(x => x.id === id);
     return p?.titre || '-';
+  }
+
+  getSiteNom(id?: string | number | null): string {
+    if (id == null) return 'Tous les sites';
+    return this.sitesDisponibles.find(site => Number(site.id) === Number(id))?.nom || '-';
   }
 
   getOptionLibelle(option?: string | null): string {

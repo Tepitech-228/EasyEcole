@@ -448,6 +448,7 @@
     <app-custom-button (click)="closeSaisieModal()" text="Annuler" [outlined]="true" color="gray"></app-custom-button>
     <div class="flex gap-3">
       <app-custom-button (click)="onPreview()" text="Aperçu traitement" color="blue"></app-custom-button>
+      <app-custom-button (click)="openRejetModalDepuisSaisie()" text="Rejeter" color="red"></app-custom-button>
       <app-custom-button (click)="onConfirmerSaisie()" text="Valider et traiter" [disabled]="saisieForm.invalid || compositionLoading" color="green"></app-custom-button>
     </div>
   </div>
@@ -468,6 +469,38 @@
     <div class="flex justify-end gap-3">
       <app-custom-button (click)="showMatriculeConfirmationModal = false" text="Corriger" [outlined]="true" color="gray"></app-custom-button>
       <app-custom-button (click)="confirmerValidationMatricule()" text="Confirmer et valider" color="green"></app-custom-button>
+    </div>
+  </div>
+</app-custom-modal>
+
+<app-custom-modal
+  title="Rejeter le bordereau"
+  subtitle="Le motif sera conservé et notifié à l'étudiant"
+  [center]="true"
+  [showModal]="showRejetModal"
+  (onCloseModal)="closeRejetModal()">
+  <div class="space-y-4">
+    <p class="text-sm text-gray-700">
+      Confirmez le rejet du bordereau de
+      <strong>{{ selectedBordereau?.utilisateur?.prenoms }} {{ selectedBordereau?.utilisateur?.nom }}</strong>.
+    </p>
+    <label class="block text-sm font-medium text-gray-700" for="motif-rejet-bordereau">Motif du rejet (obligatoire)</label>
+    <textarea
+      id="motif-rejet-bordereau"
+      name="motifRejetBordereau"
+      rows="4"
+      [(ngModel)]="rejetMotif"
+      [disabled]="rejetLoading"
+      placeholder="Saisir le motif du rejet..."
+      class="w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-red-600 sm:text-sm sm:leading-6"></textarea>
+    <p *ngIf="rejetErrorMessage" role="alert" class="text-sm text-red-700">{{ rejetErrorMessage }}</p>
+    <div class="flex justify-end gap-3">
+      <app-custom-button (click)="closeRejetModal()" text="Annuler" [outlined]="true" color="gray"></app-custom-button>
+      <app-custom-button
+        (click)="confirmerRejetBordereau()"
+        [text]="rejetLoading ? 'Rejet en cours...' : 'Confirmer le rejet'"
+        [disabled]="rejetLoading || !rejetMotif.trim()"
+        color="red"></app-custom-button>
     </div>
   </div>
 </app-custom-modal>

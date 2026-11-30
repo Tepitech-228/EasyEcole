@@ -3,11 +3,14 @@ import { HttpClientTestingModule } from '@angular/common/http/testing';
 import { RouterTestingModule } from '@angular/router/testing';
 import { of } from 'rxjs';
 import { AuthService } from 'src/app/data/modules/auth/services/auth.service';
+import { EnseignantService } from 'src/app/data/modules/auth/services/enseignant.service';
+import { CoursService } from 'src/app/data/modules/inscription/services/cours.service';
 import { SeanceService } from 'src/app/data/modules/inscription/services/seance.service';
 import { ClasseService } from 'src/app/data/modules/inscription/services/classe.service';
 import { SalleDeClasseService } from 'src/app/data/modules/inscription/services/salle-de-classe.service';
 import { PlanningEvent } from 'src/app/data/modules/inscription/models/Seance.model';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
+import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 
 import { ListeEmploisDuTempsPageComponent } from './liste-emplois-du-temps-page.component';
 
@@ -59,6 +62,7 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     spyOn(seanceService, 'getPlanning').and.returnValue(of([
       {
         id: 'event-3',
+        seanceId: 'seance-3',
         titre: 'Séance du site sélectionné',
         date: '2026-11-20',
         jourSemaine: '5',
@@ -69,6 +73,7 @@ describe('ListeEmploisDuTempsPageComponent', () => {
       },
       {
         id: 'event-4',
+        seanceId: 'seance-4',
         titre: 'Séance d’un autre site',
         date: '2026-11-20',
         jourSemaine: '5',
@@ -100,6 +105,61 @@ describe('ListeEmploisDuTempsPageComponent', () => {
 
     expect(loadClasses).toHaveBeenCalledOnceWith(undefined, '3');
     expect(loadSalles).toHaveBeenCalledOnceWith(undefined, undefined, '3', undefined, undefined, 'DISPONIBLE');
+  });
+
+  it('loads classes and rooms for the site selected in the planning filter', () => {
+    BaseComponentClass.utilisateur.etablissementId = 3;
+    component.sitesDisponibles = [
+      { id: 3, nom: 'Campus principal' },
+      { id: 4, nom: 'Second campus' },
+    ];
+    component.filterSiteId = '4';
+    const classeService = TestBed.inject(ClasseService);
+    const salleService = TestBed.inject(SalleDeClasseService);
+    const loadClasses = spyOn(classeService, 'getAll').and.returnValue(of([]));
+    const loadSalles = spyOn(salleService, 'getAll').and.returnValue(of([]));
+
+    component.getClasses();
+    component.getSalles();
+
+    expect(loadClasses).toHaveBeenCalledOnceWith(undefined, '4');
+    expect(loadSalles).toHaveBeenCalledOnceWith(undefined, undefined, '4', undefined, undefined, 'DISPONIBLE');
+  });
+
+  it('reloads teachers, courses, classes, and rooms for the selected site', () => {
+    BaseComponentClass.utilisateur.etablissementId = 3;
+    component.sitesDisponibles = [
+      { id: 3, nom: 'Campus principal' },
+      { id: 4, nom: 'Second campus' },
+    ];
+    const coursService = TestBed.inject(CoursService);
+    const enseignantService = TestBed.inject(EnseignantService);
+    const classeService = TestBed.inject(ClasseService);
+    const salleService = TestBed.inject(SalleDeClasseService);
+    const seanceService = TestBed.inject(SeanceService);
+    const loadCours = spyOn(coursService, 'getAll').and.returnValue(of([]));
+    const loadEnseignants = spyOn(enseignantService, 'getAll').and.returnValue(of([]));
+    spyOn(classeService, 'getAll').and.returnValue(of([]));
+    spyOn(salleService, 'getAll').and.returnValue(of([]));
+    spyOn(seanceService, 'getPlanning').and.returnValue(of([]));
+
+    component.onPlanningSiteChange('4');
+
+    expect(loadCours).toHaveBeenCalledWith(undefined, '4');
+    expect(loadEnseignants).toHaveBeenCalledWith('4');
+  });
+
+  it('only shows accounts whose profile is an instructor in the instructor dropdown', () => {
+    const enseignants = TestBed.inject(EnseignantService);
+    spyOn(enseignants, 'getAll').and.returnValue(of([
+      { id: '1', utilisateur: { role: RolesUtilisateur.ENSEIGNANT } },
+      { id: '2', utilisateur: { role: RolesUtilisateur.ADMIN } },
+      { id: '3', utilisateur: { role: RolesUtilisateur.INSTITUTION } },
+    ]));
+
+    component.getEnseignants();
+
+    expect(component.enseignants.map(enseignant => enseignant.id)).toEqual(['1']);
   });
 
   it('includes the selected class in the session payload', () => {

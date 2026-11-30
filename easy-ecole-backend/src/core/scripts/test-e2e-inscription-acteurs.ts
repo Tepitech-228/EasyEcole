@@ -446,9 +446,8 @@ async function main() {
         ko('UE inexistante non rejetée', `HTTP ${rFantome.status} ${JSON.stringify(rFantome.json).slice(0, 150)}`)
     }
 
-    // Contrôle d'habilitation (INFORMATIF — n'invalide pas la suite) : le
-    // contrôleur ne vérifie pas estPrescripteur. On le documente si un compte
-    // de comité non prescripteur existe en base.
+    // Un membre du comité sans habilitation prescripteur ne peut pas ajouter
+    // d'UE à un étudiant.
     const [nonPresc]: any[] = await seq.query(
         `SELECT u.id, u.identifiant, u.email, u.tokenVersion
            FROM aut_utilisateurs u
@@ -463,7 +462,7 @@ async function main() {
             utilisateurId: apprenant.id, parcoursId: parcours.id, ueIds,
         })
         if (rNon.status === 403) ok('membre non prescripteur refusé')
-        else avertir('habilitation non contrôlée', `membre sans estPrescripteur → HTTP ${rNon.status} (attendu 403)`)
+        else ko('membre non prescripteur autorisé', `HTTP ${rNon.status} (attendu 403)`)
     }
 
     return finir(seq)

@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
@@ -18,8 +18,11 @@ export class EnseignantService {
 
   constructor(private httpClient: HttpClient) { }
 
-  getAll(): Observable<Enseignant[]> {
-    return this.httpClient.get<Enseignant[]>(`${this.SERVICE_URL}`)
+  getAll(etablissementId?: string): Observable<Enseignant[]> {
+    const params = etablissementId
+      ? new HttpParams().set('etablissementId', etablissementId)
+      : undefined;
+    return this.httpClient.get<Enseignant[]>(`${this.SERVICE_URL}`, { params })
   }
 
   get(id?: string): Observable<Enseignant> {

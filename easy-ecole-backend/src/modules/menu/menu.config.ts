@@ -174,6 +174,8 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                      { label: 'Bordereaux traités', route: '/inscription/finance/bordereaux/traites', icon: 'receipt_long', permissionKey: 'menu.finances.bordereaux-a-traiter', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN] },
                      { label: 'Bordereaux rejetés', route: '/inscription/finance/bordereaux/rejetes', icon: 'receipt_long', permissionKey: 'menu.finances.bordereaux-a-traiter', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN] },
                     { label: 'Types de bordereau', route: '/inscription/finance/types-bordereaux', icon: 'category', permissionKey: 'menu.finances.types-bordereaux', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN] },
+                    { label: 'Quitus à délivrer', route: '/inscription/finance/quitus', icon: 'verified_user', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN], roleRestricted: true },
+                    { label: 'Quitus délivrés', route: '/inscription/finance/quitus/delivres', icon: 'task_alt', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN], roleRestricted: true },
                     { label: 'Suivi recouvrements', route: '/inscription/finance/suivi-recouvrements', icon: 'monitoring', allowedRoles: [RolesUtilisateur.SUPERVISEUR_GENERAL, RolesUtilisateur.ADMIN], roleRestricted: true },
                     { label: 'Analyse des paiements par banque', route: '/comptabilite/analyse-bancaire', icon: 'query_stats', allowedRoles: [RolesUtilisateur.SUPERVISEUR_GENERAL, RolesUtilisateur.ADMIN], roleRestricted: true },
                 ]
@@ -517,6 +519,13 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                 icon: 'description',
                 items: [
                     { label: 'Demandes de documents', route: '/scolarite/comite-demandes-documents', icon: 'description', permissionKey: 'menu.finances.comite-validation', allowedRoles: [RolesUtilisateur.COMITE_ORIENTATION, RolesUtilisateur.ADMIN] },
+                ]
+            },
+            {
+                label: 'Gestion pédagogique',
+                icon: 'school',
+                items: [
+                    { label: 'Prescription des UE', route: '/orientation/ajouter-ue-etudiant', icon: 'playlist_add', allowedRoles: [RolesUtilisateur.COMITE_ORIENTATION, RolesUtilisateur.ADMIN], roleRestricted: true },
                 ]
             },
         ]

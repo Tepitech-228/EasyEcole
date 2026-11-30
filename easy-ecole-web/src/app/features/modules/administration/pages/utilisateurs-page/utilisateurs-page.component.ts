@@ -6,6 +6,7 @@ import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 import { Router } from '@angular/router';
 import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 import { Observable } from 'rxjs';
+import { ExcelService } from 'src/app/data/modules/inscription/services/excel.service';
 
 @Component({
   selector: 'app-utilisateurs-page',
@@ -18,6 +19,7 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
   loading: boolean = false
   searchTerm: string = ''
   roleFilter: string = ''
+  siteFilter: string = ''
 
   showModal: boolean = false
   editingUser: any = null
@@ -28,6 +30,7 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
   availableSites: SiteUtilisateur[] = []
   sitesLoading: boolean = false
   sitesError: string = ''
+  exportingExcel: boolean = false
   private sitesLoadRequestId = 0
 
   showDeleteModal: boolean = false
@@ -75,10 +78,11 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
     private toastService: ToastService,
     private router: Router,
     private authService: AuthService,
+    private excelService: ExcelService,
   ) { super() }
 
   ngOnInit(): void {
-    this.loadUtilisateurs()
+    this.loadSites()
   }
 
   get roleKeysForForm(): string[] {
@@ -98,7 +102,8 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
 
   loadUtilisateurs(): void {
     this.loading = true
-    this.utilisateurService.getAll().subscribe({
+    const siteId = this.siteFilter ? Number(this.siteFilter) : undefined
+    this.utilisateurService.getAll(siteId).subscribe({
       next: (res) => {
         this.utilisateurs = Array.isArray(res) ? res : []
         this.loading = false
@@ -110,15 +115,104 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
     })
   }
 
+  private loadSites(): void {
+    this.sitesLoading = true
+    this.sitesError = ''
+    const rolePourSites = this.rolesValue.isSurveillant ? RolesUtilisateur.ENSEIGNANT : undefined
+    this.authService.getSitesMoi(rolePourSites).subscribe({
+      next: sites => {
+        this.availableSites = sites
+        const activeSiteId = Number(BaseComponentClass.utilisateur.etablissementId)
+        if (sites.some(site => Number(site.id) === activeSiteId)) {
+          this.siteFilter = String(activeSiteId)
+        }
+        if (!this.siteFilter && !this.rolesValue.isAdmin && sites.length > 0) {
+          this.siteFilter = String(sites[0].id)
+        }
+        this.sitesLoading = false
+        this.loadUtilisateurs()
+      },
+      error: () => {
+        this.availableSites = []
+        this.sitesLoading = false
+        this.sitesError = 'Les sites accessibles n’ont pas pu être chargés.'
+        this.loadUtilisateurs()
+      }
+    })
+  }
+
+  onSiteFilterChange(): void {
+    this.loadUtilisateurs()
+  }
+
+  get siteFilteredUtilisateurs(): any[] {
+    if (!this.siteFilter) return this.utilisateurs
+    const siteId = Number(this.siteFilter)
+    return this.utilisateurs.filter(user => {
+      if (Number(user.etablissementId) === siteId) return true
+      return Array.isArray(user.affectationsSites) && user.affectationsSites.some((affectation: any) =>
+        Number(affectation.etablissementId || affectation.etablissement?.id) === siteId
+      )
+    })
+  }
+
+  get profileStats(): { role: string; label: string; count: number }[] {
+    return this.roleKeys.map(key => {
+      const role = RolesUtilisateur[key]
+      return {
+        role,
+        label: this.getRoleLabel(role),
+        count: this.siteFilteredUtilisateurs.filter(user => user.role === role).length,
+      }
+    })
+  }
+
+  get activeUsersCount(): number {
+    return this.siteFilteredUtilisateurs.filter(user => Boolean(user.dateVerificationEmail)).length
+  }
+
+  get inactiveUsersCount(): number {
+    return this.siteFilteredUtilisateurs.length - this.activeUsersCount
+  }
+
   get filteredUtilisateurs(): any[] {
-    return this.utilisateurs.filter(u => {
-      const matchSearch = !this.searchTerm ||
-        (u.nom || '').toLowerCase().includes(this.searchTerm.toLowerCase()) ||
-        (u.prenoms || '').toLowerCase().includes(this.searchTerm.toLowerCase()) ||
-        (u.email || '').toLowerCase().includes(this.searchTerm.toLowerCase()) ||
-        (u.identifiant || '').toLowerCase().includes(this.searchTerm.toLowerCase())
+    const query = this.searchTerm.trim().toLowerCase()
+    return this.siteFilteredUtilisateurs.filter(u => {
+      const matchSearch = !query ||
+        (u.nom || '').toLowerCase().includes(query) ||
+        (u.prenoms || '').toLowerCase().includes(query) ||
+        (u.email || '').toLowerCase().includes(query) ||
+        (u.identifiant || '').toLowerCase().includes(query)
       const matchRole = !this.roleFilter || u.role === this.roleFilter
       return matchSearch && matchRole
+    })
+  }
+
+  exporterExcel(): void {
+    if (this.filteredUtilisateurs.length === 0) {
+      this.toastService.error('Aucun utilisateur à exporter pour ces filtres')
+      return
+    }
+
+    this.exportingExcel = true
+    this.excelService.exportUtilisateursParRole(
+      this.roleFilter || undefined,
+      this.siteFilter ? Number(this.siteFilter) : undefined,
+      this.searchTerm
+    ).subscribe({
+      next: blob => {
+        const siteNom = this.availableSites.find(site => Number(site.id) === Number(this.siteFilter))?.nom || 'tous-sites'
+        const suffixeSite = this.siteFilter
+          ? siteNom.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+          : 'tous-sites'
+        ExcelService.downloadBlob(blob, `utilisateurs-${suffixeSite}-${new Date().toISOString().slice(0, 10)}.xlsx`)
+        this.exportingExcel = false
+        this.toastService.success('Export Excel téléchargé')
+      },
+      error: err => {
+        this.exportingExcel = false
+        this.toastService.error(err?.error?.message || 'Erreur lors de l’export Excel des utilisateurs')
+      }
     })
   }
 

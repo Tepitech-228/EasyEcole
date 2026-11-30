@@ -1,131 +1,193 @@
 import cron from 'node-cron'
 import { Op } from 'sequelize'
-import { Echeance } from '../../modules/inscription/models/Echeance'
+import { CursusApprenant } from '../../modules/inscription/models/CursusApprenant'
 import { DossierEtudiant } from '../../modules/inscription/models/DossierEtudiant'
+import { Echeance } from '../../modules/inscription/models/Echeance'
+import { Notification } from '../../modules/elearning/models/Notification'
+import SituationFinanciereService, {
+  ProchaineEcheanceSituationFinanciere
+} from '../../modules/inscription/services/SituationFinanciereService'
 import { NotificationHelper } from '../helpers/NotificationHelper'
 
-function pad(n: number): string {
-  return n.toString().padStart(2, '0')
+export type EtapeRappelEcheance = 'j5' | 'j1' | 'j0' | 'retard'
+
+function dateDuJour(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
-function toDateOnlyString(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+function decalageJours(dateA: Date, dateB: Date): number {
+  return Math.round((dateDuJour(dateB).getTime() - dateDuJour(dateA).getTime()) / 86400000)
 }
 
-function dateOnlyToString(dateLimite: Date | string): string {
-  return typeof dateLimite === 'string' ? dateLimite : toDateOnlyString(dateLimite)
+export function formaterMessageRappelEcheance(
+  etape: EtapeRappelEcheance,
+  nomComplet: string,
+  niveau: string,
+  echeance?: ProchaineEcheanceSituationFinanciere
+): string {
+  const identite = `${nomComplet.trim() || 'Étudiant'} - ${niveau.trim() || 'Niveau non renseigné'}`
+  if (etape === 'retard') {
+    return `🔴 ${identite}, vous n'êtes pas à jour, veuillez passer à la banque régularisez votre situation financière.\nPour info, passer à la surveillance.`
+  }
+
+  if (!echeance) {
+    throw new Error(`Impossible de formater le rappel ${etape} sans prochaine échéance.`)
+  }
+
+  const mois = new Intl.DateTimeFormat('fr-FR', { month: 'long' })
+    .format(echeance.dateLimite)
+  const moisFormate = mois.charAt(0).toLocaleUpperCase('fr-FR') + mois.slice(1)
+  const libelle = echeance.type === 'inscription'
+    ? 'Inscription'
+    : `Échéance ${echeance.numeroEcheance}`
+  const suffixe = etape === 'j5'
+    ? 'dans 5 jours'
+    : etape === 'j1'
+      ? 'demain'
+      : "aujourd'hui"
+  const messageEcheance = etape === 'j0'
+    ? `Rappel, prochaine échéance ${libelle} ${suffixe}, le 5 ${moisFormate} à 17h.`
+    : `Prochaine échéance ${libelle} ${suffixe}, le 5 ${moisFormate} à 17h.`
+
+  return `🟢 ${identite}, vous êtes à jour. ${messageEcheance}`
 }
 
-function formatDateFr(dateOnly: string): string {
-  const parts = dateOnly.split('-')
-  if (parts.length !== 3) return dateOnly
-  return `${parts[2]}/${parts[1]}/${parts[0]}`
+async function notificationDejaEnvoyee(utilisateurId: number, type: string, maintenant: Date): Promise<boolean> {
+  const debut = dateDuJour(maintenant)
+  const fin = new Date(debut.getFullYear(), debut.getMonth(), debut.getDate() + 1)
+  const notification = await Notification.findOne({
+    where: {
+      utilisateurId,
+      type,
+      date: { [Op.gte]: debut, [Op.lt]: fin }
+    },
+    attributes: ['id']
+  })
+  return !!notification
 }
 
-/**
- * Cron quotidien (06:00) : marque comme 'en_retard' les échéances 'impaye'
- * dont la date limite est passée, puis notifie le dossier étudiant concerné.
- */
-let running = false
+async function notifierUneFois(
+  utilisateurId: number,
+  etape: EtapeRappelEcheance,
+  message: string,
+  maintenant: Date
+): Promise<boolean> {
+  const type = `echeance_${etape}`
+  if (await notificationDejaEnvoyee(utilisateurId, type, maintenant)) return false
 
-async function run(): Promise<void> {
-  if (running) return
-  running = true
-  try {
-    const BATCH_SIZE = 500
-    const NOTIFICATION_CONCURRENCY = 20
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const todayStr = toDateOnlyString(today)
+  await NotificationHelper.envoyerNotification(
+    utilisateurId,
+    type,
+    etape === 'retard' ? 'Situation financière en retard' : 'Rappel d’échéance',
+    message,
+    undefined,
+    false
+  )
+  return true
+}
 
-    // (a) Échéances impayées dont dateLimite < aujourd'hui
-    let totalEcheances = 0
-    let nbNotifications = 0
-    let batch: Echeance[] = []
+async function traiterRappels(moment: 'matin' | 'soir', referenceDate = new Date()): Promise<void> {
+  const BATCH_SIZE = 500
+  const maintenant = new Date(referenceDate)
+  let dernierId = 0
+  let totalNotifications = 0
 
-    do {
-      batch = await Echeance.findAll({
-        where: {
-          statut: 'impaye',
-          dateLimite: { [Op.lt]: todayStr },
-        },
-        order: [['id', 'ASC']],
-        limit: BATCH_SIZE,
-      })
+  do {
+    const dossiers = await DossierEtudiant.findAll({
+      where: { id: { [Op.gt]: dernierId }, statut: 'actif' },
+      include: [
+        { association: DossierEtudiant.associations.echeances },
+        {
+          association: DossierEtudiant.associations.utilisateur,
+          attributes: ['id', 'nom', 'prenoms'],
+          required: true
+        }
+      ],
+      order: [['id', 'ASC']],
+      limit: BATCH_SIZE
+    })
+    if (dossiers.length === 0) break
+    dernierId = Number(dossiers[dossiers.length - 1].id)
 
-      if (batch.length === 0) break
-
-      const echeanceIds = batch.map((e) => e.id)
-      await Echeance.update(
-        { statut: 'en_retard' },
-        { where: { id: { [Op.in]: echeanceIds }, statut: 'impaye' } }
-      )
-      totalEcheances += batch.length
-
-      const echeancesParDossier = new Map<number, Echeance[]>()
-      for (const echeance of batch) {
-        if (echeance.dossierEtudiantId == null) continue
-        const dossierEcheances = echeancesParDossier.get(echeance.dossierEtudiantId) || []
-        dossierEcheances.push(echeance)
-        echeancesParDossier.set(echeance.dossierEtudiantId, dossierEcheances)
+    const utilisateurIds = [...new Set(dossiers.map(dossier => Number(dossier.utilisateurId)))]
+    const cursus = await CursusApprenant.findAll({
+      where: { utilisateurId: { [Op.in]: utilisateurIds } },
+      include: [{
+        association: CursusApprenant.associations.niveauEtude,
+        attributes: ['libelle'],
+        required: false
+      }],
+      order: [['updatedAt', 'DESC']]
+    })
+    const niveaux = new Map<number, string>()
+    for (const ligne of cursus) {
+      const utilisateurId = Number(ligne.utilisateurId)
+      if (!niveaux.has(utilisateurId)) {
+        niveaux.set(utilisateurId, ligne.niveauEtude?.libelle || ligne.intituleParcours || 'Niveau non renseigné')
       }
-
-      const dossierIds = [...echeancesParDossier.keys()]
-      const dossiers = await DossierEtudiant.findAll({
-        where: { id: { [Op.in]: dossierIds } },
-        attributes: ['id', 'utilisateurId'],
-      })
-
-      const notifications = dossiers
-        .filter((dossier) => dossier.utilisateurId)
-        .map((dossier) => {
-          const echeancesDossier = echeancesParDossier.get(dossier.id) || []
-          const montantTotal = echeancesDossier.reduce((sum, e) => sum + (e.montant || 0), 0)
-          const derniereDateStr = echeancesDossier
-            .map((e) => dateOnlyToString(e.dateLimite))
-            .sort()
-            .pop() || todayStr
-          return {
-            utilisateurId: dossier.utilisateurId as number,
-            message: `Échéance de ${montantTotal} FCFA arrivée à échéance le ${formatDateFr(derniereDateStr)}`,
-          }
-        })
-
-      for (let index = 0; index < notifications.length; index += NOTIFICATION_CONCURRENCY) {
-        const groupe = notifications.slice(index, index + NOTIFICATION_CONCURRENCY)
-        await Promise.all(groupe.map((notification) => NotificationHelper.envoyerNotification(
-          notification.utilisateurId,
-          'echeance_retard',
-          'Échéance arrivée à échéance',
-          notification.message,
-          undefined,
-          false
-        )))
-        nbNotifications += groupe.length
-      }
-    } while (batch.length === BATCH_SIZE)
-
-    if (totalEcheances === 0) {
-      console.log('[RappelEcheanceCron] Aucune échéance impayée arrivée à échéance ce jour')
-      return
     }
 
-    console.log(
-      `[RappelEcheanceCron] ${totalEcheances} échéance(s) passée(s) en 'en_retard', ${nbNotifications} notification(s) envoyée(s)`
-    )
-  } catch (error) {
-    console.error('[RappelEcheanceCron] Erreur lors du traitement:', error)
-  } finally {
-    running = false
-  }
+    for (const dossier of dossiers) {
+      const utilisateur = dossier.utilisateur
+      if (!utilisateur) continue
+
+      const situation = SituationFinanciereService.calculer(dossier, maintenant)
+      const lignes = [...situation.echeancesInscription, ...situation.echeances]
+      const lignesEnRetard = lignes.filter(ligne =>
+        !ligne.estPaye && ligne.dateLimite.getTime() <= maintenant.getTime()
+      )
+      const nouveauxRetards = lignesEnRetard.filter(ligne => ligne.statut !== 'en_retard')
+      const echeanceIdsEnRetard = lignesEnRetard
+        .map(ligne => ligne.id)
+        .filter((id): id is number => id !== undefined)
+      if (echeanceIdsEnRetard.length > 0) {
+        await Echeance.update(
+          { statut: 'en_retard' },
+          {
+            where: {
+              id: { [Op.in]: echeanceIdsEnRetard },
+              statut: { [Op.ne]: 'paye' }
+            }
+          }
+        )
+      }
+
+      const utilisateurId = Number(dossier.utilisateurId)
+      const nomComplet = `${utilisateur.prenoms || ''} ${utilisateur.nom || ''}`.trim()
+      const niveau = niveaux.get(utilisateurId) || 'Niveau non renseigné'
+      if (nouveauxRetards.length > 0) {
+        const message = formaterMessageRappelEcheance('retard', nomComplet, niveau)
+        if (await notifierUneFois(utilisateurId, 'retard', message, maintenant)) totalNotifications++
+      }
+
+      if (moment !== 'matin' || situation.statutPointage !== 'vert' || !situation.prochaineEcheance) continue
+      const joursRestants = decalageJours(maintenant, situation.prochaineEcheance.dateLimite)
+      const etape: EtapeRappelEcheance | null = joursRestants === 5
+        ? 'j5'
+        : joursRestants === 1
+          ? 'j1'
+          : joursRestants === 0
+            ? 'j0'
+            : null
+      if (!etape) continue
+
+      const message = formaterMessageRappelEcheance(etape, nomComplet, niveau, situation.prochaineEcheance)
+      if (await notifierUneFois(utilisateurId, etape, message, maintenant)) totalNotifications++
+    }
+  } while (true)
+
+  console.log(`[RappelEcheanceCron] ${moment}: ${totalNotifications} notification(s) envoyée(s)`)
 }
 
 export class RappelEcheanceCron {
   static start(): void {
-    cron.schedule('0 6 * * *', () => {
-      void run()
-    })
+    cron.schedule('0 8 * * *', () => {
+      void traiterRappels('matin')
+    }, { timezone: 'Africa/Lome' })
+    cron.schedule('0 17 * * *', () => {
+      void traiterRappels('soir')
+    }, { timezone: 'Africa/Lome' })
 
-    console.log("[RappelEcheanceCron] Cron de rappel d'échéances démarré (quotidien à 06:00)")
+    console.log("[RappelEcheanceCron] Rappels d'échéances démarrés (08h00 et 17h00, Africa/Lome)")
   }
 }

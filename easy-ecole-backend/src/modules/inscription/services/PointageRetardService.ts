@@ -10,6 +10,12 @@ export interface AlerteRetardEtudiant {
   messageVocal: string | null;
 }
 
+export const MESSAGE_RETARD_COURS = "⚠️ Vous êtes en retard pour cette journée de cours.";
+
+export function ajouterMessageRetardCours(message: string, estEnRetard: boolean): string {
+  return estEnRetard ? `${message}\n${MESSAGE_RETARD_COURS}` : message;
+}
+
 function minutesDepuisHeure(value: unknown): number | null {
   const match = String(value ?? "").match(/^([01]\d|2[0-3]):([0-5]\d)/);
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
@@ -25,7 +31,11 @@ export function calculerAlerteRetardEtudiant(
   periode: string | null | undefined,
   historiqueMois: PointageJournalier[],
 ): AlerteRetardEtudiant {
-  const seuilMinutes = periode === "matin" ? 8 * 60 : periode === "soir" ? 18 * 60 + 30 : null;
+  const seuilMinutes = periode === "matin" || periode === "jour"
+    ? 8 * 60
+    : periode === "soir"
+      ? 18 * 60 + 30
+      : null;
   const minutesArrivee = minutesDepuisHeure(heureArrivee);
   const estEnRetard = seuilMinutes !== null && minutesArrivee !== null && minutesArrivee > seuilMinutes;
   if (seuilMinutes === null) {

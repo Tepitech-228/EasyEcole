@@ -235,7 +235,7 @@
     <form [formGroup]="nouvelleSeanceForm">
         <div class="grid grid-cols-6 md:gap-x-24 gap-x-0 gap-y-10 mb-8">
             <div class="col-span-full rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">
-                Site actif : {{ siteActifPlanning?.nom || 'aucun site sélectionné' }}
+                Site de programmation : {{ siteCiblePlanning?.nom || 'choisissez un site dans le filtre du planning' }}
             </div>
             <div class="col-span-full">
                 <div class="flex justify-between items-center">
@@ -385,7 +385,7 @@
     <form [formGroup]="modificationSeanceForm">
         <div class="grid grid-cols-6 md:gap-x-24 gap-x-0 gap-y-10 mb-8">
             <div class="col-span-full rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">
-                Site actif : {{ siteActifPlanning?.nom || 'aucun site sélectionné' }}
+                Site de programmation : {{ siteCiblePlanning?.nom || 'choisissez un site dans le filtre du planning' }}
             </div>
             <div class="col-span-full">
                 <div class="flex justify-between items-center">

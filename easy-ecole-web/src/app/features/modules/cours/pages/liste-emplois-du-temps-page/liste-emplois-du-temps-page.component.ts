@@ -21,6 +21,7 @@ import { SalleDeClasse } from 'src/app/data/modules/inscription/models/SalleDeCl
 import { SalleDeClasseService } from 'src/app/data/modules/inscription/services/salle-de-classe.service';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
 import { NotificationService } from 'src/app/data/modules/elearning/services/notification.service';
+import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 import { saveAs } from 'file-saver';
 
 const COULEURS_PALETTE = [
@@ -70,6 +71,11 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   finAnticipeeEnAttente: PlanningEvent | null = null
   motifDepart: string = ''
   motifDepartErreur: string = ''
+
+  private coursLoadRequestId = 0
+  private enseignantsLoadRequestId = 0
+  private classesLoadRequestId = 0
+  private sallesLoadRequestId = 0
 
   filterEnseignantId: string = ''
   filterClasseId: string = ''
@@ -173,8 +179,6 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   }
 
   ngOnInit(): void {
-    this.getCours()
-    this.getEnseignants()
     this.getSitesPlanning()
     this.loadPlanningForCurrentWeek()
   }
@@ -207,6 +211,20 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return this.sitesDisponibles.find(site => Number(site.id) === etablissementId)
   }
 
+  get siteCiblePlanningId(): number | undefined {
+    const etablissementId = this.filterSiteId
+      ? Number(this.filterSiteId)
+      : Number(this.siteActifPlanning?.id)
+    if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) return undefined
+    return this.sitesDisponibles.some(site => Number(site.id) === etablissementId)
+      ? etablissementId
+      : undefined
+  }
+
+  get siteCiblePlanning(): SiteUtilisateur | undefined {
+    return this.sitesDisponibles.find(site => Number(site.id) === this.siteCiblePlanningId)
+  }
+
   private getSitesPlanning(): void {
     this.sitesLoading = true
     this.sitesError = ''
@@ -214,6 +232,8 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       next: (sites) => {
         this.sitesDisponibles = sites
         this.sitesLoading = false
+        this.getCours()
+        this.getEnseignants()
         this.getClasses()
         this.getSalles()
       },
@@ -251,7 +271,13 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   loadPlanning(semaineDebut: string, semaineFin: string): void {
     const enseignantId = this.filterEnseignantId || undefined
     const classeId = this.filterClasseId || undefined
-    this.seanceService.getPlanning(semaineDebut, semaineFin, enseignantId, classeId)
+    this.seanceService.getPlanning(
+      semaineDebut,
+      semaineFin,
+      enseignantId,
+      classeId,
+      this.filterSiteId || undefined,
+    )
       .subscribe({
         next: (events) => {
           this.planningEvents = events
@@ -308,6 +334,16 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   onPlanningSiteChange(siteId: string): void {
     this.filterSiteId = siteId
+    this.classes = []
+    this.sallesDisponibles = []
+    this.cours = []
+    this.enseignants = []
+    this.nouvelleSeanceForm.patchValue({ salle: null, salleDeClasseId: null, classeGroupeId: null })
+    this.modificationSeanceForm.patchValue({ salle: null, salleDeClasseId: null, classeGroupeId: null })
+    this.getCours()
+    this.getEnseignants()
+    this.getClasses()
+    this.getSalles()
     this.onFilterChange()
   }
 
@@ -482,34 +518,44 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   getCours(): void {
     this.coursLoading = true
-
-    this.coursService.getAll()
+    const requestId = ++this.coursLoadRequestId
+    const etablissementId = this.siteCiblePlanningId
+    this.coursService.getAll(undefined, etablissementId ? String(etablissementId) : undefined)
       .subscribe({
         next: (res) => {
+          if (requestId !== this.coursLoadRequestId) return
           this.cours = res
         },
         error: (err) => {
-          console.log(err)
+          if (requestId !== this.coursLoadRequestId) return
+          console.error('Impossible de charger les cours du site sélectionné.', err)
+          this.coursLoading = false
         },
         complete: () => {
-          this.coursLoading = false
+          if (requestId === this.coursLoadRequestId) this.coursLoading = false
         }
       })
   }
 
   getEnseignants(): void {
     this.enseignantsLoading = true
-
-    this.enseignantService.getAll()
+    const requestId = ++this.enseignantsLoadRequestId
+    const etablissementId = this.siteCiblePlanningId
+    this.enseignantService.getAll(etablissementId ? String(etablissementId) : undefined)
       .subscribe({
         next: (res) => {
-          this.enseignants = res
+          if (requestId !== this.enseignantsLoadRequestId) return
+          this.enseignants = res.filter(enseignant =>
+            enseignant.utilisateur?.role === RolesUtilisateur.ENSEIGNANT
+          )
         },
         error: (err) => {
-          console.log(err)
+          if (requestId !== this.enseignantsLoadRequestId) return
+          console.error('Impossible de charger les enseignants du site sélectionné.', err)
+          this.enseignantsLoading = false
         },
         complete: () => {
-          this.enseignantsLoading = false
+          if (requestId === this.enseignantsLoadRequestId) this.enseignantsLoading = false
         }
       })
   }
@@ -517,21 +563,24 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   getClasses(): void {
     this.classesLoading = true
     this.classesError = ''
-    const site = this.siteActifPlanning
-    if (!site) {
+    const requestId = ++this.classesLoadRequestId
+    const etablissementId = this.siteCiblePlanningId
+    if (!etablissementId) {
       this.classes = []
       this.classesLoading = false
-      this.classesError = 'Sélectionnez un site actif dans le menu pour afficher ses classes.'
+      this.classesError = 'Choisissez un site dans le filtre du planning pour afficher ses classes.'
       return
     }
 
-    this.classeService.getAll(undefined, String(site.id))
+    this.classeService.getAll(undefined, String(etablissementId))
       .subscribe({
         next: (res) => {
+          if (requestId !== this.classesLoadRequestId) return
           this.classes = res
           this.classesLoading = false
         },
         error: (err) => {
+          if (requestId !== this.classesLoadRequestId) return
           this.classesError = err?.error?.message || 'Impossible de charger les classes du site.'
           this.classesLoading = false
         }
@@ -542,11 +591,12 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     this.sallesLoading = true
     this.sallesError = ''
     this.sallesDisponibles = []
-    const site = this.siteActifPlanning
-    if (!site) {
+    const requestId = ++this.sallesLoadRequestId
+    const etablissementId = this.siteCiblePlanningId
+    if (!etablissementId) {
       this.sallesDisponibles = []
       this.sallesLoading = false
-      this.sallesError = 'Sélectionnez un site actif dans le menu pour afficher ses salles.'
+      this.sallesError = 'Choisissez un site dans le filtre du planning pour afficher ses salles.'
       this.synchroniserSalleModification()
       return
     }
@@ -554,17 +604,19 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     this.salleDeClasseService.getAll(
       undefined,
       undefined,
-      String(site.id),
+      String(etablissementId),
       undefined,
       undefined,
       'DISPONIBLE',
     ).subscribe({
       next: (salles) => {
+        if (requestId !== this.sallesLoadRequestId) return
         this.sallesDisponibles = salles
         this.sallesLoading = false
         this.synchroniserSalleModification()
       },
       error: (err) => {
+        if (requestId !== this.sallesLoadRequestId) return
         this.sallesError = err?.error?.message || 'Impossible de charger les salles disponibles.'
         this.sallesLoading = false
       }
@@ -632,6 +684,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       jourSemaine: form.get('jourSemaine')!.value,
       salle: form.get('salle')!.value,
       salleDeClasseId: form.get('salleDeClasseId')!.value || null,
+      etablissementId: this.siteCiblePlanningId,
       classeGroupeId: form.get('classeGroupeId')!.value || null,
       dateDebut: form.get('dateDebut')!.value,
       dateFin: form.get('dateFin')!.value,
@@ -790,7 +843,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   supprimerSeance(): void {
     if (this.selectedSeance) {
-      this.seanceService.delete(this.selectedSeance.id!).subscribe({
+      this.seanceService.delete(this.selectedSeance.id!, this.selectedSeance.etablissementId).subscribe({
         next: (res) => {
           this.loadPlanning(this.currentWeekStart, this.currentWeekEnd)
           this.closeSuppressionSeanceModal()
@@ -810,7 +863,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   publierEmploiDuTemps(): void {
     this.publierLoading = true;
     this.showPublierSuccess = false;
-    this.notificationService.publierEmploiDuTemps().subscribe({
+    this.notificationService.publierEmploiDuTemps(this.siteCiblePlanningId).subscribe({
       next: (res) => {
         this.publierLoading = false;
         this.showPublierSuccess = true;
@@ -1299,9 +1352,15 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   openModificationSeanceModal(arg: any): void {
     const seanceId = arg.event.extendedProps['seanceId']
+    const etablissementId = Number(arg.event.extendedProps['etablissementId'])
 
     if (seanceId) {
-      this.seanceService.get(seanceId).subscribe({
+      if (Number.isSafeInteger(etablissementId) && etablissementId > 0) {
+        this.filterSiteId = String(etablissementId)
+        this.getClasses()
+        this.getSalles()
+      }
+      this.seanceService.get(seanceId, etablissementId || undefined).subscribe({
         next: (seance) => {
           this.selectedSeance = seance
           this.modificationSeanceForm.get('titre')!.setValue(seance.titre)
@@ -1339,9 +1398,10 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   openSuppressionSeanceModal(arg: any): void {
     const seanceId = arg.event.extendedProps['seanceId']
+    const etablissementId = Number(arg.event.extendedProps['etablissementId'])
 
     if (seanceId) {
-      this.seanceService.get(seanceId).subscribe({
+      this.seanceService.get(seanceId, etablissementId || undefined).subscribe({
         next: (seance) => {
           this.selectedSeance = seance
           this.showSuppressionSeanceModal = true

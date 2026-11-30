@@ -20,6 +20,7 @@ export interface TerminalAttendanceEvent {
   avertissementRetard?: string | null;
   enseignantNonProgramme?: boolean;
   situationFinanciere?: PointageSituationFinanciere | null;
+  messagePointage?: string | null;
   heureArrivee?: string | null;
   heureDepart?: string | null;
   seancePointage?: {

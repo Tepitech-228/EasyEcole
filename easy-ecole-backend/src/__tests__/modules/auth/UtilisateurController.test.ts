@@ -119,6 +119,44 @@ describe('UtilisateurController.getAllUtilisateurs', () => {
     expect(res.send).toHaveBeenCalledWith(fakeUsers)
   })
 
+  it('filtre les utilisateurs administrateur par site, y compris les rattachements directs', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'admin',
+      query: { etablissementId: '4' },
+    } as any)
+    const res = mockResponse()
+    const fakeUsers = [{ id: 21, nom: 'Site 4' }]
+    ;(Etablissement.findOne as jest.Mock).mockResolvedValue({ id: 4, actif: true })
+    ;(SiteUtilisateur.findAll as jest.Mock).mockResolvedValue([{ utilisateurId: 21 }])
+    ;(Utilisateur.findAll as jest.Mock)
+      .mockResolvedValueOnce([{ id: 22 }])
+      .mockResolvedValueOnce(fakeUsers)
+
+    await UtilisateurController.getAllUtilisateurs(req, res)
+
+    expect(Utilisateur.findAll).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: { [Op.in]: [21, 22] } },
+    }))
+    expect(res.send).toHaveBeenCalledWith(fakeUsers)
+  })
+
+  it('refuse à une institution de filtrer sur un site non affecté', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'institution',
+      utilisateurId: 3,
+      etablissementId: 1,
+      query: { etablissementId: '2' },
+    } as any)
+    const res = mockResponse()
+    ;(SiteUtilisateur.findAll as jest.Mock).mockResolvedValue([{ etablissementId: 1 }])
+    ;(Etablissement.findAll as jest.Mock).mockResolvedValue([{ id: 1 }])
+
+    await UtilisateurController.getAllUtilisateurs(req, res)
+
+    expect(res.status).toHaveBeenCalledWith(403)
+    expect(Utilisateur.findAll).not.toHaveBeenCalled()
+  })
+
   it('retourne uniquement les comptes créés par le surveillant connecté', async () => {
     const req = mockRequest({ utilisateurRole: 'surveillant', utilisateurId: 12 } as any)
     const res = mockResponse()

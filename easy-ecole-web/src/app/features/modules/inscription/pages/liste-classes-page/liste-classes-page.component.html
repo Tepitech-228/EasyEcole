@@ -31,6 +31,11 @@
           <option value="">Tous les parcours</option>
           <option *ngFor="let p of parcoursList" [value]="p.id">{{ p.titre }}</option>
         </select>
+        <select [(ngModel)]="selectedSiteId" (change)="filtrer()"
+          class="block rounded-md border-0 py-1.5 text-gray-700 font-regular shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 text-sm">
+          <option value="">Tous les sites</option>
+          <option *ngFor="let site of sitesDisponibles" [value]="site.id">{{ site.nom }}</option>
+        </select>
         <select [(ngModel)]="selectedOption" (change)="filtrer()"
           class="block rounded-md border-0 py-1.5 text-gray-700 font-regular shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 text-sm">
           <option value="">Toutes les options</option>
@@ -65,6 +70,14 @@
         </select>
       </div>
       <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1">Site de rattachement</label>
+        <select [(ngModel)]="formData.etablissementId" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500">
+          <option value="">Tous les sites</option>
+          <option *ngFor="let site of sitesDisponibles" [value]="site.id">{{ site.nom }}</option>
+        </select>
+        <p *ngIf="sitesError" class="mt-1 text-xs text-red-600" role="alert">{{ sitesError }}</p>
+      </div>
+      <div>
         <label class="block text-xs font-medium text-gray-500 mb-1">Option</label>
         <select [(ngModel)]="formData.option" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500">
           <option value="">Sélectionner</option>
@@ -94,6 +107,7 @@
             <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Description</th>
             <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Niveau</th>
             <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Parcours</th>
+            <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Site</th>
             <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
           </tr>
         </thead>
@@ -111,6 +125,7 @@
             <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-500">{{ c.description || '-' }}</td>
             <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-700">{{ c.niveauEtude?.libelle || getNiveauEtudeLibelle(c.niveauEtudeId) }}</td>
             <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-700">{{ c.parcours?.titre || getParcoursTitre(c.parcoursId) || '-' }}</td>
+            <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-700">{{ c.etablissement?.nom || getSiteNom(c.etablissementId) }}</td>
             <td class="px-5 py-4 whitespace-nowrap text-right">
               <div class="flex items-center justify-end gap-2">
                 <app-custom-button *ngIf="rolesValue.isInstitution || rolesValue.isAdmin" (click)="editerClasse(c)" text="Modifier" color="blue" [outlined]="true"></app-custom-button>

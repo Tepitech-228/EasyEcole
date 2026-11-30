@@ -4,7 +4,9 @@ jest.mock("../../../modules/inscription/services/SnapshotService", () => ({
   SnapshotService: { deserialiser: jest.fn(() => null) }
 }));
 
-import SituationFinanciereService from "../../../modules/inscription/services/SituationFinanciereService";
+import SituationFinanciereService, {
+  formaterMessagePointage
+} from "../../../modules/inscription/services/SituationFinanciereService";
 
 describe("SituationFinanciereService", () => {
   it("returns inscription and tuition schedules separately for pointage display", () => {
@@ -45,5 +47,67 @@ describe("SituationFinanciereService", () => {
       resteAPayer: 6000
     }));
     expect(situation.echeances.map(echeance => echeance.type)).toEqual(["scolarite"]);
+  });
+
+  it("keeps the due installment green until 17:00 and exposes it as the next échéance", () => {
+    const dossier = {
+      statut: "actif",
+      demarrageParcours: "2026-09-26",
+      fraisScolarite: 449999,
+      fraisScolariteSnapshot: null,
+      echeances: [
+        {
+          id: 1,
+          type: "inscription",
+          numeroEcheance: 1,
+          montant: 40000,
+          montantPaye: 40000,
+          dateLimite: "2026-10-05",
+          devise: "XAF",
+          statut: "paye"
+        },
+        {
+          id: 2,
+          type: "scolarite",
+          numeroEcheance: 1,
+          montant: 45000,
+          montantPaye: 0,
+          dateLimite: "2026-10-05",
+          devise: "XAF",
+          statut: "impaye"
+        }
+      ]
+    } as any;
+
+    const beforeDeadline = SituationFinanciereService.calculer(dossier, new Date(2026, 10, 5, 16, 59));
+    const atDeadline = SituationFinanciereService.calculer(dossier, new Date(2026, 10, 5, 17, 0));
+
+    expect(beforeDeadline.statutPointage).toBe("vert");
+    expect(beforeDeadline.prochaineEcheance).toEqual(expect.objectContaining({
+      type: "scolarite",
+      numeroEcheance: 1,
+      montant: 45000
+    }));
+    expect(atDeadline.statutPointage).toBe("rouge");
+    expect(atDeadline.montantRetard).toBe(45000);
+    expect(formaterMessagePointage(atDeadline, "Ada Dupont", "1ère année", "17:00", true))
+      .not.toContain("Passage :");
+  });
+
+  it("formats the blue sold status with the registered passage time", () => {
+    const situation = SituationFinanciereService.calculer({
+      statut: "actif",
+      demarrageParcours: "2026-09-26",
+      fraisScolarite: 45000,
+      fraisScolariteSnapshot: null,
+      echeances: [
+        { type: "inscription", numeroEcheance: 1, montant: 40000, montantPaye: 40000, dateLimite: "2026-10-05", devise: "XAF", statut: "paye" },
+        { type: "scolarite", numeroEcheance: 1, montant: 45000, montantPaye: 45000, dateLimite: "2026-10-05", devise: "XAF", statut: "paye" }
+      ]
+    } as any, new Date(2026, 10, 5, 17, 0));
+
+    expect(situation.statutPointage).toBe("bleu");
+    expect(formaterMessagePointage(situation, "Ada Dupont", "1ère année", "17:05"))
+      .toContain("Passage : 17h05");
   });
 });

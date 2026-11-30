@@ -1,10 +1,16 @@
 import express from "express"
 
 import QuitusController from "../controllers/QuitusController"
+import QuitusDefinitifController from "../controllers/QuitusDefinitifController"
+import { AuthEsacompta } from "../../../core/middlewares/AuthEsacompta"
 
 const router = express.Router()
 
 router
+    .get('/definitifs/en-attente', [AuthEsacompta], QuitusDefinitifController.getEnAttente)
+    .get('/definitifs/delivres', [AuthEsacompta], QuitusDefinitifController.getDelivres)
+    .get('/definitifs/:dossierId/visualiser', [AuthEsacompta], QuitusDefinitifController.visualiser)
+    .post('/definitifs/:dossierId/delivrer', [AuthEsacompta], QuitusDefinitifController.delivrer)
     /**
      * @openapi
      * /inscription/quitus:

@@ -115,6 +115,10 @@
   font-size: 2.2rem;
 }
 
+.admin-command-center .dashboard-kpi-card .admin-kpi-ratio {
+  font-size: clamp(1.3rem, 2vw, 1.8rem);
+}
+
 .admin-command-center .dashboard-chart-panel {
   min-height: 20rem;
   padding: 1.6rem;

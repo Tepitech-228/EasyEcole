@@ -218,6 +218,39 @@
   font-family: var(--ds-font-primary);
 }
 
+.sidebar-search-results {
+  display: block;
+}
+
+.search-pole + .search-pole {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--ds-overlay-medium);
+}
+
+.search-pole-title {
+  margin: 4px 8px 6px;
+  color: rgba(141, 212, 255, 0.95);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.group-header--search {
+  cursor: default;
+}
+
+.group-header--search:hover {
+  transform: none;
+}
+
+.search-empty {
+  padding: 12px 8px;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.8125rem;
+}
+
 /* Groups */
 .group-wrapper {
   display: flex;

@@ -43,6 +43,8 @@ import { SituationFinancierePageComponent } from './pages/situation-financiere-p
 import { InscriptionCorrectionDocumentsPageComponent } from './pages/inscription-correction-documents-page/inscription-correction-documents-page.component';
 import { SuiviRecouvrementPageComponent } from './pages/suivi-recouvrement-page/suivi-recouvrement-page.component';
 import { SuiviRecouvrementGuard } from 'src/app/core/guards/suivi-recouvrement.guard';
+import { QuitusGuard } from 'src/app/core/guards/quitus.guard';
+import { QuitusPageComponent } from './pages/quitus-page/quitus-page.component';
 
 const routes: Routes = [
   {
@@ -314,6 +316,20 @@ const routes: Routes = [
     component: EsacomptaBordereauxPageComponent,
     pathMatch: 'full',
     data: { statut: 'valide,en_saisie_comptable' }
+  },
+  {
+    path: 'finance/quitus',
+    component: QuitusPageComponent,
+    pathMatch: 'full',
+    canActivate: [QuitusGuard],
+    data: { mode: 'en-attente' }
+  },
+  {
+    path: 'finance/quitus/delivres',
+    component: QuitusPageComponent,
+    pathMatch: 'full',
+    canActivate: [QuitusGuard],
+    data: { mode: 'delivres' }
   },
   {
     path: 'finance/suivi-recouvrements',

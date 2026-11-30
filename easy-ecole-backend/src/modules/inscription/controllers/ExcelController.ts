@@ -42,6 +42,8 @@ import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { RedisClient } from "../../../core/cache/RedisClient";
 import { validateNoteValue } from "../../../core/validators/noteValidators";
 import { EnseignantBadgeService } from "../../auth/services/EnseignantBadgeService";
+import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
+import { Etablissement } from "../../etablissement/models/Etablissement";
 
 // ---------------------------------------------------------------------------
 //  UTILITIES
@@ -4235,6 +4237,17 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
     */
   static async exportUtilisateursParRole(req: Request, res: Response): Promise<Response> {
     try {
+      const requesterRole = req.utilisateurRole as RolesUtilisateur;
+      const rolesAutorises = [
+        RolesUtilisateur.ADMIN,
+        RolesUtilisateur.INSTITUTION,
+        RolesUtilisateur.SECRETAIRE,
+        RolesUtilisateur.SURVEILLANT,
+      ];
+      if (!rolesAutorises.includes(requesterRole)) {
+        return res.status(403).json({ success: false, message: "Accès interdit à l’export des utilisateurs." });
+      }
+
       const rawRole = (req.query.role as string | undefined)?.trim();
       const role = rawRole ? normalizeRole(rawRole) : undefined;
       if (rawRole && !role) {
@@ -4244,8 +4257,82 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
         });
       }
 
-      const where: Record<string, any> = {};
-      if (role) where.role = role;
+      const rawSiteId = req.query.etablissementId;
+      const requestedSiteId = rawSiteId === undefined || rawSiteId === ''
+        ? undefined
+        : Number(rawSiteId);
+      if (requestedSiteId !== undefined && (!Number.isSafeInteger(requestedSiteId) || requestedSiteId <= 0)) {
+        return res.status(400).json({ success: false, message: "Identifiant de site invalide." });
+      }
+      const rawSearch = typeof req.query.search === "string" ? req.query.search.trim() : "";
+      if (rawSearch.length > 200) {
+        return res.status(400).json({ success: false, message: "La recherche ne peut pas dépasser 200 caractères." });
+      }
+
+      let siteId = requestedSiteId;
+      if (requesterRole !== RolesUtilisateur.ADMIN && requesterRole !== RolesUtilisateur.SURVEILLANT) {
+        siteId = siteId ?? (Number(req.etablissementId) || undefined);
+        if (!siteId) return res.status(403).json({ success: false, message: "Aucun site actif sélectionné." });
+        const affectations = await SiteUtilisateur.findAll({
+          where: { utilisateurId: req.utilisateurId },
+          attributes: ["etablissementId"],
+        });
+        const sitesAutorises = new Set([
+          ...affectations.map((item: any) => Number(item.etablissementId)),
+          ...(req.etablissementId ? [Number(req.etablissementId)] : []),
+        ]);
+        if (!sitesAutorises.has(siteId)) {
+          return res.status(403).json({ success: false, message: "Vous n’êtes pas affecté à ce site." });
+        }
+      }
+
+      let idsPourFiltre: number[] | null = null;
+      if (siteId !== undefined) {
+        const site = await Etablissement.findOne({ where: { id: siteId, actif: true } });
+        if (!site) return res.status(400).json({ success: false, message: "Le site n’existe pas ou est inactif." });
+        const [affectations, utilisateursDirects] = await Promise.all([
+          SiteUtilisateur.findAll({
+            where: { etablissementId: siteId },
+            attributes: ["utilisateurId"],
+          }),
+          Utilisateur.findAll({
+            where: { etablissementId: siteId },
+            attributes: ["id"],
+          }),
+        ]);
+        idsPourFiltre = [...new Set([
+          ...affectations.map((item: any) => Number(item.utilisateurId)),
+          ...utilisateursDirects.map((item: any) => Number(item.id)),
+        ])];
+      }
+
+      if (requesterRole === RolesUtilisateur.SURVEILLANT) {
+        if (!req.utilisateurId) return res.status(403).json({ success: false });
+        const comptesCrees = await SiteUtilisateur.findAll({
+          where: { affectePar: req.utilisateurId },
+          attributes: ["utilisateurId"],
+        });
+        const idsCrees = new Set(comptesCrees.map((item: any) => Number(item.utilisateurId)));
+        idsPourFiltre = idsPourFiltre === null
+          ? [...idsCrees]
+          : idsPourFiltre.filter(id => idsCrees.has(id));
+      }
+
+      const clauses: Record<string, any>[] = [];
+      if (role) clauses.push({ role });
+      if (idsPourFiltre !== null) clauses.push({ id: { [Op.in]: idsPourFiltre } });
+      if (rawSearch) {
+        const searchLike = { [Op.like]: `%${rawSearch}%` };
+        clauses.push({
+          [Op.or]: [
+            { nom: searchLike },
+            { prenoms: searchLike },
+            { email: searchLike },
+            { identifiant: searchLike },
+          ],
+        });
+      }
+      const where = clauses.length > 0 ? { [Op.and]: clauses } : {};
 
       const includes: any[] = [];
       if (!role || role === RolesUtilisateur.APPRENANT) {
@@ -4359,7 +4446,10 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
       });
 
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-      res.setHeader("Content-Disposition", "attachment; filename=\"utilisateurs.xlsx\"");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="utilisateurs${siteId ? `_site_${siteId}` : ""}.xlsx"`
+      );
       await wb.xlsx.write(res);
       return res.status(200).end();
     } catch (error: any) {

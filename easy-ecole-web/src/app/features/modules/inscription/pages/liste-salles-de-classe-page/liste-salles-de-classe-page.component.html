@@ -116,6 +116,14 @@
         </select>
       </div>
       <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1">Site de rattachement</label>
+        <select [(ngModel)]="formData.etablissementId" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500">
+          <option value="">Tous les sites</option>
+          <option *ngFor="let site of sitesDisponibles" [value]="site.id">{{ site.nom }}</option>
+        </select>
+        <p *ngIf="sitesError" class="mt-1 text-xs text-red-600" role="alert">{{ sitesError }}</p>
+      </div>
+      <div>
         <label class="block text-xs font-medium text-gray-500 mb-1">Filière (parcours)</label>
         <select [(ngModel)]="formData.parcoursId" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500">
           <option value="">À tout</option>
@@ -144,6 +152,7 @@
             <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Statut</th>
             <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Capacité</th>
             <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Affectation</th>
+            <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Site</th>
             <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
           </tr>
         </thead>
@@ -171,6 +180,7 @@
             </td>
             <td class="px-5 py-4 whitespace-nowrap text-right text-sm text-gray-700">{{ s.capacite ?? '-' }}</td>
             <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-700">{{ getAffectation(s) }}</td>
+            <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-700">{{ s.etablissement?.nom || getSiteNom(s.etablissementId) }}</td>
             <td class="px-5 py-4 whitespace-nowrap text-right">
               <div class="flex items-center justify-end gap-2">
                 <app-custom-button *ngIf="rolesValue.isInstitution || rolesValue.isAdmin" (click)="editerSalle(s)" text="Modifier" color="blue" [outlined]="true"></app-custom-button>

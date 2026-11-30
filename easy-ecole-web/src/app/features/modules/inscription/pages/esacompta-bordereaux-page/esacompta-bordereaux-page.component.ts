@@ -55,6 +55,10 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
   imageJustificatifZoom = 1
   showSaisieModal = false
   showPreviewModal = false
+  showRejetModal = false
+  rejetMotif = ''
+  rejetLoading = false
+  rejetErrorMessage = ''
   showDocumentOnly = false
   showMatriculeConfirmationModal = false
 
@@ -280,6 +284,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     if (this.activeStatut === 'valide,en_saisie_comptable') {
       return [
         { label: 'Traitement', color: 'green', action: 'traitement', icon: 'fact_check' },
+        { label: 'Rejeter', color: 'red', action: 'rejeter', icon: 'cancel' },
         { label: 'Libérer', color: 'gray', action: 'liberer', icon: 'lock_open' },
         { label: 'Voir état traitement', color: 'blue', action: 'voir-imputation', icon: 'account_tree' },
       ]
@@ -653,9 +658,60 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     const b = event.item?.raw as Bordereau
     if (!b) return
     if (event.action === 'traitement') this.openSaisieModal(b)
+    else if (event.action === 'rejeter') this.openRejetModal(b)
     else if (event.action === 'voir-imputation') this.openImputationPreview(b)
     else if (event.action === 'voir-bordereau') this.openRejectedBordereau(b)
     else if (event.action === 'liberer' && b.id) this.libererBordereau(String(b.id))
+  }
+
+  openRejetModal(bordereau: Bordereau): void {
+    if (!bordereau.id) return
+    this.selectedBordereau = bordereau
+    this.rejetMotif = ''
+    this.rejetErrorMessage = ''
+    this.showRejetModal = true
+  }
+
+  openRejetModalDepuisSaisie(): void {
+    const bordereau = this.selectedBordereau
+    if (!bordereau?.id) return
+    this.openRejetModal(bordereau)
+  }
+
+  closeRejetModal(): void {
+    if (this.rejetLoading) return
+    this.showRejetModal = false
+    if (!this.showSaisieModal) this.selectedBordereau = undefined
+    this.rejetMotif = ''
+    this.rejetErrorMessage = ''
+  }
+
+  confirmerRejetBordereau(): void {
+    const bordereauId = this.selectedBordereau?.id
+    const motif = this.rejetMotif.trim()
+    if (!bordereauId) return
+    if (!motif) {
+      this.rejetErrorMessage = 'Le motif du rejet est obligatoire.'
+      return
+    }
+
+    this.rejetLoading = true
+    this.rejetErrorMessage = ''
+    this.bordereauService.rejeterAImputer(String(bordereauId), motif).subscribe({
+      next: () => {
+        this.rejetLoading = false
+        if (this.showSaisieModal) this.closeSaisieModal(false)
+        this.showRejetModal = false
+        this.selectedBordereau = undefined
+        this.rejetMotif = ''
+        this.toastService.success("Bordereau rejeté. L'étudiant sera notifié par e-mail.")
+        this.loadData()
+      },
+      error: (err) => {
+        this.rejetLoading = false
+        this.rejetErrorMessage = err?.error?.message || "Une erreur est survenue lors du rejet du bordereau."
+      }
+    })
   }
 
   openRejectedBordereau(bordereau: Bordereau): void {

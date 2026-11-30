@@ -16,8 +16,12 @@ export class ComiteOrientationService {
     return this.httpClient.get(`${this.SERVICE_URL}`)
   }
 
-  updateProfile(data: { fonction: string; estPrescripteur: boolean }): Observable<any> {
+  updateProfile(data: { fonction: string }): Observable<any> {
     return this.httpClient.put(`${this.SERVICE_URL}`, data)
+  }
+
+  getUeEtudiant(utilisateurId: string): Observable<any[]> {
+    return this.httpClient.get<any[]>(`${this.SERVICE_URL}/etudiant/${encodeURIComponent(utilisateurId)}/ues`)
   }
 
   ajouterUeEtudiant(data: { utilisateurId: string; parcoursId: number; ueIds: number[] }): Observable<any> {

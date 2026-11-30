@@ -1,11 +1,25 @@
-import { calculerAlerteRetardEtudiant } from "../../../modules/inscription/services/PointageRetardService";
+import {
+  ajouterMessageRetardCours,
+  calculerAlerteRetardEtudiant
+} from "../../../modules/inscription/services/PointageRetardService";
 
 describe("PointageRetardService", () => {
   it("uses the student day and evening start times as the punctuality thresholds", () => {
     expect(calculerAlerteRetardEtudiant("2026-11-19", "08:00:00", "matin", []).estEnRetard).toBe(false);
     expect(calculerAlerteRetardEtudiant("2026-11-19", "08:01:00", "matin", []).estEnRetard).toBe(true);
+    expect(calculerAlerteRetardEtudiant("2026-11-19", "08:00:00", "jour", []).estEnRetard).toBe(false);
+    expect(calculerAlerteRetardEtudiant("2026-11-19", "08:01:00", "jour", []).estEnRetard).toBe(true);
     expect(calculerAlerteRetardEtudiant("2026-11-19", "18:30:00", "soir", []).estEnRetard).toBe(false);
     expect(calculerAlerteRetardEtudiant("2026-11-19", "18:31:00", "soir", []).estEnRetard).toBe(true);
+  });
+
+  it("adds the course lateness message only when the student arrives after the start time", () => {
+    const message = "Passage : 08h01 - Ada Dupont - 1ère année";
+
+    expect(ajouterMessageRetardCours(message, false)).toBe(message);
+    expect(ajouterMessageRetardCours(message, true)).toBe(
+      `${message}\n⚠️ Vous êtes en retard pour cette journée de cours.`
+    );
   });
 
   it("announces the sixth consecutive late arrival during the month", () => {

@@ -889,6 +889,120 @@ router.post(
 
 /**
  * @openapi
+ * /inscription/finance/bordereaux/{id}/rejeter:
+ *   put:
+ *     tags: [Finance]
+ *     summary: Rejeter un bordereau en attente d'imputation avec son motif
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [commentaire]
+ *             properties:
+ *               commentaire:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Bordereau rejeté et étudiant notifié
+ */
+router.put(
+  '/bordereaux/:id/rejeter',
+  [AuthEsacompta, CheckPermission('action.finance.bordereau.saisir'), exigerSiteFinance],
+  async (req: Request, res: Response) => {
+    const motif = typeof req.body?.commentaire === 'string' ? req.body.commentaire.trim() : '';
+    if (!motif) {
+      return res.status(400).json({ success: false, message: 'Le motif du rejet est obligatoire.' });
+    }
+
+    const siteScopeId = getFinanceSiteScopeId(req);
+    const transaction = await DatabaseConnection.getInstance().sequelize.transaction();
+
+    try {
+      const bordereau = await Bordereau.findOne({
+        where: { id: req.params.id, ...(siteScopeId ? { etablissementId: siteScopeId } : {}) },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+        include: [Bordereau.associations.utilisateur],
+      });
+
+      if (!bordereau) {
+        await transaction.rollback();
+        return res.status(404).json({ success: false, message: 'Bordereau non trouvé.' });
+      }
+
+      if (!['valide', 'en_saisie_comptable'].includes(bordereau.statut)) {
+        await transaction.rollback();
+        return res.status(409).json({ success: false, message: 'Ce bordereau ne peut plus être rejeté depuis cette file.' });
+      }
+
+      if (!BordereauAffectationService.estAffecteA(
+        bordereau,
+        'recouvrement',
+        Number((req as any).utilisateurId),
+      )) {
+        await transaction.rollback();
+        return res.status(409).json({
+          success: false,
+          message: "Ce bordereau ne vous est pas attribué. Actualisez la file avant de le rejeter.",
+        });
+      }
+
+      bordereau.statut = 'rejete';
+      bordereau.commentaire = motif;
+      BordereauAffectationService.effacerAffectation(bordereau, 'recouvrement');
+      await bordereau.save({ transaction });
+
+      const demande = await DemandeInscription.findOne({
+        where: {
+          utilisateurId: bordereau.utilisateurId,
+          ...(bordereau.etablissementId ? { etablissementId: bordereau.etablissementId } : {}),
+        },
+        order: [['createdAt', 'DESC']],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (demande && (!demande.statutPipeline || ['soumis', 'authentifie'].includes(demande.statutPipeline))) {
+        demande.statutPipeline = 'rejete';
+        demande.motifPipeline = motif;
+        demande.soumissionComite = false;
+        await demande.save({ transaction });
+      }
+
+      await transaction.commit();
+
+      const utilisateur = bordereau.utilisateur as any;
+      if (utilisateur?.email) {
+        EmailSender.getInstance().sendBordereauRejete(
+          utilisateur.identifiant || utilisateur.email,
+          utilisateur.email,
+          motif,
+        ).catch((error) => {
+          console.error('[FINANCE][rejet-bordereau] Échec envoi e-mail étudiant:', error);
+        });
+      }
+
+      return res.status(200).json({ success: true, data: bordereau });
+    } catch (error) {
+      await transaction.rollback().catch(rollbackError => {
+        console.error('[FINANCE][rejet-bordereau] Échec du rollback:', rollbackError);
+      });
+      console.error('Erreur lors du rejet du bordereau depuis ESA-COMPTA:', error);
+      return res.status(500).json({ success: false, message: 'Impossible de rejeter le bordereau.' });
+    }
+  },
+);
+
+/**
+ * @openapi
  * /inscription/finance/bordereaux/{id}/saisir:
  *   put:
  *     tags: [Finance]

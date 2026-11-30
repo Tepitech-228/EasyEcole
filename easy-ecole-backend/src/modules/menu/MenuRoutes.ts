@@ -8,6 +8,7 @@ import { Role } from "../auth/models/Role";
 import { RoleMenuGrant } from "../auth/models/RoleMenuGrant";
 import { UserPermission } from "../auth/models/UserPermission";
 import { UserRole } from "../auth/models/UserRole";
+import { ComiteOrientation } from "../auth/models/ComiteOrientation";
 import { VerificationPaiementService } from "../inscription/services/VerificationPaiementService";
 
 const router = Router();
@@ -222,7 +223,26 @@ router    /**
             }
         }
 
-        const filteredMenu = filterMenuByPermissions(MENU_CONFIG, userRole, userPermissionKeys, userRoles.length > 0, grantedKeys);
+        let filteredMenu = filterMenuByPermissions(MENU_CONFIG, userRole, userPermissionKeys, userRoles.length > 0, grantedKeys);
+        if (userRole === RolesUtilisateur.COMITE_ORIENTATION) {
+            const profilComite = await ComiteOrientation.findOne({
+                where: { utilisateurId },
+                attributes: ['estPrescripteur'],
+            });
+            if (!profilComite?.estPrescripteur) {
+                filteredMenu = filteredMenu
+                    .map(pole => ({
+                        ...pole,
+                        groups: pole.groups
+                            .map(group => ({
+                                ...group,
+                                items: group.items.filter(item => item.route !== '/orientation/ajouter-ue-etudiant'),
+                            }))
+                            .filter(group => group.items.length > 0),
+                    }))
+                    .filter(pole => pole.groups.length > 0);
+            }
+        }
 
         // ── Blocage partiel du menu pour les étudiants en situation de paiement
         //    en retard (chantier modalités 1x/3x/10x) ─────────────────────────────

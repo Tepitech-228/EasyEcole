@@ -53,6 +53,9 @@ jest.mock('../../../core/helpers/EmailSender', () => {
 jest.mock('../../../modules/auth/models/SiteUtilisateur', () => ({
   SiteUtilisateur: { findOne: jest.fn() },
 }))
+jest.mock('../../../modules/etablissement/models/Etablissement', () => ({
+  Etablissement: { findOne: jest.fn() },
+}))
 jest.mock('../../../core/helpers/SurveillantSiteScope', () => ({
   getSurveillantSiteId: jest.fn(),
 }))
@@ -90,6 +93,7 @@ const { ParentEnfant } = require('../../../modules/parent/models/ParentEnfant')
 const { NotificationHelper } = require('../../../core/helpers/NotificationHelper')
 const { mockSender: mockEmailSender } = require('../../../core/helpers/EmailSender')
 const { SiteUtilisateur } = require('../../../modules/auth/models/SiteUtilisateur')
+const { Etablissement } = require('../../../modules/etablissement/models/Etablissement')
 const { getSurveillantSiteId } = require('../../../core/helpers/SurveillantSiteScope')
 const { Pointage } = require('../../../modules/inscription/models/Pointage')
 const { SeancePointage } = require('../../../modules/inscription/models/SeancePointage')
@@ -214,6 +218,7 @@ describe('SeanceController.checkConflits', () => {
     const res = mockResponse()
 
     await SeanceController.checkConflits(mockRequest({
+      etablissementId: 3,
       body: {
         jourSemaine: 'LUNDI',
         heureDebut: '08:00:00',
@@ -392,6 +397,31 @@ describe('SeanceController.getPlanning', () => {
         etablissementId: 3,
         publieeLe: expect.objectContaining({ [require('sequelize').Op.ne]: null }),
       }),
+    }))
+  })
+
+  it('loads the selected site agenda only for sites assigned to the supervisor', async () => {
+    ;(Etablissement.findOne as jest.Mock).mockResolvedValue({ id: 4 })
+    ;(SiteUtilisateur.findOne as jest.Mock).mockResolvedValue({ id: 12 })
+    ;(Seance.findAll as jest.Mock).mockResolvedValue([])
+    const res = mockResponse()
+
+    await SeanceController.getPlanning(mockRequest({
+      utilisateurRole: 'superviseur_general',
+      utilisateurId: 42,
+      etablissementId: 3,
+      query: {
+        semaineDebut: '2026-03-02',
+        semaineFin: '2026-03-08',
+        etablissementId: '4',
+      },
+    } as any), res)
+
+    expect(Seance.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ etablissementId: 4 }),
+    }))
+    expect(SiteUtilisateur.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: { utilisateurId: 42, etablissementId: 4 },
     }))
   })
 })

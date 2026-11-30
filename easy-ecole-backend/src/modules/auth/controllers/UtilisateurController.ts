@@ -210,6 +210,23 @@ export default class UtilisateurController {
         return sites.map(site => Number(site.id));
     }
 
+    private static async utilisateurIdsPourSite(etablissementId: number): Promise<number[]> {
+        const [affectations, utilisateursDirects] = await Promise.all([
+            SiteUtilisateur.findAll({
+                where: { etablissementId },
+                attributes: ['utilisateurId']
+            }),
+            Utilisateur.findAll({
+                where: { etablissementId },
+                attributes: ['id']
+            })
+        ]);
+        return [...new Set([
+            ...affectations.map(item => Number(item.utilisateurId)),
+            ...utilisateursDirects.map(item => Number(item.id))
+        ])];
+    }
+
     private static sitesDemandes(req: Request): unknown {
         if (req.body?.siteIds !== undefined) return req.body.siteIds;
         if (req.body?.etablissementIds !== undefined) return req.body.etablissementIds;
@@ -240,6 +257,13 @@ export default class UtilisateurController {
         if (!rolesAutorises.includes(role as RolesUtilisateur)) {
             return res.status(403).json({ success: false })
         }
+        const rawSiteId = req.query.etablissementId;
+        const requestedSiteId = rawSiteId === undefined || rawSiteId === ''
+            ? undefined
+            : Number(rawSiteId);
+        if (requestedSiteId !== undefined && (!Number.isSafeInteger(requestedSiteId) || requestedSiteId <= 0)) {
+            return res.status(400).json({ success: false, message: "Identifiant de site invalide." });
+        }
 
         let options: FindOptions<InferAttributes<Utilisateur>> = {
             attributes: ['id', 'nom', 'prenoms', 'identifiant', 'email', 'role', 'contact', 'photoDeProfil', 'dateVerificationEmail', 'etablissementId', 'createdAt'],
@@ -263,11 +287,31 @@ export default class UtilisateurController {
                 });
                 const utilisateurIds = [...new Set(comptesCrees.map(item => item.utilisateurId))];
                 if (utilisateurIds.length === 0) return res.status(200).send([]);
-                options.where = { id: { [Op.in]: utilisateurIds } };
-            } else if (role !== RolesUtilisateur.ADMIN) {
-                if (!req.etablissementId) return res.status(200).send([]);
+                if (requestedSiteId !== undefined) {
+                    const site = await Etablissement.findOne({ where: { id: requestedSiteId, actif: true } });
+                    if (!site) return res.status(400).json({ success: false, message: "Le site n’existe pas ou est inactif." });
+                    const idsDuSite = await UtilisateurController.utilisateurIdsPourSite(requestedSiteId);
+                    const idsAutorises = utilisateurIds.filter(id => idsDuSite.includes(Number(id)));
+                    options.where = { id: { [Op.in]: idsAutorises } };
+                } else {
+                    options.where = { id: { [Op.in]: utilisateurIds } };
+                }
+            } else if (role === RolesUtilisateur.ADMIN) {
+                if (requestedSiteId !== undefined) {
+                    const site = await Etablissement.findOne({ where: { id: requestedSiteId, actif: true } });
+                    if (!site) return res.status(400).json({ success: false, message: "Le site n’existe pas ou est inactif." });
+                    const utilisateurIds = await UtilisateurController.utilisateurIdsPourSite(requestedSiteId);
+                    options.where = { id: { [Op.in]: utilisateurIds } };
+                }
+            } else {
+                const etablissementId = requestedSiteId ?? Number(req.etablissementId);
+                if (!etablissementId) return res.status(200).send([]);
+                const sitesAccessibles = await UtilisateurController.sitesAccessibles(req);
+                if (!sitesAccessibles.includes(etablissementId)) {
+                    return res.status(403).json({ success: false, message: "Vous n’êtes pas affecté à ce site." });
+                }
                 const affectations = await SiteUtilisateur.findAll({
-                    where: { etablissementId: req.etablissementId },
+                    where: { etablissementId },
                     attributes: ['utilisateurId'],
                     include: [{
                         association: SiteUtilisateur.associations.etablissement,
@@ -276,7 +320,18 @@ export default class UtilisateurController {
                         attributes: []
                     }]
                 });
-                options.where = { id: { [Op.in]: affectations.map(item => item.utilisateurId) } };
+                const utilisateursDirects = await Utilisateur.findAll({
+                    where: { etablissementId },
+                    attributes: ['id']
+                });
+                options.where = {
+                    id: {
+                        [Op.in]: [...new Set([
+                            ...affectations.map(item => Number(item.utilisateurId)),
+                            ...utilisateursDirects.map(item => Number(item.id))
+                        ])]
+                    }
+                };
             }
             const utilisateurs = await Utilisateur.findAll(options);
             return res.status(200).send(utilisateurs);

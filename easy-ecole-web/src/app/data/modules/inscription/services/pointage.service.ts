@@ -65,6 +65,8 @@ export type PointageScanResponse =
     avertissementPaiement?: string;
     avertissementRetard?: string;
     situationFinanciere?: PointageSituationFinanciere;
+    niveauEtude?: string;
+    messagePointage?: string;
     seancePointage?: SeancePointageScan;
   }
   | DepartureConfirmation;

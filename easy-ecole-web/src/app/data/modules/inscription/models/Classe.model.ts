@@ -11,6 +11,7 @@ export class Classe {
   declare parcoursId?: string
   declare parcours?: Parcours
   declare etablissementId?: string | number | null
+  declare etablissement?: { id?: string | number; nom?: string }
 
   declare readonly createdAt?: Date
   declare readonly updatedAt?: Date

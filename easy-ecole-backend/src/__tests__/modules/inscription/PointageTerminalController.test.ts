@@ -40,6 +40,12 @@ jest.mock("../../../modules/inscription/models/SeancePointage", () => ({
 jest.mock("../../../modules/inscription/models/DossierEtudiant", () => ({
   DossierEtudiant: { findOne: jest.fn(), associations: { echeances: "echeances" } }
 }));
+jest.mock("../../../modules/inscription/models/CursusApprenant", () => ({
+  CursusApprenant: {
+    findOne: jest.fn(),
+    associations: { niveauEtude: "niveauEtude" }
+  }
+}));
 jest.mock("../../../modules/inscription/services/VerificationPaiementService", () => ({
   VerificationPaiementService: { verifierDossier: jest.fn() }
 }));
@@ -65,6 +71,7 @@ const { PointageScan } = require("../../../modules/inscription/models/PointageSc
 const { Seance } = require("../../../modules/inscription/models/Seance");
 const { SeancePointage } = require("../../../modules/inscription/models/SeancePointage");
 const { DossierEtudiant } = require("../../../modules/inscription/models/DossierEtudiant");
+const { CursusApprenant } = require("../../../modules/inscription/models/CursusApprenant");
 const { VerificationPaiementService } = require("../../../modules/inscription/services/VerificationPaiementService");
 const PointageRealtimeService = require("../../../modules/inscription/services/PointageRealtimeService").default;
 
@@ -113,6 +120,7 @@ beforeEach(() => {
   SeancePointage.findAll.mockResolvedValue([]);
   SeancePointage.create.mockResolvedValue({ id: 9 });
   DossierEtudiant.findOne.mockResolvedValue({ utilisateurId: 42 });
+  CursusApprenant.findOne.mockResolvedValue({ niveauEtude: { libelle: "2ème année" } });
   VerificationPaiementService.verifierDossier.mockReturnValue({ statut: "vert", message: "" });
 });
 
@@ -532,6 +540,95 @@ describe("PointageTerminalController ADMS", () => {
     expect(recorded.recorded).toBe(true);
     expect(recorded.avertissementPaiement).toBe("Échéance mois 2 partiellement payée.");
     expect(Pointage.create).toHaveBeenCalled();
+  });
+
+  it("records an overdue student's facial scan after 18:00 without a passage cutoff", async () => {
+    Utilisateur.findByPk.mockResolvedValue({
+      id: 42,
+      role: "apprenant",
+      etablissementId: 3,
+      prenoms: "Jane",
+      nom: "Doe"
+    });
+    DossierEtudiant.findOne.mockResolvedValue({
+      utilisateurId: 42,
+      statut: "actif",
+      demarrageParcours: "2026-09-26",
+      fraisScolarite: 449999,
+      echeances: [
+        {
+          type: "inscription",
+          numeroEcheance: 1,
+          montant: 40000,
+          montantPaye: 40000,
+          dateLimite: "2026-10-05",
+          devise: "XAF",
+          statut: "paye"
+        },
+        {
+          type: "scolarite",
+          numeroEcheance: 1,
+          montant: 45000,
+          montantPaye: 0,
+          dateLimite: "2026-10-05",
+          devise: "XAF",
+          statut: "impaye"
+        }
+      ]
+    });
+    VerificationPaiementService.verifierDossier.mockReturnValue({
+      statut: "rouge",
+      message: "Jane Doe. Vous n’êtes pas à jour.",
+      avertissementPaiement: null
+    });
+
+    const recorded = await PointageTerminalController.processAttendanceEvent(
+      { id: 5, serialNumber: "ZK12345", etablissementId: 3 } as any,
+      {
+        pin: "42",
+        date: "2026-10-17",
+        time: "23:59:30",
+        statusCode: 5,
+        verifyType: 75,
+        utilisateurId: 42
+      }
+    );
+
+    expect(recorded.recorded).toBe(true);
+    expect(recorded.mode).toBe("passage");
+    expect(recorded.avertissementPaiement).toBe("Jane Doe. Vous n’êtes pas à jour.");
+    expect(recorded.messagePointage)
+      .toContain("🔴 Jane Doe - 2ème année, vous n'êtes pas à jour");
+    expect(recorded.messagePointage).toContain("Passage : 23h59");
+    expect(recorded.messagePointage).toContain("\n⚠️ Vous êtes en retard pour cette journée de cours.");
+    expect(Pointage.create).toHaveBeenCalled();
+  });
+
+  it("continues to refuse facial scans for suspended or archived student dossiers", async () => {
+    Utilisateur.findByPk.mockResolvedValue({ id: 42, role: "apprenant", etablissementId: 3 });
+    DossierEtudiant.findOne.mockResolvedValue({ utilisateurId: 42, statut: "suspendu", echeances: [] });
+    VerificationPaiementService.verifierDossier.mockReturnValue({
+      statut: "rouge",
+      message: "Dossier suspendu",
+      avertissementPaiement: null
+    });
+
+    const recorded = await PointageTerminalController.processAttendanceEvent(
+      { id: 5, serialNumber: "ZK12345", etablissementId: 3 } as any,
+      {
+        pin: "42",
+        date: "2026-10-17",
+        time: "08:15:30",
+        statusCode: 5,
+        verifyType: 75,
+        utilisateurId: 42
+      }
+    );
+
+    expect(recorded.recorded).toBe(false);
+    expect(recorded.mode).toBe("refuse");
+    expect(recorded.motifRefus).toBe("Dossier suspendu");
+    expect(Pointage.create).not.toHaveBeenCalled();
   });
 
   it.each([6, 76])("refuses a denied Hikvision face event (minor %i)", async (verifyType) => {

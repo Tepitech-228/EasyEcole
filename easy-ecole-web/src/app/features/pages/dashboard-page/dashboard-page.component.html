@@ -33,8 +33,14 @@
     </div>
   </ng-container>
 
+  <div *ngIf="!loading && dashboardError" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+    <p role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+      {{ dashboardError }}
+    </p>
+  </div>
+
   <!-- ==================== ADMIN DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isAdmin">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isAdmin">
     <div class="admin-command-center max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6">
       <div class="admin-overview-hero mb-8">
         <div>
@@ -48,16 +54,16 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
         <div class="dashboard-panel dashboard-kpi-card blue">
           <div class="flex items-center justify-between mb-3">
-            <span class="dashboard-card-label">Étudiants</span>
+            <span class="dashboard-card-label">Comptes apprenants</span>
             <div class="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center">
               <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             </div>
           </div>
-          <p class="dashboard-card-number">{{ dashboardData.totalApprenants || 0 }}</p>
-          <p class="dashboard-card-trend positive">+{{ dashboardData.demandesEnAttente || 0 }} en attente</p>
+          <p class="dashboard-card-number">{{ dashboardData.totalComptesApprenants || 0 }}</p>
+          <p class="dashboard-card-trend positive">Comptes créés sur le site</p>
         </div>
 
         <div class="dashboard-panel dashboard-kpi-card green">
@@ -68,29 +74,83 @@
             </div>
           </div>
           <p class="dashboard-card-number">{{ dashboardData.totalEnseignants || 0 }}</p>
-          <p class="dashboard-card-trend neutral">Personnel enregistré</p>
+          <p class="dashboard-card-trend neutral">Affectés au site actif</p>
+        </div>
+
+        <div class="dashboard-panel dashboard-kpi-card purple">
+          <div class="flex items-center justify-between mb-3">
+            <span class="dashboard-card-label">Étudiants inscrits</span>
+            <div class="w-9 h-9 rounded-xl bg-purple-50 flex items-center justify-center">
+              <svg class="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            </div>
+          </div>
+          <p class="dashboard-card-number">{{ dashboardData.totalApprenants || 0 }}</p>
+          <p class="dashboard-card-trend positive">Avec un cursus enregistré</p>
+        </div>
+
+        <div class="dashboard-panel dashboard-kpi-card amber">
+          <div class="flex items-center justify-between mb-3">
+            <span class="dashboard-card-label">Personnel administratif</span>
+            <div class="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center">
+              <svg class="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </div>
+          </div>
+          <p class="dashboard-card-number text-amber-600">{{ dashboardData.totalPersonnelAdministratif || 0 }}</p>
+          <p class="dashboard-card-trend warning">Profils affectés au site</p>
+        </div>
+
+        <div class="dashboard-panel dashboard-kpi-card indigo">
+          <div class="flex items-center justify-between mb-3">
+            <span class="dashboard-card-label">Surveillants</span>
+            <span class="material-symbols-outlined text-indigo-600">visibility</span>
+          </div>
+          <p class="dashboard-card-number">{{ dashboardData.totalSurveillants || 0 }}</p>
+          <p class="dashboard-card-trend neutral">Affectés au site actif</p>
+        </div>
+
+        <div class="dashboard-panel dashboard-kpi-card amber">
+          <div class="flex items-center justify-between mb-3">
+            <span class="dashboard-card-label">Demandes ouvertes</span>
+            <span class="material-symbols-outlined text-amber-600">pending_actions</span>
+          </div>
+          <p class="dashboard-card-number text-amber-600">{{ dashboardData.demandesOuvertes || 0 }}</p>
+          <p class="dashboard-card-trend warning">Non finalisées</p>
+        </div>
+
+        <div class="dashboard-panel dashboard-kpi-card green">
+          <div class="flex items-center justify-between mb-3">
+            <span class="dashboard-card-label">Étudiants au recouvrement</span>
+            <span class="material-symbols-outlined text-green-600">payments</span>
+          </div>
+          <p class="dashboard-card-number">{{ dashboardData.etudiantsRecouvres || 0 }}</p>
+          <p class="dashboard-card-trend neutral">{{ formatFcfa(dashboardData.montantRecouvre) }} saisis</p>
+        </div>
+
+        <div class="dashboard-panel dashboard-kpi-card purple">
+          <div class="flex items-center justify-between mb-3">
+            <span class="dashboard-card-label">Audit des bordereaux</span>
+            <span class="material-symbols-outlined text-purple-600">fact_check</span>
+          </div>
+          <p class="dashboard-card-number admin-kpi-ratio">{{ dashboardData.bordereauxAudites || 0 }} / {{ dashboardData.totalBordereaux || 0 }}</p>
+          <p class="dashboard-card-trend neutral">Examinés / déposés</p>
+        </div>
+
+        <div class="dashboard-panel dashboard-kpi-card blue">
+          <div class="flex items-center justify-between mb-3">
+            <span class="dashboard-card-label">Audit des demandes</span>
+            <span class="material-symbols-outlined text-blue-600">assignment_turned_in</span>
+          </div>
+          <p class="dashboard-card-number admin-kpi-ratio">{{ dashboardData.demandesAuditees || 0 }} / {{ dashboardData.totalDemandes || 0 }}</p>
+          <p class="dashboard-card-trend neutral">Passées par l’audit / total</p>
         </div>
 
         <div class="dashboard-panel dashboard-kpi-card purple">
           <div class="flex items-center justify-between mb-3">
             <span class="dashboard-card-label">Sessions</span>
-            <div class="w-9 h-9 rounded-xl bg-purple-50 flex items-center justify-center">
-              <svg class="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-            </div>
+            <span class="material-symbols-outlined text-purple-600">event</span>
           </div>
           <p class="dashboard-card-number">{{ dashboardData.sessionsOuvertes || 0 }}</p>
           <p class="dashboard-card-trend positive">/ {{ dashboardData.totalSessions || 0 }} au total</p>
-        </div>
-
-        <div class="dashboard-panel dashboard-kpi-card amber">
-          <div class="flex items-center justify-between mb-3">
-            <span class="dashboard-card-label">À traiter</span>
-            <div class="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center">
-              <svg class="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            </div>
-          </div>
-          <p class="dashboard-card-number text-amber-600">{{ dashboardData.demandesEnAttente || 0 }}</p>
-          <p class="dashboard-card-trend warning">Demandes en attente</p>
         </div>
       </div>
 
@@ -110,7 +170,7 @@
           <div class="chart-card-header">
             <div>
               <h3 class="chart-card-title">Répartition</h3>
-              <p class="chart-card-subtitle">Répartition des étudiants et enseignants</p>
+              <p class="chart-card-subtitle">Effectifs inscrits et personnels du site</p>
             </div>
           </div>
           <div class="h-64 flex items-center justify-center">
@@ -214,8 +274,8 @@
         <div class="dashboard-panel dashboard-chart-panel dashboard-panel--premium admin-indicator-chart">
           <div class="chart-card-header">
             <div>
-              <h3 class="chart-card-title">État des demandes</h3>
-              <p class="chart-card-subtitle">Répartition des dossiers actuellement suivis</p>
+              <h3 class="chart-card-title">État des pré-inscriptions</h3>
+              <p class="chart-card-subtitle">Validées, en attente ou rejetées</p>
             </div>
             <a routerLink="/inscription/demandes" class="chart-link"><span class="material-symbols-outlined">arrow_forward</span> Voir les dossiers</a>
           </div>
@@ -228,7 +288,7 @@
   </ng-container>
 
   <!-- ==================== INSTITUTION DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isInstitution">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isInstitution">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6">
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
@@ -312,7 +372,7 @@
   </ng-container>
 
   <!-- ==================== ENSEIGNANT DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isEnseignant">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isEnseignant">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6">
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
@@ -360,7 +420,7 @@
   </ng-container>
 
   <!-- ==================== APPRENANT DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isApprenant">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isApprenant">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6">
 
       <div *ngIf="demandesCompletes.length > 0" class="rounded-2xl p-6 mb-6 text-white shadow-md"
@@ -606,7 +666,7 @@
   </ng-container>
 
   <!-- ==================== RH DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isRessourcesHumaines">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isRessourcesHumaines">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6">
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-8">
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
@@ -623,7 +683,7 @@
   </ng-container>
 
   <!-- ==================== CAISSIER DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isCaissierBanque">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isCaissierBanque">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6">
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-8">
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
@@ -670,7 +730,7 @@
   </ng-container>
 
   <!-- ==================== ESA-COMPTA DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isEsacompta">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isEsacompta">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6 pb-10">
       <!-- KPI + graphiques bordereaux (détachés de /inscription/finance/bordereaux) -->
       <app-widget-bordereaux-kpi class="block mb-8"></app-widget-bordereaux-kpi>
@@ -704,7 +764,7 @@
   </ng-container>
 
   <!-- ==================== COMPTABLE DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isCabinetComptable">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isCabinetComptable">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6 pb-10">
       <div class="grid grid-cols-3 sm:grid-cols-3 gap-4 mb-8">
         <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
@@ -724,7 +784,7 @@
   </ng-container>
 
   <!-- ==================== ORIENTATION DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isComiteOrientation">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isComiteOrientation">
     <div class="comite-dashboard max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6">
 
       <!-- En-tête de section -->
@@ -888,7 +948,7 @@
   </ng-container>
 
   <!-- ==================== SECRETAIRE DASHBOARD ==================== -->
-  <ng-container *ngIf="!loading && rolesValue.isSecretaire">
+  <ng-container *ngIf="!loading && !dashboardError && rolesValue.isSecretaire">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6 pb-10">
       <div class="text-center py-12">
         <span class="material-symbols-outlined text-6xl text-blue-600 mb-4">assignment_ind</span>
@@ -903,7 +963,7 @@
   </ng-container>
 
   <!-- ==================== DEFAULT DASHBOARD (fallback) ==================== -->
-  <ng-container *ngIf="!loading && !rolesValue.isAdmin && !rolesValue.isInstitution && !rolesValue.isEnseignant && !rolesValue.isApprenant && !rolesValue.isRessourcesHumaines && !rolesValue.isCaissierBanque && !rolesValue.isCabinetComptable && !rolesValue.isEsacompta && !rolesValue.isComiteOrientation && !rolesValue.isSecretaire">
+  <ng-container *ngIf="!loading && !dashboardError && !rolesValue.isAdmin && !rolesValue.isInstitution && !rolesValue.isEnseignant && !rolesValue.isApprenant && !rolesValue.isRessourcesHumaines && !rolesValue.isCaissierBanque && !rolesValue.isCabinetComptable && !rolesValue.isEsacompta && !rolesValue.isComiteOrientation && !rolesValue.isSecretaire">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 pt-6 pb-10">
       <app-widget-agenda></app-widget-agenda>
     </div>

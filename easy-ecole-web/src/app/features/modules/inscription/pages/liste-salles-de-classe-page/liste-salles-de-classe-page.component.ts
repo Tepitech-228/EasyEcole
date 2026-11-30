@@ -6,6 +6,7 @@ import { ParcoursService } from 'src/app/data/modules/inscription/services/parco
 import { SalleDeClasse } from 'src/app/data/modules/inscription/models/SalleDeClasse.model';
 import { Classe } from 'src/app/data/modules/inscription/models/Classe.model';
 import { Parcours } from 'src/app/data/modules/inscription/models/Parcours.model';
+import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 
 @Component({
   selector: 'app-liste-salles-de-classe-page',
@@ -16,6 +17,8 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
   salles: SalleDeClasse[] = [];
   classes: Classe[] = [];
   parcoursList: Parcours[] = [];
+  sitesDisponibles: SiteUtilisateur[] = [];
+  sitesError: string = '';
   loading: boolean = false;
   showForm: boolean = false;
   editingId: string | null = null;
@@ -24,19 +27,24 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
   selectedType: string = '';
   selectedRegime: string = '';
   selectedStatut: string = '';
-  formData: { code: string; libelle: string; description: string; etage: string; type: string; regime: string; statut: string; capacite: number | null; classeId: string; parcoursId: string } = {
-    code: '', libelle: '', description: '', etage: '', type: '', regime: '', statut: '', capacite: null, classeId: '', parcoursId: ''
+  formData: { code: string; libelle: string; description: string; etage: string; type: string; regime: string; statut: string; capacite: number | null; classeId: string; parcoursId: string; etablissementId: string } = {
+    code: '', libelle: '', description: '', etage: '', type: '', regime: '', statut: '', capacite: null, classeId: '', parcoursId: '', etablissementId: ''
   };
 
   constructor(
     private salleService: SalleDeClasseService,
     private classeService: ClasseService,
     private parcoursService: ParcoursService,
+    private authService: AuthService,
   ) { super(); }
 
   ngOnInit(): void {
     this.classeService.getAll().subscribe(data => this.classes = data);
     this.parcoursService.getAll().subscribe(data => this.parcoursList = data);
+    this.authService.getSitesMoi().subscribe({
+      next: (sites) => this.sitesDisponibles = sites,
+      error: () => this.sitesError = 'Les sites autorisés n’ont pas pu être chargés.'
+    });
     this.getSalles();
   }
 
@@ -58,7 +66,7 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
 
   ouvrirFormulaire() {
     this.editingId = null;
-    this.formData = { code: '', libelle: '', description: '', etage: '', type: '', regime: '', statut: '', capacite: null, classeId: '', parcoursId: '' };
+    this.formData = { code: '', libelle: '', description: '', etage: '', type: '', regime: '', statut: '', capacite: null, classeId: '', parcoursId: '', etablissementId: '' };
     this.showForm = true;
   }
 
@@ -75,6 +83,7 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
       capacite: salle.capacite ?? null,
       classeId: salle.classeId || '',
       parcoursId: salle.parcoursId || '',
+      etablissementId: String(salle.etablissementId ?? ''),
     };
     this.showForm = true;
   }
@@ -94,6 +103,7 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
     salle.capacite = this.formData.capacite;
     salle.classeId = this.formData.classeId || null;
     salle.parcoursId = this.formData.parcoursId || null;
+    salle.etablissementId = this.formData.etablissementId || null;
     if (this.editingId) {
       salle.id = this.editingId;
       this.salleService.update(salle).subscribe({
@@ -129,6 +139,11 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
   getParcoursTitre(parcoursId?: string | null): string {
     const parcours = this.parcoursList.find(p => p.id === parcoursId);
     return parcours?.titre || '-';
+  }
+
+  getSiteNom(id?: string | number | null): string {
+    if (id == null) return 'Tous les sites';
+    return this.sitesDisponibles.find(site => Number(site.id) === Number(id))?.nom || '-';
   }
 
   getTypeLibelle(type?: string | null): string {

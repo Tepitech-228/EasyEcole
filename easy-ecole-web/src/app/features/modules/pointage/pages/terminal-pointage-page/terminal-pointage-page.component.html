@@ -570,7 +570,7 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
               <span class="pointage-scanned-badge"
                   [ngClass]="scannedUser.statut === 'rouge' ? 'pointage-scanned-badge--rouge' : (scannedUser.statut === 'bleu' ? 'pointage-scanned-badge--bleu' : 'pointage-scanned-badge--vert')">
                 <span class="dot"></span>
-                {{ scannedUser.statut === 'rouge' ? 'Refusé' : (scannedUser.statut === 'bleu' ? 'Soldé' : 'Autorisé') }}
+                {{ scannedUser.statut === 'rouge' ? 'En retard' : (scannedUser.statut === 'bleu' ? 'Soldé' : 'À jour') }}
               </span>
             </div>
 
@@ -667,15 +667,21 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
               </p>
             </div>
 
-            <div *ngIf="scannedUser.statut === 'vert'" class="pointage-scanned-actions">
-              <button (click)="pointerScannedUser('arrivee')" class="pointage-btn pointage-btn--success flex-1">
+            <div *ngIf="scannedUser.statut !== 'rouge' || scannedUser.situationFinanciere" class="pointage-scanned-actions">
+              <button *ngIf="scannedUser.role === 'apprenant'" (click)="pointerScannedUser('arrivee')" class="pointage-btn pointage-btn--success flex-1">
                 <span class="material-symbols-outlined">login</span>
-                Pointer arrivée
+                Enregistrer le passage
               </button>
-              <button (click)="pointerScannedUser('depart')" class="pointage-btn pointage-btn--depart flex-1">
-                <span class="material-symbols-outlined">logout</span>
-                Pointer départ
-              </button>
+              <ng-container *ngIf="scannedUser.role !== 'apprenant'">
+                <button (click)="pointerScannedUser('arrivee')" class="pointage-btn pointage-btn--success flex-1">
+                  <span class="material-symbols-outlined">login</span>
+                  Pointer arrivée
+                </button>
+                <button (click)="pointerScannedUser('depart')" class="pointage-btn pointage-btn--depart flex-1">
+                  <span class="material-symbols-outlined">logout</span>
+                  Pointer départ
+                </button>
+              </ng-container>
             </div>
           </div>
 
@@ -945,7 +951,7 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 </div>
               </div>
             </div>
-            <div class="state-desc">{{ scanSuccess }}</div>
+            <div class="state-desc pointage-attendance-message">{{ scanSuccess }}</div>
             <div *ngIf="scanWarning" class="pointage-message pointage-message--warning" role="status">
               {{ scanWarning }}
             </div>

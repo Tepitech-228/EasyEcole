@@ -54,6 +54,46 @@ describe('SalleDeClasseController.getAllSallesDeClasse', () => {
     expect(res.status).toHaveBeenCalledWith(200)
   })
 
+  it('inclut les salles partagées quand un site est sélectionné', async () => {
+    const req = mockRequest({ query: { etablissementId: '3' } })
+    const res = mockResponse()
+    ;(SalleDeClasse.findAll as jest.Mock).mockResolvedValue([])
+
+    await SalleDeClasseController.getAllSallesDeClasse(req, res)
+
+    expect(SalleDeClasse.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        [require('sequelize').Op.and]: [
+          {
+            [require('sequelize').Op.or]: [
+              { etablissementId: '3' },
+              { etablissementId: null },
+            ],
+          },
+        ],
+      },
+    }))
+  })
+
+  it('inclut les salles sans statut lorsqu’elles sont demandées comme disponibles', async () => {
+    const req = mockRequest({ query: { statut: 'DISPONIBLE' } })
+    const res = mockResponse()
+    ;(SalleDeClasse.findAll as jest.Mock).mockResolvedValue([])
+
+    await SalleDeClasseController.getAllSallesDeClasse(req, res)
+
+    expect(SalleDeClasse.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        [require('sequelize').Op.and]: [{
+          [require('sequelize').Op.or]: [
+            { statut: 'DISPONIBLE' },
+            { statut: null },
+          ],
+        }],
+      },
+    }))
+  })
+
   it('retourne 500 en cas d\'erreur', async () => {
     const req = mockRequest()
     const res = mockResponse()
@@ -177,6 +217,22 @@ describe('SalleDeClasseController.updateSalleDeClasse', () => {
     await SalleDeClasseController.updateSalleDeClasse(req, res)
 
     expect(mockUpdate).toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  it('met à jour le site de rattachement, y compris pour le supprimer', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'admin',
+      params: { id: '1' },
+      body: { etablissementId: null },
+    } as any)
+    const res = mockResponse()
+    const mockUpdate = jest.fn().mockResolvedValue({})
+    ;(SalleDeClasse.findOne as jest.Mock).mockResolvedValue({ id: 1, etablissementId: 3, update: mockUpdate })
+
+    await SalleDeClasseController.updateSalleDeClasse(req, res)
+
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ etablissementId: null }))
     expect(res.status).toHaveBeenCalledWith(200)
   })
 

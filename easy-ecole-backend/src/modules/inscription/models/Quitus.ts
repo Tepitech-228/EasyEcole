@@ -2,18 +2,25 @@
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { PaiementInscription } from "./PaiementInscription";
 import { Bordereau } from "./Bordereau";
+import { DossierEtudiant } from "./DossierEtudiant";
+import { Utilisateur } from "../../auth/models/Utilisateur";
 import { MODULE_MODEL_PREFIX, MODULE_TABLE_PREFIX } from "../InscriptionModule";
 
 export class Quitus extends Model<InferAttributes<Quitus>, InferCreationAttributes<Quitus>> {
   declare id: CreationOptional<number>
   declare paiementInscriptionId: CreationOptional<ForeignKey<PaiementInscription['id']>>
   declare bordereauId: CreationOptional<ForeignKey<Bordereau['id']>>
+  declare dossierEtudiantId: CreationOptional<ForeignKey<DossierEtudiant['id'] | null>>
+  declare emisParUtilisateurId: CreationOptional<ForeignKey<Utilisateur['id'] | null>>
   declare code: string
   declare dateEmission: CreationOptional<Date>
   declare fichierPDF: CreationOptional<string>
+  declare contenuDocument: CreationOptional<string | null>
   declare statut: string
   declare paiementInscription?: NonAttribute<PaiementInscription>
   declare bordereau?: NonAttribute<Bordereau>
+  declare dossierEtudiant?: NonAttribute<DossierEtudiant>
+  declare emisPar?: NonAttribute<Utilisateur>
 
   declare readonly createdAt: CreationOptional<Date>
   declare readonly updatedAt: CreationOptional<Date>
@@ -21,6 +28,8 @@ export class Quitus extends Model<InferAttributes<Quitus>, InferCreationAttribut
   declare static associations: {
     paiementInscription: Association<Quitus, PaiementInscription>
     bordereau: Association<Quitus, Bordereau>
+    dossierEtudiant: Association<Quitus, DossierEtudiant>
+    emisPar: Association<Quitus, Utilisateur>
   };
 }
 
@@ -44,6 +53,17 @@ Quitus.init({
     allowNull: true,
     defaultValue: null
   },
+  dossierEtudiantId: {
+    type: DataTypes.INTEGER.UNSIGNED,
+    allowNull: true,
+    defaultValue: null,
+    unique: 'uq_ins_quitus_dossier_etudiant'
+  },
+  emisParUtilisateurId: {
+    type: DataTypes.INTEGER.UNSIGNED,
+    allowNull: true,
+    defaultValue: null
+  },
   dateEmission: {
     type: DataTypes.DATE,
     defaultValue: new Date(),
@@ -52,6 +72,11 @@ Quitus.init({
   fichierPDF: {
     type: new DataTypes.STRING,
     allowNull: true
+  },
+  contenuDocument: {
+    type: DataTypes.TEXT('long'),
+    allowNull: true,
+    defaultValue: null
   },
   statut: {
     type: DataTypes.ENUM('genere', 'valide', 'annule'),

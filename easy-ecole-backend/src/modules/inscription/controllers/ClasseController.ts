@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { CountOptions, FindOptions, InferAttributes } from "sequelize";
+import { CountOptions, FindOptions, InferAttributes, Op } from "sequelize";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { Classe } from "../models/Classe";
 import { AnneeAcademique } from "../models/AnneeAcademique";
@@ -15,7 +15,8 @@ export default class ClasseController {
         let options: FindOptions<InferAttributes<Classe>> = {
             include: [
                 { association: Classe.associations.niveauEtude },
-                { association: Classe.associations.parcours }
+                { association: Classe.associations.parcours },
+                { association: Classe.associations.etablissement }
             ]
         }
         if(req.query.niveauEtudeId) {
@@ -28,7 +29,13 @@ export default class ClasseController {
             options.where = { ...(options.where ?? {}), option: req.query.option as string }
         }
         if (req.query.etablissementId) {
-            options.where = { ...(options.where ?? {}), etablissementId: req.query.etablissementId as string }
+            options.where = {
+                ...(options.where ?? {}),
+                [Op.or]: [
+                    { etablissementId: req.query.etablissementId as string },
+                    { etablissementId: null },
+                ],
+            }
         }
 
         try {
@@ -47,7 +54,8 @@ export default class ClasseController {
             where: { id: req.params.id },
             include: [
                 { association: Classe.associations.niveauEtude },
-                { association: Classe.associations.parcours }
+                { association: Classe.associations.parcours },
+                { association: Classe.associations.etablissement }
             ]
         }
 
@@ -82,13 +90,18 @@ export default class ClasseController {
             classe.option = req.body.option ?? null
             classe.niveauEtudeId = req.body.niveauEtudeId || null
             classe.parcoursId = req.body.parcoursId || null
+            const etablissementId = Number(req.body.etablissementId ?? req.etablissementId)
+            classe.etablissementId = Number.isSafeInteger(etablissementId) && etablissementId > 0
+                ? etablissementId
+                : null
 
             await classe.save()
                 .then(async (classe) => {
                     const reloaded = await Classe.findByPk(classe.id, {
                         include: [
                             { association: Classe.associations.niveauEtude },
-                            { association: Classe.associations.parcours }
+                            { association: Classe.associations.parcours },
+                            { association: Classe.associations.etablissement }
                         ]
                     });
 
@@ -137,12 +150,16 @@ export default class ClasseController {
                 option: req.body.option ?? null,
                 niveauEtudeId: req.body.niveauEtudeId || null,
                 parcoursId: req.body.parcoursId || null,
+                etablissementId: req.body.etablissementId !== undefined
+                    ? req.body.etablissementId
+                    : classe.etablissementId,
             })
                 .then(async () => {
                     const reloaded = await Classe.findByPk(classe!.id, {
                         include: [
                             { association: Classe.associations.niveauEtude },
-                            { association: Classe.associations.parcours }
+                            { association: Classe.associations.parcours },
+                            { association: Classe.associations.etablissement }
                         ]
                     });
                     return res.status(200).send(reloaded);

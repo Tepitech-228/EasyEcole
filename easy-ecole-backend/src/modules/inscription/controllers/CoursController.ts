@@ -23,6 +23,16 @@ export default class CoursController {
         const orderDir = (req.query.orderDir as string)?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
         const filters: any = {};
+        const requestedSiteId = req.query.etablissementId;
+        if (requestedSiteId !== undefined) {
+            const etablissementId = Number(requestedSiteId);
+            if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) {
+                return res.status(400).json({ success: false, message: "Identifiant de site invalide." });
+            }
+            filters[Op.and] = [{
+                [Op.or]: [{ etablissementId }, { etablissementId: null }],
+            }];
+        }
         if (req.query.parcoursId) filters.parcoursId = req.query.parcoursId as string;
         if (req.query.classeId) filters.classeId = req.query.classeId as string;
         if (req.query.semestre) filters.semestre = req.query.semestre as string;
@@ -78,7 +88,10 @@ export default class CoursController {
                 if (!siteId) {
                     return res.status(403).json({ success: false, message: "Aucun site actif autorisé pour ce surveillant" });
                 }
-                (options.where as any)[Op.or] = [{ etablissementId: siteId }, { etablissementId: null }];
+                (options.where as any)[Op.and] = [
+                    ...((options.where as any)[Op.and] || []),
+                    { [Op.or]: [{ etablissementId: siteId }, { etablissementId: null }] },
+                ];
             }
             if (hasPagination) {
                 const { count, rows } = await Cours.findAndCountAll(options);

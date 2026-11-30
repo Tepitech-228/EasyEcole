@@ -7,10 +7,13 @@ import { PointageScan } from "../models/PointageScan";
 import { SeancePointage } from "../models/SeancePointage";
 import { Utilisateur } from "../../auth/models/Utilisateur";
 import { DossierEtudiant } from "../models/DossierEtudiant";
+import { CursusApprenant } from "../models/CursusApprenant";
 import { QrTokenService } from "../../../core/services/QrTokenService";
 import { VerificationPaiementService } from "../services/VerificationPaiementService";
-import SituationFinanciereService from "../services/SituationFinanciereService";
-import { SituationFinanciere } from "../services/SituationFinanciereService";
+import SituationFinanciereService, {
+    formaterMessagePointage,
+    SituationFinanciere
+} from "../services/SituationFinanciereService";
 import { calculerDureesPointage, formaterDureePointage } from "../services/PointageDureeService";
 import SeancePointageConfirmationService from "../services/SeancePointageConfirmationService";
 import { Enseignant } from "../../auth/models/Enseignant";
@@ -33,7 +36,10 @@ import {
     validerMotifDepart
 } from "../services/SeancePointageRulesService";
 import SeancePointagePlanningService from "../services/SeancePointagePlanningService";
-import { calculerAlerteRetardEtudiant } from "../services/PointageRetardService";
+import {
+    ajouterMessageRetardCours,
+    calculerAlerteRetardEtudiant
+} from "../services/PointageRetardService";
 import { AlignmentType, Document, PageOrientation, Packer, Paragraph, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType } from "docx";
 
 const ROLES_POINTAGE = [
@@ -124,6 +130,19 @@ export default class PointageController {
                 : { photo: utilisateur.photoDeProfil || '', photoType: 'profile' };
         }
         return { photo: utilisateur.photoDeProfil || '', photoType: 'profile' };
+    }
+
+    private static async getNiveauEtude(utilisateurId: number): Promise<string> {
+        const cursus = await CursusApprenant.findOne({
+            where: { utilisateurId },
+            include: [{
+                association: CursusApprenant.associations.niveauEtude,
+                attributes: ['libelle'],
+                required: false
+            }],
+            order: [['updatedAt', 'DESC']]
+        });
+        return cursus?.niveauEtude?.libelle || cursus?.intituleParcours || 'Niveau non renseigné';
     }
 
     private static async getUtilisateurIdsDuSite(etablissementId: number): Promise<number[]> {
@@ -1809,6 +1828,7 @@ export default class PointageController {
 
         let avertissementPaiement: string | null = null
         let situationFinanciere: SituationFinanciere | null = null
+        let niveauEtude = ''
         try {
             const utilisateur = await Utilisateur.findByPk(verified.userId);
             if (!utilisateur) {
@@ -1829,15 +1849,8 @@ export default class PointageController {
                     })
                 }
                 situationFinanciere = SituationFinanciereService.calculer(dossier)
+                niveauEtude = await PointageController.getNiveauEtude(Number(utilisateur.id))
                 const paiement = VerificationPaiementService.verifierDossier(dossier);
-                if (paiement.statut === 'rouge') {
-                    return res.status(403).json({
-                        success: false,
-                        code: 'ATTENDANCE_NOT_ALLOWED',
-                        statut: 'rouge',
-                        message: paiement.message
-                    })
-                }
                 avertissementPaiement = paiement.avertissementPaiement || null
             }
 
@@ -1856,6 +1869,7 @@ export default class PointageController {
             }
             const maxAttempts = isStudent ? 2 : 1;
             let avertissementRetard: string | null = null;
+            let estEnRetardCours = false;
 
             for (let attempt = 0; attempt < maxAttempts; attempt++) {
                 const transaction = await Pointage.sequelize!.transaction();
@@ -1881,7 +1895,7 @@ export default class PointageController {
                                 order: [['date', 'DESC']],
                                 transaction
                             });
-                            avertissementRetard = calculerAlerteRetardEtudiant(
+                            const alerteRetard = calculerAlerteRetardEtudiant(
                                 today,
                                 time,
                                 periodeApprenant,
@@ -1889,7 +1903,9 @@ export default class PointageController {
                                     date: String(item.date),
                                     heureArrivee: item.heureArrivee
                                 }))
-                            ).messageVocal;
+                            );
+                            avertissementRetard = alerteRetard.messageVocal;
+                            estEnRetardCours = alerteRetard.estEnRetard;
                         }
                         updated = await Pointage.create({
                             date: today,
@@ -1945,7 +1961,19 @@ export default class PointageController {
                         heureEvenement: time,
                         ...(avertissementPaiement ? { avertissementPaiement } : {}),
                         ...(avertissementRetard ? { avertissementRetard } : {}),
-                        ...(situationFinanciere ? { situationFinanciere } : {})
+                        ...(situationFinanciere ? {
+                            situationFinanciere,
+                            niveauEtude,
+                            messagePointage: ajouterMessageRetardCours(
+                                formaterMessagePointage(
+                                    situationFinanciere,
+                                    `${utilisateur.prenoms || ''} ${utilisateur.nom || ''}`.trim(),
+                                    niveauEtude,
+                                    time.slice(0, 5)
+                                ),
+                                estEnRetardCours
+                            )
+                        } : {})
                     });
                 } catch (error) {
                     await transaction.rollback();
@@ -2069,18 +2097,29 @@ export default class PointageController {
                     return res.status(500).json({ success: false, message: 'Utilisateur du dossier introuvable' });
                 }
                 const photoInfo = await PointageController.getPhotoPourPointage(utilisateur, dossier.photo);
+                const niveauEtude = await PointageController.getNiveauEtude(Number(dossier.utilisateurId));
 
                 // Calcul de la situation financière détaillée
                 const situationFinanciere = SituationFinanciereService.calculer(dossier);
+                const heureTentative = heurePointage(new Date()).slice(0, 5);
+                const messagePointage = formaterMessagePointage(
+                    situationFinanciere,
+                    `${utilisateur.prenoms || ''} ${utilisateur.nom || ''}`.trim(),
+                    niveauEtude,
+                    paiement.statut === 'rouge' ? heureTentative : undefined,
+                    paiement.statut === 'rouge'
+                );
 
                 if (paiement.statut == 'rouge') {
                     return res.status(200).json({
                         statut: 'rouge',
-                        message: paiement.message,
+                        message: messagePointage,
+                        heurePassage: heureTentative,
                         utilisateurId: dossier.utilisateurId,
                         matricule: dossier.matricule,
                         nom: dossier.utilisateur?.nom || '',
                         prenoms: dossier.utilisateur?.prenoms || '',
+                        niveauEtude,
                         role: dossier.utilisateur?.role || 'apprenant',
                         ...photoInfo,
                         situationFinanciere,
@@ -2089,13 +2128,14 @@ export default class PointageController {
                 }
 
                 return res.status(200).json({
-                    statut: 'vert',
-                    message: paiement.message,
+                    statut: paiement.statut,
+                    message: messagePointage,
                     ...(paiement.avertissementPaiement ? { avertissementPaiement: paiement.avertissementPaiement } : {}),
                     utilisateurId: dossier.utilisateurId,
                     matricule: dossier.matricule,
                     nom: dossier.utilisateur?.nom || '',
                     prenoms: dossier.utilisateur?.prenoms || '',
+                    niveauEtude,
                     role: dossier.utilisateur?.role || 'apprenant',
                     ...photoInfo,
                     situationFinanciere

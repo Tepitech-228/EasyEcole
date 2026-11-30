@@ -37,8 +37,11 @@ export class CoursService {
 
   constructor(private httpClient: HttpClient) { }
 
-  getAll(parcoursId?: string): Observable<Cours[]> {
-    return this.httpClient.get<Cours[]>(parcoursId ? `${this.SERVICE_URL}?parcoursId=${parcoursId}` : `${this.SERVICE_URL}`)
+  getAll(parcoursId?: string, etablissementId?: string): Observable<Cours[]> {
+    let params = new HttpParams();
+    if (parcoursId) params = params.set('parcoursId', parcoursId);
+    if (etablissementId) params = params.set('etablissementId', etablissementId);
+    return this.httpClient.get<Cours[]>(this.SERVICE_URL, { params });
   }
 
   getAllPaginated(params?: CoursGetAllParams): Observable<PaginatedResponse<Cours>> {

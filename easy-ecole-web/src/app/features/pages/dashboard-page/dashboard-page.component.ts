@@ -28,6 +28,7 @@ interface EcheancesInfo {
 export class DashboardPageComponent extends BaseComponentClass implements OnInit {
   currentYear = new Date().getFullYear();
   loading = true;
+  dashboardError = '';
   utilisateur: any = null;
   dashboardData: any = {};
   sessions: any[] = [];
@@ -93,12 +94,24 @@ export class DashboardPageComponent extends BaseComponentClass implements OnInit
 
   private loadDashboard(): void {
     this.loading = true;
+    this.dashboardError = '';
     this.http.get(`${this.API_URL}/inscription/dashboard`).pipe(untilDestroyed(this)).subscribe({
       next: (res: any) => {
-        this.dashboardData = res?.data || {};
+        if (res?.success === false || !res?.data || typeof res.data !== 'object') {
+          this.dashboardData = {};
+          this.dashboardError = res?.message || 'Le serveur n’a pas renvoyé les indicateurs du tableau de bord.';
+        } else {
+          this.dashboardData = res.data;
+        }
         this.loading = false;
       },
-      error: () => this.loading = false
+      error: (error: HttpErrorResponse) => {
+        this.dashboardData = {};
+        this.dashboardError = typeof error.error?.message === 'string' && error.error.message.trim()
+          ? error.error.message
+          : 'Les indicateurs du tableau de bord n’ont pas pu être chargés.';
+        this.loading = false;
+      }
     });
   }
 
@@ -238,13 +251,15 @@ export class DashboardPageComponent extends BaseComponentClass implements OnInit
   get adminDoughnutData(): any {
     const total = this.dashboardData.totalApprenants || 0;
     const ens = this.dashboardData.totalEnseignants || 0;
+    const personnel = this.dashboardData.totalPersonnelAdministratif || 0;
+    const surveillants = this.dashboardData.totalSurveillants || 0;
     return {
-      labels: ['Apprenants', 'Enseignants'],
+      labels: ['Étudiants inscrits', 'Enseignants', 'Personnel administratif', 'Surveillants'],
       datasets: [{
-        data: [total, ens],
-        backgroundColor: ['#3b82f6', '#10b981'],
-        hoverBackgroundColor: ['#2563eb', '#059669'],
-        borderColor: ['#ffffff', '#ffffff'],
+        data: [total, ens, personnel, surveillants],
+        backgroundColor: ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b'],
+        hoverBackgroundColor: ['#2563eb', '#059669', '#7c3aed', '#d97706'],
+        borderColor: ['#ffffff', '#ffffff', '#ffffff', '#ffffff'],
         borderWidth: 4,
         hoverOffset: 10,
       }]
@@ -253,14 +268,14 @@ export class DashboardPageComponent extends BaseComponentClass implements OnInit
 
   get adminResourcesChartData(): any {
     return {
-      labels: ['Apprenants', 'Enseignants', 'Cours', 'Classes'],
+      labels: ['Étudiants inscrits', 'Enseignants', 'Personnel administratif', 'Surveillants'],
       datasets: [{
         label: 'Volume',
         data: [
           this.dashboardData.totalApprenants || 0,
           this.dashboardData.totalEnseignants || 0,
-          this.dashboardData.totalCours || 0,
-          this.dashboardData.totalClasses || 0,
+          this.dashboardData.totalPersonnelAdministratif || 0,
+          this.dashboardData.totalSurveillants || 0,
         ],
         backgroundColor: ['#1769aa', '#087f8c', '#36a38d', '#e0a11a'],
         borderRadius: 8,
@@ -272,10 +287,10 @@ export class DashboardPageComponent extends BaseComponentClass implements OnInit
 
   get adminPriorityChartData(): any {
     return {
-      labels: ['Demandes en attente', 'Échéances impayées', 'Sessions ouvertes'],
+      labels: ['Demandes ouvertes', 'Échéances impayées', 'Sessions ouvertes'],
       datasets: [{
         data: [
-          this.dashboardData.demandesEnAttente || 0,
+          this.dashboardData.demandesOuvertes || 0,
           this.dashboardData.echeancesImpayees || 0,
           this.dashboardData.sessionsOuvertes || 0,
         ],
@@ -932,6 +947,11 @@ export class DashboardPageComponent extends BaseComponentClass implements OnInit
 
   get total(): number {
     return (this.dashboardData.totalApprenants || 0) + (this.dashboardData.totalEnseignants || 0);
+  }
+
+  formatFcfa(amount: number | string | null | undefined): string {
+    const value = Number(amount);
+    return `${new Intl.NumberFormat('fr-FR').format(Number.isFinite(value) ? value : 0)} F`;
   }
 
   get recentDemandes(): any[] {

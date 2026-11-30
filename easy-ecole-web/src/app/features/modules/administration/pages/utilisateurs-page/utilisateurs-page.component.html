@@ -8,21 +8,58 @@
     </button>
 </div>
 
+<section class="mb-6 space-y-3" aria-label="Statistiques des utilisateurs">
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div class="rounded-xl border border-indigo-100 bg-indigo-50 p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-indigo-600">Utilisateurs</p>
+            <p class="mt-1 text-2xl font-bold text-indigo-950">{{ siteFilteredUtilisateurs.length }}</p>
+        </div>
+        <div class="rounded-xl border border-green-100 bg-green-50 p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-green-700">Actifs</p>
+            <p class="mt-1 text-2xl font-bold text-green-950">{{ activeUsersCount }}</p>
+        </div>
+        <div class="rounded-xl border border-red-100 bg-red-50 p-4">
+            <p class="text-xs font-semibold uppercase tracking-wide text-red-700">Inactifs</p>
+            <p class="mt-1 text-2xl font-bold text-red-950">{{ inactiveUsersCount }}</p>
+        </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div *ngFor="let stat of profileStats" class="rounded-xl border border-gray-100 bg-white p-3 shadow-sm">
+            <p class="truncate text-xs font-medium text-gray-500">{{ stat.label }}</p>
+            <p class="mt-1 text-xl font-bold text-gray-900">{{ stat.count }}</p>
+        </div>
+    </div>
+</section>
+
 <div class="bg-white rounded-lg shadow border border-gray-100 overflow-hidden">
     <div class="p-4 border-b border-gray-100 flex items-center justify-between flex-wrap gap-4">
         <div class="relative w-full sm:w-auto">
             <input type="text" [(ngModel)]="searchTerm" placeholder="Rechercher un utilisateur..."
                 class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:w-64 sm:text-sm">
         </div>
-        <div class="flex w-full gap-2 sm:w-auto">
-            <select [(ngModel)]="roleFilter"
+        <div class="flex w-full flex-wrap gap-2 sm:w-auto">
+            <label class="sr-only" for="utilisateurs-site-filter">Filtrer par site</label>
+            <select id="utilisateurs-site-filter" [(ngModel)]="siteFilter" (ngModelChange)="onSiteFilterChange()"
+                [disabled]="sitesLoading"
+                class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:w-auto sm:text-sm">
+                <option *ngIf="rolesValue.isAdmin" value="">Tous les sites</option>
+                <option *ngFor="let site of availableSites" [value]="site.id">{{ site.nom }}</option>
+            </select>
+            <label class="sr-only" for="utilisateurs-role-filter">Filtrer par profil</label>
+            <select id="utilisateurs-role-filter" [(ngModel)]="roleFilter"
                 class="w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:w-auto sm:text-sm">
                 <option value="">Tous les rôles</option>
                 <option *ngFor="let k of roleKeys" [value]="RolesUtilisateur[k]">{{ roleLabels[RolesUtilisateur[k]] }}
                 </option>
             </select>
+            <button type="button" (click)="exporterExcel()" [disabled]="exportingExcel || loading || filteredUtilisateurs.length === 0"
+                class="inline-flex w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">
+                <span class="material-symbols-outlined text-lg">download</span>
+                {{ exportingExcel ? 'Export en cours…' : 'Exporter Excel' }}
+            </button>
         </div>
     </div>
+    <p *ngIf="sitesError" class="px-4 pb-3 text-sm text-amber-700" role="status">{{ sitesError }}</p>
 
     <app-loading-spinner *ngIf="loading"></app-loading-spinner>
 

@@ -23,6 +23,7 @@ import { Apprenant } from "../../auth/models/Apprenant";
 import { ParentEnfant } from "../../parent/models/ParentEnfant";
 import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
 import { SeancePointage } from "../models/SeancePointage";
+import { Etablissement } from "../../etablissement/models/Etablissement";
 import { getSurveillantSiteId } from "../../../core/helpers/SurveillantSiteScope";
 import { normaliserHeureDebut } from "../services/SeancePointageRulesService";
 
@@ -64,6 +65,31 @@ export default class SeanceController {
         return Number.isSafeInteger(etablissementId) && etablissementId > 0 ? etablissementId : null;
     }
 
+    private static async sitePlanningId(req: Request, requestedSiteId?: unknown): Promise<number | null> {
+        const activeSiteId = SeanceController.siteActifId(req);
+        if (requestedSiteId === undefined || requestedSiteId === null || requestedSiteId === '') {
+            return activeSiteId;
+        }
+
+        const etablissementId = Number(requestedSiteId);
+        if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) return null;
+        if (etablissementId === activeSiteId) return etablissementId;
+
+        const site = await Etablissement.findOne({
+            where: { id: etablissementId, actif: true },
+            attributes: ['id'],
+        });
+        if (!site) return null;
+        if ((req as any).utilisateurRole === RolesUtilisateur.ADMIN) return etablissementId;
+        if (!req.utilisateurId) return null;
+
+        const affectation = await SiteUtilisateur.findOne({
+            where: { utilisateurId: req.utilisateurId, etablissementId },
+            attributes: ['id'],
+        });
+        return affectation ? etablissementId : null;
+    }
+
     private static async scopeApprenantSeances(utilisateurId: number): Promise<any> {
         const cursus = await CursusApprenant.findAll({
             where: { utilisateurId },
@@ -91,10 +117,10 @@ export default class SeanceController {
     private static async verifierAffectationSite(
         req: Request,
         coursId: number | string,
-        enseignantId: number | string
+        enseignantId: number | string,
+        siteId: number | null = SeanceController.siteActifId(req)
     ): Promise<string | null> {
-        const etablissementId = SeanceController.siteActifId(req);
-        if (etablissementId === null) {
+        if (siteId === null) {
             return "Sélectionnez un site avant de gérer l'emploi du temps.";
         }
 
@@ -105,10 +131,10 @@ export default class SeanceController {
         if (!enseignant) return "L'enseignant sélectionné est introuvable.";
 
         const affectation = await SiteUtilisateur.findOne({
-            where: { utilisateurId: enseignant.utilisateurId, etablissementId },
+            where: { utilisateurId: enseignant.utilisateurId, etablissementId: siteId },
             attributes: ['id']
         });
-        return affectation ? null : "L'enseignant n'est pas affecté au site actif.";
+        return affectation ? null : "L'enseignant n'est pas affecté au site sélectionné.";
     }
 
     static async getAllSeances(req: Request, res: Response): Promise<Response> {
@@ -182,7 +208,12 @@ export default class SeanceController {
                 if (!siteId) return res.status(403).json({ success: false, message: "Aucun site actif autorisé pour ce surveillant" });
                 SeanceController.filtrerSeancesDuSite(options.where as any, siteId);
             } else {
-                SeanceController.filtrerSeancesDuSite(options.where as any, SeanceController.siteActifId(req));
+                const requestedSiteId = req.query.etablissementId;
+                const siteId = await SeanceController.sitePlanningId(req, requestedSiteId);
+                if (requestedSiteId !== undefined && !siteId) {
+                    return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
+                }
+                SeanceController.filtrerSeancesDuSite(options.where as any, siteId);
             }
             if (!SeanceController.peutGererPlanning(req)) {
                 (options.where as any).publieeLe = { [Op.ne]: null };
@@ -272,7 +303,12 @@ export default class SeanceController {
                 if (!siteId) return res.status(403).json({ success: false, message: "Aucun site actif autorisé pour ce surveillant" });
                 SeanceController.filtrerSeancesDuSite(options.where as any, siteId);
             } else {
-                SeanceController.filtrerSeancesDuSite(options.where as any, SeanceController.siteActifId(req));
+                const requestedSiteId = req.query.etablissementId;
+                const siteId = await SeanceController.sitePlanningId(req, requestedSiteId);
+                if (requestedSiteId !== undefined && !siteId) {
+                    return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
+                }
+                SeanceController.filtrerSeancesDuSite(options.where as any, siteId);
             }
             if (!SeanceController.peutGererPlanning(req)) {
                 (options.where as any).publieeLe = { [Op.ne]: null };
@@ -640,7 +676,14 @@ export default class SeanceController {
 
     static async checkConflits(req: Request, res: Response): Promise<Response> {
         try {
-            const conflits = await SeanceController.verifierConflits(req.body, req.body.excludeId);
+            const siteId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
+            if (siteId === null) {
+                return res.status(403).json({ success: false, message: "Sélectionnez un site autorisé pour vérifier les conflits." });
+            }
+            const conflits = await SeanceController.verifierConflits(
+                { ...req.body, etablissementId: siteId },
+                req.body.excludeId
+            );
             return res.status(200).send(conflits);
         } catch (error) {
             console.error('Erreur', error);
@@ -667,6 +710,7 @@ export default class SeanceController {
             dateDebut: { [Op.lte]: dateFin },
             dateFin: { [Op.gte]: dateDebut },
         };
+        if (data.etablissementId) whereOverlap.etablissementId = data.etablissementId;
 
         if (excludeId) {
             whereOverlap.id = { [Op.ne]: excludeId };
@@ -756,10 +800,20 @@ export default class SeanceController {
             return res.status(403).json({ success: false, message: "Réservé au superviseur général ou à l'administrateur" });
         }
 
-        const erreurSite = await SeanceController.verifierAffectationSite(req, req.body.coursId, req.body.enseignantId);
+        const etablissementId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
+        if (etablissementId === null) {
+            return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
+        }
+
+        const erreurSite = await SeanceController.verifierAffectationSite(
+            req,
+            req.body.coursId,
+            req.body.enseignantId,
+            etablissementId
+        );
         if (erreurSite) return res.status(400).json({ success: false, message: erreurSite });
 
-        const conflits = await SeanceController.verifierConflits(req.body);
+        const conflits = await SeanceController.verifierConflits({ ...req.body, etablissementId });
         if (conflits.length > 0) {
             return res.status(409).json({
                 success: false,
@@ -770,7 +824,7 @@ export default class SeanceController {
 
         let seance: Seance = new Seance();
         seance.titre = req.body.titre
-        seance.etablissementId = Number((req as any).etablissementId)
+        seance.etablissementId = etablissementId
         seance.jourSemaine = req.body.jourSemaine
         seance.salle = req.body.salle
         seance.dateDebut = req.body.dateDebut
@@ -807,9 +861,9 @@ export default class SeanceController {
             return res.status(403).json({ success: false, message: "Réservé au superviseur général ou à l'administrateur" });
         }
 
-        const etablissementId = SeanceController.siteActifId(req);
+        const etablissementId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
         if (etablissementId === null) {
-            return res.status(400).json({ success: false, message: "Sélectionnez un site avant de gérer l'emploi du temps." });
+            return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
         }
         const seanceWhere: any = { id: req.params.id, etablissementId };
         let seance: Seance | null = await Seance.findOne({ where: seanceWhere });
@@ -817,11 +871,15 @@ export default class SeanceController {
             const erreurSite = await SeanceController.verifierAffectationSite(
                 req,
                 req.body.coursId ?? seance.coursId,
-                req.body.enseignantId ?? seance.enseignantId
+                req.body.enseignantId ?? seance.enseignantId,
+                etablissementId
             );
             if (erreurSite) return res.status(400).json({ success: false, message: erreurSite });
 
-            const conflits = await SeanceController.verifierConflits(req.body, req.params.id);
+            const conflits = await SeanceController.verifierConflits(
+                { ...req.body, etablissementId },
+                req.params.id
+            );
             if (conflits.length > 0) {
                 return res.status(409).json({
                     success: false,
@@ -900,9 +958,9 @@ export default class SeanceController {
             return res.status(403).json({ success: false, message: "Réservé au superviseur général ou à l'administrateur" });
         }
 
-        const etablissementId = SeanceController.siteActifId(req);
+        const etablissementId = await SeanceController.sitePlanningId(req, req.query.etablissementId);
         if (etablissementId === null) {
-            return res.status(400).json({ success: false, message: "Sélectionnez un site avant de gérer l'emploi du temps." });
+            return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
         }
         const seanceWhere: any = { id: req.params.id, etablissementId };
         let seance: Seance | null = await Seance.findOne({ where: seanceWhere });
@@ -953,9 +1011,9 @@ export default class SeanceController {
         }
 
         try {
-            const etablissementId = SeanceController.siteActifId(req);
+            const etablissementId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
             if (etablissementId === null) {
-                return res.status(403).json({ success: false, message: "Sélectionnez un site avant de publier l'emploi du temps." });
+                return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
             }
             const where = { etablissementId };
             const seances = await Seance.findAll({

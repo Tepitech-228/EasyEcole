@@ -57,6 +57,10 @@ describe('PdfGeneratorService.generateDocGen', () => {
 
     await PdfGeneratorService.generateDocGen({ ...baseParams, typeCode: 'API002' })
 
+    expect(page.setContent).toHaveBeenCalledWith(
+      expect.stringContaining('padding-bottom: 50mm !important;'),
+      expect.any(Object),
+    )
     expect(page.pdf).toHaveBeenCalledWith(expect.objectContaining({
       displayHeaderFooter: false,
       headerTemplate: '<span></span>',

@@ -148,7 +148,51 @@ describe('TerminalPointagePageComponent', () => {
       const card = fixture.nativeElement.querySelector('.pointage-scanned-card') as HTMLElement;
       expect(card.classList.contains(result.className)).toBeTrue();
       expect(getComputedStyle(card).backgroundColor).toBe(result.background);
+      expect(fixture.nativeElement.querySelector('.pointage-scanned-actions button')?.textContent)
+        .toContain('Enregistrer le passage');
     }
+  });
+
+  it('records an overdue student scan and keeps its red financial result visible', () => {
+    const component = fixture.componentInstance as any;
+    const situationFinanciere = {
+      sommeGlobale: 489999,
+      montantPaye: 40000,
+      resteAPayer: 449999,
+      estAJour: false,
+      statutPointage: 'rouge',
+      echeancesEnRetard: 1,
+      echeancesPayees: 1,
+      echeancesTotales: 10,
+      moisEnCours: null,
+      echeances: []
+    };
+    pointageService.getToday.and.returnValue(of(null));
+    pointageService.verifierStatutByQR.and.returnValue(of({
+      statut: 'rouge',
+      utilisateurId: 'u1',
+      nom: 'Doe',
+      prenoms: 'Jane',
+      role: 'apprenant',
+      situationFinanciere
+    } as any));
+    pointageService.pointerParQR.and.returnValue(of({
+      success: true,
+      mode: 'passage',
+      heureEvenement: '10:35:00',
+      pointage: { heureArrivee: '08:00:00', heureDepart: null } as any
+    }));
+    fixture.detectChanges();
+    component.voiceAnnouncementsEnabled = false;
+    spyOn(component, 'playBeepSucces');
+    component.readerQueue.push({ codeQR: 'signed-qr', mode: 'arrivee' });
+    component.processNextReaderScan();
+    fixture.detectChanges();
+
+    expect(pointageService.pointerParQR).toHaveBeenCalledWith('signed-qr');
+    expect(fixture.nativeElement.querySelector('.pointage-attendance-result--warning')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.pointage-finance--result')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.pointage-finance--result').textContent).toContain('489 999');
   });
 
   it('displays the actual QR scan time in the shared attendance result card', () => {
@@ -334,6 +378,7 @@ describe('TerminalPointagePageComponent', () => {
       mode: 'arrivee',
       etablissementId: 1,
       avertissementPaiement: 'Échéance mois 2 partiellement payée.',
+      messagePointage: '🟢 Bravo Jane Doe - 1ère année, vous êtes à jour.\nProchaine échéance : Échéance 2 - 1 500 F avant le 5 Décembre à 17h.\nPassage : 09h18',
       situationFinanciere: {
         sommeGlobale: 3000,
         montantPaye: 1500,
@@ -382,9 +427,14 @@ describe('TerminalPointagePageComponent', () => {
     expect(fixture.componentInstance.lastAttendanceRole).toBe('Étudiant autorisé');
     expect(fixture.componentInstance.lastAttendanceMatricule).toBe('ESA001');
     expect(fixture.componentInstance.lastAttendancePhotoUrl).toContain('/media/photos/apprenants/jane-doe.jpg');
-    expect(fixture.componentInstance.scanSuccess).toBe('Arrivée enregistrée à 09:18:22');
+    expect(fixture.componentInstance.scanSuccess).toBe(
+      '🟢 Bravo Jane Doe - 1ère année, vous êtes à jour.\nProchaine échéance : Échéance 2 - 1 500 F avant le 5 Décembre à 17h.\nPassage : 09h18'
+    );
     expect(fixture.componentInstance.scanWarning).toBe('Échéance mois 2 partiellement payée.');
     expect(fixture.componentInstance.lastAttendanceSituationFinanciere?.sommeGlobale).toBe(3000);
+    expect(speak.calls.mostRecent().args[0].text).toContain('Bravo Jane Doe - 1ère année, vous êtes à jour.');
+    expect(speak.calls.mostRecent().args[0].text).toContain('Échéance 2');
+    expect(speak.calls.mostRecent().args[0].text).toContain('Passage : 09h18');
     expect(speak.calls.mostRecent().args[0].text).toContain('Attention. Échéance mois 2 partiellement payée.');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.pointage-state-card--success img')?.getAttribute('src'))

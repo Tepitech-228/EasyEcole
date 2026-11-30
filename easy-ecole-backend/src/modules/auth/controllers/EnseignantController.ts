@@ -9,6 +9,7 @@ import * as fs from "fs";
 import { EnseignantBadgeService } from "../services/EnseignantBadgeService";
 import { PersonnelMatriculeService } from "../services/PersonnelMatriculeService";
 import { SiteUtilisateur } from "../models/SiteUtilisateur";
+import { Etablissement } from "../../etablissement/models/Etablissement";
 
 export default class EnseignantController {
 
@@ -18,14 +19,38 @@ export default class EnseignantController {
         let options: FindOptions<InferAttributes<Enseignant>> = {
             include: [{
                 association: Enseignant.associations.utilisateur,
+                attributes: ['id', 'nom', 'prenoms', 'role'],
                 where: { role: RolesUtilisateur.ENSEIGNANT },
                 required: true,
             }]
         }
 
         try {
-            const etablissementId = (req as any).etablissementId;
+            const rawSiteId = req.query.etablissementId;
+            const requestedSiteId = rawSiteId === undefined ? undefined : Number(rawSiteId);
+            if (requestedSiteId !== undefined && (!Number.isSafeInteger(requestedSiteId) || requestedSiteId <= 0)) {
+                return res.status(400).json({ success: false, message: "Identifiant de site invalide." });
+            }
+            const etablissementId = requestedSiteId ?? (req as any).etablissementId;
             if (etablissementId) {
+                if (requestedSiteId !== undefined && requestedSiteId !== Number((req as any).etablissementId)) {
+                    const site = await Etablissement.findOne({
+                        where: { id: requestedSiteId, actif: true },
+                        attributes: ['id'],
+                    });
+                    if (!site) {
+                        return res.status(400).json({ success: false, message: "Le site n’existe pas ou est inactif." });
+                    }
+                    if ((req as any).utilisateurRole !== RolesUtilisateur.ADMIN) {
+                        const affectation = await SiteUtilisateur.findOne({
+                            where: { utilisateurId: (req as any).utilisateurId, etablissementId: requestedSiteId },
+                            attributes: ['id'],
+                        });
+                        if (!affectation) {
+                            return res.status(403).json({ success: false, message: "Vous n’êtes pas affecté à ce site." });
+                        }
+                    }
+                }
                 const affectations = await SiteUtilisateur.findAll({
                     where: { etablissementId },
                     attributes: ['utilisateurId']

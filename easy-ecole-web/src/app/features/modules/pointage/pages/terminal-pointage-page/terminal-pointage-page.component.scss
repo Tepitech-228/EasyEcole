@@ -916,6 +916,8 @@
   &--settled { border-color: #2563eb; background: #dbeafe; }
 }
 
+.pointage-attendance-message { white-space: pre-line; }
+
 .pointage-scanned-card {
   overflow: hidden;
   border: 1px solid var(--pt-border);

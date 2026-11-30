@@ -1,9 +1,41 @@
 import { Component, Input, OnInit } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { MenuService, MenuPole, MenuGroup } from 'src/app/core/services/menu.service';
 import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 import { JwtTokenService } from 'src/app/core/services/jwt-token.service';
 import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function filterMenuPoles(poles: MenuPole[], query: string): MenuPole[] {
+  const normalizedQuery = normalizeSearchText(query);
+  if (!normalizedQuery) return [];
+
+  return poles
+    .map(pole => {
+      const poleMatches = normalizeSearchText(pole.label).includes(normalizedQuery);
+      const groups = pole.groups
+        .map(group => {
+          const groupMatches = normalizeSearchText(group.label).includes(normalizedQuery);
+          const matchingItems = group.items.filter(item =>
+            normalizeSearchText(item.label).includes(normalizedQuery)
+          );
+          if (poleMatches || groupMatches) return group;
+          return matchingItems.length > 0 ? { ...group, items: matchingItems } : null;
+        })
+        .filter((group): group is MenuGroup => group !== null);
+
+      return poleMatches || groups.length > 0 ? { ...pole, groups } : null;
+    })
+    .filter((pole): pole is MenuPole => pole !== null);
+}
 
 @Component({
   selector: 'app-sidebar-nav',
@@ -131,20 +163,26 @@ export class SidebarNavComponent implements OnInit {
   }
 
   private activerSite(etablissementId: number): void {
+    const ancienSiteActifId = this.siteActifId;
+    this.siteActifId = etablissementId;
     this.siteLoading = true;
     this.siteError = '';
     this.authService.definirSiteActif(etablissementId).subscribe({
       next: response => {
-        if (!response.accessToken) {
-          this.siteError = 'Le serveur n’a pas renvoyé de jeton pour ce site.';
+        if (!response.accessToken || Number(response.etablissementId) !== etablissementId) {
+          this.siteActifId = ancienSiteActifId;
+          this.siteError = 'Le serveur n’a pas confirmé le site choisi.';
           this.siteLoading = false;
           return;
         }
         this.localStorage.set(LocalStorageService.AUTH_TOKEN, response.accessToken);
         window.location.reload();
       },
-      error: () => {
-        this.siteError = 'Le site actif n’a pas pu être modifié.';
+      error: (error: HttpErrorResponse) => {
+        this.siteActifId = ancienSiteActifId;
+        this.siteError = typeof error.error?.message === 'string' && error.error.message.trim()
+          ? error.error.message
+          : 'Le site actif n’a pas pu être modifié.';
         this.siteLoading = false;
       }
     });
@@ -184,17 +222,12 @@ export class SidebarNavComponent implements OnInit {
     return pole ? pole.groups : [];
   }
 
-  itemVisible(item: { label: string }): boolean {
-    if (!this.searchQuery) return true;
-    const q = this.searchQuery.toLowerCase();
-    return item.label.toLowerCase().includes(q);
+  get isSearching(): boolean {
+    return normalizeSearchText(this.searchQuery).length > 0;
   }
 
-  groupVisible(group: MenuGroup): boolean {
-    if (!this.searchQuery) return true;
-    const q = this.searchQuery.toLowerCase();
-    if (group.label.toLowerCase().includes(q)) return true;
-    return group.items.some(item => item.label.toLowerCase().includes(q));
+  get searchResults(): MenuPole[] {
+    return filterMenuPoles(this.poles, this.searchQuery);
   }
 
   onItemClick(): void {

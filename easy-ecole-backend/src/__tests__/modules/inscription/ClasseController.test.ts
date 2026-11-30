@@ -8,7 +8,7 @@ jest.mock('../../../modules/inscription/models/Classe', () => {
   Mock.create = jest.fn()
   Mock.count = jest.fn()
   Mock.findByPk = jest.fn()
-  Mock.associations = { niveauEtude: 'niveauEtude', parcours: 'parcours' }
+  Mock.associations = { niveauEtude: 'niveauEtude', parcours: 'parcours', etablissement: 'etablissement' }
   return { Classe: Mock }
 })
 
@@ -45,7 +45,8 @@ describe('ClasseController.getAllClasses', () => {
         where: { niveauEtudeId: 'niv1' },
         include: [
           { association: 'niveauEtude' },
-          { association: 'parcours' }
+          { association: 'parcours' },
+          { association: 'etablissement' }
         ]
       })
     )
@@ -60,7 +61,14 @@ describe('ClasseController.getAllClasses', () => {
     await ClasseController.getAllClasses(req, res)
 
     expect(Classe.findAll).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { etablissementId: '3' } })
+      expect.objectContaining({
+        where: {
+          [require('sequelize').Op.or]: [
+            { etablissementId: '3' },
+            { etablissementId: null },
+          ],
+        },
+      })
     )
   })
 
@@ -131,17 +139,19 @@ describe('ClasseController.createClasse', () => {
   })
 
   it('crée et retourne 201', async () => {
-    const req = mockRequest({ utilisateurRole: 'admin', body: { libelle: 'Nouveau', description: 'Desc', niveauEtudeId: 'niv1' } } as any)
+    const req = mockRequest({ utilisateurRole: 'admin', etablissementId: 3, body: { libelle: 'Nouveau', description: 'Desc', niveauEtudeId: 'niv1' } } as any)
     const res = mockResponse()
     const saved = { id: 1, libelle: 'Nouveau' }
     const mockSave = jest.fn().mockResolvedValue(saved)
+    const classeCreee: any = { save: mockSave }
     ;(Classe.findOne as jest.Mock).mockResolvedValue(null)
-    ;(Classe as jest.Mock).mockReturnValue({ save: mockSave })
+    ;(Classe as jest.Mock).mockReturnValue(classeCreee)
     ;(Classe.findByPk as jest.Mock).mockResolvedValue(saved)
 
     await ClasseController.createClasse(req, res)
 
     expect(mockSave).toHaveBeenCalled()
+    expect(classeCreee.etablissementId).toBe(3)
     expect(res.status).toHaveBeenCalledWith(201)
     expect(res.send).toHaveBeenCalledWith(saved)
   })
@@ -188,6 +198,22 @@ describe('ClasseController.updateClasse', () => {
     await ClasseController.updateClasse(req, res)
 
     expect(mockUpdate).toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  it('met à jour le site de rattachement, y compris pour le supprimer', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'admin',
+      params: { id: '1' },
+      body: { etablissementId: null },
+    } as any)
+    const res = mockResponse()
+    const mockUpdate = jest.fn().mockResolvedValue({})
+    ;(Classe.findOne as jest.Mock).mockResolvedValue({ id: 1, etablissementId: 3, update: mockUpdate })
+
+    await ClasseController.updateClasse(req, res)
+
+    expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ etablissementId: null }))
     expect(res.status).toHaveBeenCalledWith(200)
   })
 

@@ -5,6 +5,7 @@ import { SalleDeClasse } from "../models/SalleDeClasse";
 import { Localisation } from "../../immobilisation/models/Localisation";
 import { Batiment } from "../../immobilisation/models/Batiment";
 import { Site } from "../../immobilisation/models/Site";
+import { StatutSalle } from "../../../core/enums/StatutSalle";
 
 export default class SalleDeClasseController {
 
@@ -29,7 +30,8 @@ export default class SalleDeClasseController {
             }]
         }
 
-        let where: any = {}
+        const where: any = {}
+        const clauses: any[] = []
         if (req.query.classeId) {
             where.classeId = req.query.classeId as string
         }
@@ -37,7 +39,12 @@ export default class SalleDeClasseController {
             where.parcoursId = req.query.parcoursId as string
         }
         if (req.query.etablissementId) {
-            where.etablissementId = req.query.etablissementId as string
+            clauses.push({
+                [Op.or]: [
+                    { etablissementId: req.query.etablissementId as string },
+                    { etablissementId: null },
+                ]
+            })
         }
         if (req.query.type) {
             where.type = req.query.type as string
@@ -46,18 +53,30 @@ export default class SalleDeClasseController {
             where.regime = req.query.regime as string
         }
         if (req.query.statut) {
-            where.statut = req.query.statut as string
+            if (req.query.statut === StatutSalle.DISPONIBLE) {
+                clauses.push({
+                    [Op.or]: [
+                        { statut: StatutSalle.DISPONIBLE },
+                        { statut: null },
+                    ],
+                })
+            } else {
+                where.statut = req.query.statut as string
+            }
         }
         if (req.query.recherche) {
             const terme = (req.query.recherche as string).trim();
             if (terme !== '') {
-                where[Op.or] = [
-                    { libelle: { [Op.like]: `%${terme}%` } },
-                    { code: { [Op.like]: `%${terme}%` } },
-                ];
+                clauses.push({
+                    [Op.or]: [
+                        { libelle: { [Op.like]: `%${terme}%` } },
+                        { code: { [Op.like]: `%${terme}%` } },
+                    ],
+                });
             }
         }
-        if (Object.keys(where).length > 0) {
+        if (clauses.length > 0) where[Op.and] = clauses;
+        if (Object.keys(where).length > 0 || clauses.length > 0) {
             options = {
                 ...options,
                 where
@@ -128,13 +147,13 @@ export default class SalleDeClasseController {
             salledeclasse.etage = req.body.etage ?? null
             salledeclasse.type = req.body.type ?? null
             salledeclasse.regime = req.body.regime ?? null
-            salledeclasse.statut = req.body.statut ?? null
+            salledeclasse.statut = req.body.statut ?? StatutSalle.DISPONIBLE
             salledeclasse.capacite = req.body.capacite
             salledeclasse.equipements = req.body.equipements ? JSON.stringify(req.body.equipements) : null
             salledeclasse.localisationId = req.body.localisationId
             salledeclasse.classeId = req.body.classeId
             salledeclasse.parcoursId = req.body.parcoursId
-            salledeclasse.etablissementId = req.body.etablissementId
+            salledeclasse.etablissementId = req.body.etablissementId ?? (req as any).etablissementId ?? null
 
             await salledeclasse.save()
                 .then((salledeclasse) => {
@@ -173,7 +192,9 @@ export default class SalleDeClasseController {
                 localisationId: req.body.localisationId ?? salledeclasse.localisationId,
                 classeId: req.body.classeId ?? salledeclasse.classeId,
                 parcoursId: req.body.parcoursId ?? salledeclasse.parcoursId,
-                etablissementId: req.body.etablissementId ?? salledeclasse.etablissementId,
+                etablissementId: req.body.etablissementId !== undefined
+                    ? req.body.etablissementId
+                    : salledeclasse.etablissementId,
             })
                 .then(async (salledeclasse) => {
                     return res.status(200).send(salledeclasse);

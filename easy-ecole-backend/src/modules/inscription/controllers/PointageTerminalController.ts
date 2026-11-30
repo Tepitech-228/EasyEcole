@@ -11,6 +11,7 @@ import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
 import { Utilisateur } from "../../auth/models/Utilisateur";
 import { Etablissement } from "../../etablissement/models/Etablissement";
 import { DossierEtudiant } from "../models/DossierEtudiant";
+import { CursusApprenant } from "../models/CursusApprenant";
 import { Pointage } from "../models/Pointage";
 import { PointageScan } from "../models/PointageScan";
 import { PointageTerminal } from "../models/PointageTerminal";
@@ -25,8 +26,14 @@ import {
     normaliserHeureDebut
 } from "../services/SeancePointageRulesService";
 import { VerificationPaiementService } from "../services/VerificationPaiementService";
-import SituationFinanciereService, { SituationFinanciere } from "../services/SituationFinanciereService";
-import { calculerAlerteRetardEtudiant } from "../services/PointageRetardService";
+import SituationFinanciereService, {
+    formaterMessagePointage,
+    SituationFinanciere
+} from "../services/SituationFinanciereService";
+import {
+    ajouterMessageRetardCours,
+    calculerAlerteRetardEtudiant
+} from "../services/PointageRetardService";
 import PointageRealtimeService from "../services/PointageRealtimeService";
 
 interface AttendanceLog {
@@ -47,6 +54,7 @@ export interface AttendanceProcessingResult {
     avertissementPaiement: string | null;
     avertissementRetard?: string | null;
     situationFinanciere: SituationFinanciere | null;
+    messagePointage?: string | null;
     enseignantNonProgramme?: boolean;
     heureArrivee?: string | null;
     heureDepart?: string | null;
@@ -504,7 +512,9 @@ export default class PointageTerminalController {
         let motifRefus: string | null = null;
         let avertissementPaiement: string | null = null;
         let avertissementRetard: string | null = null;
+        let estEnRetardCours = false;
         let situationFinanciere: SituationFinanciere | null = null;
+        let messagePointage: string | null = null;
 
         if (log.verifyType === 6 || log.verifyType === 76) {
             // Sur ce terminal, 75 = authentification faciale réussie (la porte
@@ -530,10 +540,36 @@ export default class PointageTerminalController {
                 } else {
                     situationFinanciere = SituationFinanciereService.calculer(dossier);
                     const paiement = VerificationPaiementService.verifierDossier(dossier);
-                    if (paiement.statut === "rouge") motifRefus = paiement.message;
-                    else avertissementPaiement = paiement.avertissementPaiement || null;
+                    if (dossier.statut === "suspendu" || dossier.statut === "archive") {
+                        motifRefus = paiement.message;
+                    } else {
+                        avertissementPaiement = paiement.statut === "rouge"
+                            ? paiement.message
+                            : paiement.avertissementPaiement || null;
+                    }
                 }
             }
+        }
+
+        if (!motifRefus && utilisateur?.role === RolesUtilisateur.APPRENANT && situationFinanciere) {
+            const cursus = await CursusApprenant.findOne({
+                where: { utilisateurId: utilisateur.id },
+                include: [{
+                    association: CursusApprenant.associations.niveauEtude,
+                    attributes: ["libelle"],
+                    required: false
+                }],
+                order: [["updatedAt", "DESC"]]
+            });
+            const niveauEtude = cursus?.niveauEtude?.libelle
+                || cursus?.intituleParcours
+                || "Niveau non renseigné";
+            messagePointage = formaterMessagePointage(
+                situationFinanciere,
+                `${utilisateur.prenoms || ""} ${utilisateur.nom || ""}`.trim(),
+                niveauEtude,
+                log.time.slice(0, 5)
+            );
         }
 
         const fingerprint = createHash("sha256")
@@ -648,7 +684,7 @@ export default class PointageTerminalController {
                             order: [["date", "DESC"]],
                             transaction
                         });
-                        avertissementRetard = calculerAlerteRetardEtudiant(
+                        const alerteRetard = calculerAlerteRetardEtudiant(
                             log.date,
                             log.time,
                             apprenant?.periode,
@@ -656,7 +692,9 @@ export default class PointageTerminalController {
                                 date: String(item.date),
                                 heureArrivee: item.heureArrivee
                             }))
-                        ).messageVocal;
+                        );
+                        avertissementRetard = alerteRetard.messageVocal;
+                        estEnRetardCours = alerteRetard.estEnRetard;
                     }
                     pointage = await Pointage.create({
                         utilisateurId: Number(utilisateur.id),
@@ -676,6 +714,9 @@ export default class PointageTerminalController {
 
                 if (estApprenant) {
                     await PointageScan.create({ pointageId: pointage.id, heure: log.time }, { transaction });
+                }
+                if (messagePointage) {
+                    messagePointage = ajouterMessageRetardCours(messagePointage, estEnRetardCours);
                 }
                 await event.update({
                     utilisateurId: Number(utilisateur.id),
@@ -698,6 +739,7 @@ export default class PointageTerminalController {
                         avertissementPaiement,
                         avertissementRetard,
                         situationFinanciere,
+                        messagePointage,
                         heureArrivee: heurePointage(pointage.heureArrivee) || null,
                         heureDepart: heurePointage(pointage.heureDepart) || null
                     });
@@ -710,6 +752,7 @@ export default class PointageTerminalController {
                     avertissementPaiement,
                     avertissementRetard,
                     situationFinanciere,
+                    messagePointage,
                     heureArrivee: heurePointage(pointage.heureArrivee) || null,
                     heureDepart: heurePointage(pointage.heureDepart) || null,
                     seancePointage: pointageSeance || undefined

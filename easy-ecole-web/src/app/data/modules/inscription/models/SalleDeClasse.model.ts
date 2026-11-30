@@ -2,7 +2,8 @@ import { Classe } from "./Classe.model"
 import { Parcours } from "./Parcours.model"
 
 export interface Etablissement {
-    id?: string
+    id?: string | number
+    nom?: string
     libelle?: string
 }
 
@@ -18,7 +19,7 @@ export class SalleDeClasse {
     declare capacite: number | null
     declare classeId: string | null
     declare parcoursId: string | null
-    declare etablissementId: string | null
+    declare etablissementId: string | number | null
     declare classe?: Classe
     declare parcours?: Parcours
     declare etablissement?: Etablissement

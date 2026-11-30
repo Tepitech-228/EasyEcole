@@ -53,6 +53,17 @@ jest.mock('../../../modules/inscription/models/DossierEtudiant', () => ({
     associations: { echeances: 'echeances' }
   }
 }))
+jest.mock('../../../modules/inscription/models/CursusApprenant', () => ({
+  CursusApprenant: {
+    findOne: jest.fn(),
+    associations: { niveauEtude: 'niveauEtude' }
+  }
+}))
+jest.mock('../../../modules/inscription/services/SituationFinanciereService', () => ({
+  __esModule: true,
+  default: { calculer: jest.fn() },
+  formaterMessagePointage: jest.fn(() => 'Message de pointage formaté')
+}))
 jest.mock('../../../modules/inscription/services/VerificationPaiementService', () => ({
   VerificationPaiementService: { verifierDossier: jest.fn() }
 }))
@@ -75,6 +86,8 @@ const { PointageScan } = require('../../../modules/inscription/models/PointageSc
 const { SeancePointage } = require('../../../modules/inscription/models/SeancePointage')
 const { Seance } = require('../../../modules/inscription/models/Seance')
 const { DossierEtudiant } = require('../../../modules/inscription/models/DossierEtudiant')
+const { CursusApprenant } = require('../../../modules/inscription/models/CursusApprenant')
+const SituationFinanciereService = require('../../../modules/inscription/services/SituationFinanciereService').default
 const { VerificationPaiementService } = require('../../../modules/inscription/services/VerificationPaiementService')
 const SeancePointagePlanningService = require('../../../modules/inscription/services/SeancePointagePlanningService').default
 let transaction: any
@@ -110,6 +123,13 @@ beforeEach(() => {
   Seance.findByPk.mockResolvedValue(null)
   Seance.findAll.mockResolvedValue([])
   DossierEtudiant.findOne.mockResolvedValue({ statut: 'actif', echeances: [] })
+  CursusApprenant.findOne.mockResolvedValue({ niveauEtude: { libelle: '1ère année' } })
+  SituationFinanciereService.calculer.mockReturnValue({
+    statutPointage: 'vert',
+    prochaineEcheance: null,
+    echeances: [],
+    echeancesInscription: []
+  })
   VerificationPaiementService.verifierDossier.mockReturnValue({ statut: 'vert', message: 'Accès autorisé' })
   SeancePointagePlanningService.trouverCoursSuivant.mockResolvedValue({
     siteActuel: 'Campus principal',
@@ -537,20 +557,44 @@ describe('PointageController.pointerParQR', () => {
     expect(Pointage.create).not.toHaveBeenCalled()
   })
 
-  it('preserves the student eligibility rule and blocks suspended-payment status', async () => {
+  it('records student passages for both red and blue financial statuses', async () => {
     Utilisateur.findByPk.mockResolvedValue({ id: 42, role: 'apprenant' })
-    VerificationPaiementService.verifierDossier.mockReturnValue({
-      statut: 'rouge',
-      message: 'Échéance impayée'
-    })
+    for (const statut of ['rouge', 'bleu'] as const) {
+      VerificationPaiementService.verifierDossier.mockReturnValue({ statut, message: 'Statut financier' })
+      SituationFinanciereService.calculer.mockReturnValue({
+        statutPointage: statut,
+        prochaineEcheance: null,
+        echeances: [],
+        echeancesInscription: []
+      })
+      const res = mockResponse()
+
+      await PointageController.pointerParQR(request({ codeQR: validCode, mode: 'arrivee' }), res)
+
+      expect(res.status).toHaveBeenCalledWith(200)
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+        success: true,
+        messagePointage: 'Message de pointage formaté'
+      }))
+    }
+
+    expect(DossierEtudiant.findOne).toHaveBeenCalledTimes(2)
+    expect(Pointage.create).toHaveBeenCalledTimes(2)
+  })
+
+  it('adds a separate course-lateness message to a late QR passage', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-11-19T08:01:00.000Z'))
+    Utilisateur.findByPk.mockResolvedValue({ id: 42, role: 'apprenant' })
+    Apprenant.findOne.mockResolvedValue({ periode: 'matin' })
+    Pointage.findAll.mockResolvedValue([])
     const res = mockResponse()
 
     await PointageController.pointerParQR(request({ codeQR: validCode, mode: 'arrivee' }), res)
 
-    expect(DossierEtudiant.findOne).toHaveBeenCalled()
-    expect(res.status).toHaveBeenCalledWith(403)
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'ATTENDANCE_NOT_ALLOWED' }))
-    expect(Pointage.create).not.toHaveBeenCalled()
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      messagePointage: 'Message de pointage formaté\n⚠️ Vous êtes en retard pour cette journée de cours.'
+    }))
+    jest.useRealTimers()
   })
 
   it('allows QR attendance and returns a warning for a partially paid installment', async () => {

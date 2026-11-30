@@ -5,6 +5,7 @@ import { DocGenLogoService } from './DocGenLogoService';
 import { AutorisationProvisoirePdfService } from './AutorisationProvisoirePdfService';
 import { getPuppeteerBrowser } from '../../../core/services/PuppeteerBrowserPool';
 import { resolveStoredDocumentPath } from '../../../core/services/DocumentStorageService';
+import { applyTemplatePrintBottomMargin } from './DocGenPrintMarginService';
 
 // Hauteur (et marge) à réserver pour l'en-tête institutionnel répété sur chaque page.
 const HEADER_HEIGHT_MM = 48;
@@ -72,10 +73,11 @@ export class PdfGeneratorService {
         left: params.options?.margins?.left || '15mm',
       },
     };
+    const htmlAvecMargeBasse = applyTemplatePrintBottomMargin(params.html);
 
     if (params.typeCode === 'API001') {
       try {
-        return await this.generate(params.html, options);
+        return await this.generate(htmlAvecMargeBasse, options);
       } catch (error) {
         console.warn(
           '[DOCGEN][API001] Chromium indisponible, repli sur pdfkit:',
@@ -91,7 +93,7 @@ export class PdfGeneratorService {
         });
       }
     }
-    return this.generate(params.html, options);
+    return this.generate(htmlAvecMargeBasse, options);
   }
 
   static async generate(html: string, options?: PdfGeneratorOptions): Promise<Buffer> {

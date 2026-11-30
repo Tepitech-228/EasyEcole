@@ -435,6 +435,10 @@ SeancePointage.belongsTo(Etablissement, { as: 'etablissement', foreignKey: 'etab
 // Quitus - PaiementInscription
 Quitus.belongsTo(PaiementInscription, { foreignKey: 'paiementInscriptionId', as: 'paiementInscription' })
 PaiementInscription.hasOne(Quitus, { foreignKey: 'paiementInscriptionId', as: 'quitus' })
+Quitus.belongsTo(DossierEtudiant, { foreignKey: 'dossierEtudiantId', as: 'dossierEtudiant' })
+DossierEtudiant.hasMany(Quitus, { foreignKey: 'dossierEtudiantId', as: 'quitusDefinitifs' })
+Quitus.belongsTo(Utilisateur, { foreignKey: 'emisParUtilisateurId', as: 'emisPar' })
+Utilisateur.hasMany(Quitus, { foreignKey: 'emisParUtilisateurId', as: 'quitusEmis' })
 
 // DossierEtudiant - Utilisateur
 Utilisateur.hasMany(DossierEtudiant, { foreignKey: 'utilisateurId', as: 'dossiersEtudiants' })

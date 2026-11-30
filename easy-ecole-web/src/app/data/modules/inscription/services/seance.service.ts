@@ -1,4 +1,4 @@
-﻿import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
@@ -17,15 +17,17 @@ export class SeanceService {
     return this.httpClient.get<Seance[]>(`${this.SERVICE_URL}`)
   }
 
-  getPlanning(semaineDebut: string, semaineFin: string, enseignantId?: string, classeId?: string): Observable<PlanningEvent[]> {
+  getPlanning(semaineDebut: string, semaineFin: string, enseignantId?: string, classeId?: string, etablissementId?: string): Observable<PlanningEvent[]> {
     let url = `${this.SERVICE_URL}/planning?semaineDebut=${semaineDebut}&semaineFin=${semaineFin}`
     if (enseignantId) url += `&enseignantId=${enseignantId}`
     if (classeId) url += `&classeId=${classeId}`
+    if (etablissementId) url += `&etablissementId=${encodeURIComponent(etablissementId)}`
     return this.httpClient.get<PlanningEvent[]>(url)
   }
 
-  get(id: string): Observable<Seance> {
-    return this.httpClient.get<Seance>(`${this.SERVICE_URL}/${id}`)
+  get(id: string, etablissementId?: number): Observable<Seance> {
+    const params = etablissementId ? new HttpParams().set('etablissementId', String(etablissementId)) : undefined
+    return this.httpClient.get<Seance>(`${this.SERVICE_URL}/${id}`, { params })
   }
 
   create(seance: Seance): Observable<Seance> {
@@ -36,8 +38,9 @@ export class SeanceService {
     return this.httpClient.put<Seance>(`${this.SERVICE_URL}/${seance.id!}`, seance)
   }
 
-  delete(id: string): Observable<any> {
-    return this.httpClient.delete(`${this.SERVICE_URL}/${id}`)
+  delete(id: string, etablissementId?: number): Observable<any> {
+    const params = etablissementId ? new HttpParams().set('etablissementId', String(etablissementId)) : undefined
+    return this.httpClient.delete(`${this.SERVICE_URL}/${id}`, { params })
   }
 
   checkConflits(data: any): Observable<ConflitSeance[]> {

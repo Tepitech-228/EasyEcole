@@ -5,6 +5,7 @@ import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { EtatsDePresence } from "../../../core/enums/EtatsDePresence";
 import { Apprenant } from "../../auth/models/Apprenant";
 import { Enseignant } from "../../auth/models/Enseignant";
+import { PersonnelAdministratif } from "../../auth/models/PersonnelAdministratif";
 import { Utilisateur } from "../../auth/models/Utilisateur";
 import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
 import { CursusApprenant } from "../models/CursusApprenant";
@@ -85,7 +86,7 @@ class DashboardController {
             ? Number(etablissementId)
             : undefined;
         const siteWhere = siteId === undefined ? {} : { etablissementId: siteId };
-        const siteTeacherIds = siteId === undefined
+        const siteUserIds = siteId === undefined
             ? undefined
             : (await SiteUtilisateur.findAll({
                 where: { etablissementId: siteId },
@@ -93,14 +94,36 @@ class DashboardController {
                 raw: true,
             })).map(row => Number(row.utilisateurId));
         const now = new Date();
+        const sitePersonnelWhere = siteId === undefined ? {} : {
+            [Op.or]: [
+                { etablissementId: siteId },
+                { utilisateurId: { [Op.in]: siteUserIds || [] } },
+            ],
+        };
+        const demandesOuvertesWhere = {
+            ...siteWhere,
+            [Op.or]: [
+                { statutPipeline: null },
+                { statutPipeline: { [Op.notIn]: ['valide', 'rejete'] } },
+            ],
+        };
+        const statutsDemandeAudites = ['authentifie', 'saisie_validee', 'transmis_comite', 'valide', 'correction_demandee', 'rejete'];
+        const statutsBordereauAudites = ['valide', 'rejete', 'en_saisie_comptable', 'traite'];
+        const bordereauRecouvrementWhere = {
+            ...siteWhere,
+            statutPaiement: { [Op.in]: ['saisi', 'finalise'] },
+            saisiParId: { [Op.ne]: null },
+            dateSaisieComptable: { [Op.ne]: null },
+            montant: { [Op.gt]: 0 },
+        };
 
-        const [totalApprenants, totalEnseignants, totalSessions, sessionsOuvertes, demandesEnAttente, demandesValidees, demandesRejetees, recentDemandes, demandesParMois, cursusActifs, totalClasses, totalCours, totalPaiements, echeancesImpayees] = await Promise.all([
+        const [totalApprenants, totalEnseignants, totalSessions, sessionsOuvertes, demandesEnAttente, demandesValidees, demandesRejetees, recentDemandes, demandesParMois, cursusActifs, totalClasses, totalCours, totalPaiements, echeancesImpayees, totalComptesApprenants, totalPersonnelAdministratif, totalSurveillants, demandesOuvertes, totalDemandes, demandesAuditees, totalBordereaux, bordereauxAudites, etudiantsRecouvres, montantRecouvre] = await Promise.all([
             siteId === undefined
-                ? Apprenant.count()
+                ? CursusApprenant.count({ distinct: true, col: 'utilisateurId' })
                 : CursusApprenant.count({ where: siteWhere, distinct: true, col: 'utilisateurId' }),
-            siteTeacherIds === undefined
+            siteUserIds === undefined
                 ? Enseignant.count()
-                : Enseignant.count({ where: { utilisateurId: { [Op.in]: siteTeacherIds } } }),
+                : Enseignant.count({ where: { utilisateurId: { [Op.in]: siteUserIds } } }),
             Session.count({ where: siteWhere }),
             Session.count({
                 where: {
@@ -177,7 +200,57 @@ class DashboardController {
                     required: true,
                 }],
             }),
+            siteId === undefined
+                ? Apprenant.count()
+                : Apprenant.count({
+                    include: [{
+                        association: Apprenant.associations.utilisateur,
+                        where: {
+                            [Op.or]: [
+                                { etablissementId: siteId },
+                                { id: { [Op.in]: siteUserIds || [] } },
+                            ],
+                        },
+                        required: true,
+                    }],
+                }),
+            PersonnelAdministratif.count({
+                where: sitePersonnelWhere,
+                include: [{
+                    association: PersonnelAdministratif.associations.utilisateur,
+                    where: { role: RolesUtilisateur.PERSONNEL_ADMINISTRATIF },
+                    required: true,
+                }],
+                distinct: true,
+                col: 'id',
+            }),
+            PersonnelAdministratif.count({
+                where: sitePersonnelWhere,
+                include: [{
+                    association: PersonnelAdministratif.associations.utilisateur,
+                    where: { role: RolesUtilisateur.SURVEILLANT },
+                    required: true,
+                }],
+                distinct: true,
+                col: 'id',
+            }),
+            DemandeInscription.count({ where: demandesOuvertesWhere }),
+            DemandeInscription.count({ where: siteWhere }),
+            DemandeInscription.count({
+                where: { ...siteWhere, statutPipeline: { [Op.in]: statutsDemandeAudites } },
+            }),
+            Bordereau.count({ where: siteWhere }),
+            Bordereau.count({
+                where: { ...siteWhere, statut: { [Op.in]: statutsBordereauAudites } },
+            }),
+            Bordereau.count({
+                where: bordereauRecouvrementWhere,
+                distinct: true,
+                col: 'utilisateurId',
+            }),
+            Bordereau.sum('montant', { where: bordereauRecouvrementWhere }),
         ]);
+        const montantRecouvreTotal = Number(montantRecouvre) || 0;
 
         // 12 valeurs (Jan → Déc) pour le graphique des demandes du site actif.
         const moisCounts: number[] = Array(12).fill(0);
@@ -217,13 +290,23 @@ class DashboardController {
             role: 'admin',
             data: {
                 totalApprenants,
+                totalComptesApprenants,
                 totalEnseignants,
+                totalPersonnelAdministratif,
+                totalSurveillants,
                 totalClasses,
                 totalCours,
                 totalPaiements,
                 echeancesImpayees,
                 totalSessions,
                 demandesEnAttente,
+                demandesOuvertes,
+                demandesAuditees,
+                totalDemandes,
+                bordereauxAudites,
+                totalBordereaux,
+                etudiantsRecouvres,
+                montantRecouvre: montantRecouvreTotal,
                 sessionsOuvertes,
                 demandesParStatut: {
                     validees: demandesValidees,

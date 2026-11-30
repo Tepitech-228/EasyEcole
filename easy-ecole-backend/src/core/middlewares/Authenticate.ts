@@ -63,6 +63,9 @@ export function createAuthenticate(options: { ignoreActiveSite?: boolean } = {})
 
         try {
             const decoded = jwt.verify(accessToken, JWT_SECRET) as unknown as EncodePayload
+            if ((decoded as any).kind === 'external_application') {
+                return res.status(403).json({ success: false, message: 'Un jeton partenaire ne peut pas accéder aux routes utilisateurs' })
+            }
             const user = await Utilisateur.findByPk(decoded.id, { attributes: ['tokenVersion'] })
             if (!user || user.tokenVersion !== decoded.tokenVersion) {
                 return res.status(401).json({ success: false, message: 'Token invalide (session expirée)' })

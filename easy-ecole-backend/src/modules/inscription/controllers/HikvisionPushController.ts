@@ -323,6 +323,7 @@ async function traiterEvenement(terminal: PointageTerminal, eventId: number): Pr
       avertissementPaiement: recorded.avertissementPaiement,
       avertissementRetard: recorded.avertissementRetard,
       situationFinanciere: recorded.situationFinanciere,
+      messagePointage: recorded.messagePointage,
       heureArrivee: recorded.heureArrivee,
       heureDepart: recorded.heureDepart,
       seancePointage: recorded.seancePointage,

@@ -32,7 +32,7 @@ export class NotificationService {
     return this.httpClient.put(`${this.SERVICE_URL}/${id}/lu`, {})
   }
 
-  publierEmploiDuTemps(): Observable<{ success: boolean; message: string; enseignantsNotifies: number; etudiantsNotifies: number }> {
-    return this.httpClient.post<any>(`${environment.API_MODULES.INSCRIPTION}/seances/publier`, {})
+  publierEmploiDuTemps(etablissementId?: number): Observable<{ success: boolean; message: string; enseignantsNotifies: number; etudiantsNotifies: number }> {
+    return this.httpClient.post<any>(`${environment.API_MODULES.INSCRIPTION}/seances/publier`, { etablissementId })
   }
 }

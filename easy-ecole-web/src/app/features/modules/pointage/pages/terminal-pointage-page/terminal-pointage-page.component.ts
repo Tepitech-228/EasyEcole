@@ -553,6 +553,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     } else {
       this.scanSuccess = `Arrivée enregistrée à ${event.time}`
     }
+    if (event.messagePointage) this.scanSuccess = event.messagePointage
     this.playBeepSucces()
     this.announceAttendance(
       event,
@@ -832,8 +833,8 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     this.pointageService.verifierStatutByQR(scan.codeQR).subscribe({
       next: (res) => {
         this.displayScannedResult(res, false)
-        if (res.statut !== 'vert' || !res.utilisateurId) {
-          this.announceAttendance(this.scannedUser || {}, 'refuse')
+        if (!res.utilisateurId || (res.statut === 'rouge' && !res.situationFinanciere)) {
+          this.announceAttendance(this.scannedUser || {}, 'refuse', res.heurePassage)
           this.playBeepRefus()
           this.finishReaderScan()
           return
@@ -853,7 +854,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
             this.lastAttendanceRoleCode = String(this.scannedUser?.role || '').toLowerCase()
             this.lastAttendanceMatricule = this.scannedUser?.matricule || ''
             this.lastAttendancePhotoUrl = this.scannedUser?.photoUrl || ''
-            this.lastAttendanceSituationFinanciere = result.situationFinanciere || null
+            this.lastAttendanceSituationFinanciere = result.situationFinanciere || this.scannedUser?.situationFinanciere || null
             this.lastAttendanceMode = result.mode
             const heure = result.heureEvenement || (
               result.mode === 'depart' ? pointage.heureDepart : pointage.heureArrivee
@@ -863,6 +864,9 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
             this.lastAttendanceHeureArrivee = this.formatHeureCourte(pointage.heureArrivee)
             this.lastAttendanceHeureDepart = this.formatHeureCourte(pointage.heureDepart)
             this.scanWarning = result.avertissementPaiement || ''
+            if (result.messagePointage && this.scannedUser) {
+              this.scannedUser.message = result.messagePointage
+            }
             if (result.seancePointage?.action === 'debut') {
               this.lastAttendanceHeureArrivee = this.formatHeureCourte(
                 result.seancePointage.heureDebutEffective || result.seancePointage.heureDebutReelle
@@ -885,7 +889,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
               : result.mode === 'depart'
               ? 'Départ enregistré à ' + pointage.heureDepart + this.tempsPointageMessage(pointage)
               : (result.mode === 'passage'
-                ? 'Passage enregistré à ' + pointage.heureArrivee
+                ? (result.messagePointage || `Passage enregistré à ${this.formatHeureCourte(heure)}.`)
                 : 'Arrivée enregistrée à ' + pointage.heureArrivee)
             this.scannedUser = null
             this.finishReaderScan()
@@ -1418,7 +1422,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
       : res.statut === 'bleu' || statutSituation === 'bleu'
         ? 'bleu'
         : 'vert'
-    const autorise = statut !== 'rouge'
+    const autorise = Boolean(res.utilisateurId) && (statut !== 'rouge' || Boolean(res.situationFinanciere))
     if (playFeedback && !autorise) {
       this.playBeepRefus()
     } else if (playFeedback) {
@@ -1530,6 +1534,9 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
         this.lastAttendanceHeureDepart = this.formatHeureCourte(pointage.heureDepart)
         const avertissementPaiement = 'avertissementPaiement' in response ? response.avertissementPaiement : null
         this.scanWarning = avertissementPaiement || ''
+        if ('messagePointage' in response && response.messagePointage && this.scannedUser) {
+          this.scannedUser.message = response.messagePointage
+        }
         const seancePointage = 'seancePointage' in response ? response.seancePointage : undefined
         const avertissementRetard = 'avertissementRetard' in response ? response.avertissementRetard : null
         if (seancePointage?.action === 'debut') {
@@ -1554,7 +1561,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
           : actualMode === 'depart'
           ? 'Départ pointé à ' + pointage.heureDepart + this.tempsPointageMessage(pointage)
           : (actualMode === 'passage'
-            ? 'Passage enregistré à ' + pointage.heureArrivee
+            ? (('messagePointage' in response && response.messagePointage) || `Passage enregistré à ${this.formatHeureCourte(heure)}.`)
             : 'Arrivée pointée à ' + pointage.heureArrivee)
         this.scannedUser = null
         this.scannedCodeQR = null
@@ -1807,8 +1814,12 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
         this.speak('Vous n’êtes pas programmé à cette heure. Aucun pointage n’a été enregistré.')
         return
       }
-      if (estApprenant && user?.situationFinanciere?.echeancesEnRetard > 0) {
-        this.speak(`${nomComplet}. Vous n’êtes pas à jour. Veuillez passer à la banque pour régulariser votre situation. Merci.`)
+      if (estApprenant && user?.situationFinanciere?.statutPointage === 'rouge') {
+        this.speak(user.message || `${nomComplet}. Vous n’êtes pas à jour. Veuillez passer à la banque pour régulariser votre situation financière.`)
+        return
+      }
+      if (estApprenant && user?.statut === 'rouge') {
+        this.speak(`${user.message || `${nomComplet}. Aucun dossier d'inscription actif.`} Tentative à ${heure || 'une heure non disponible'}, pointage non enregistré.`)
         return
       }
       this.speak(avertissementPaiement || 'Accès refusé. Veuillez vous adresser à l’administration.')
@@ -1828,9 +1839,14 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     }
 
     if (estApprenant) {
-      const annonce = `${nomComplet}. Passage enregistré${heure ? ' à ' + heure : ''}.`
-      const avertissements = [avertissementPaiement, avertissementRetard].filter(Boolean).join(' ')
-      const felicitations = user?.situationFinanciere?.estAJour === true ? ' Bravooo !' : ''
+      const messagePointage = user?.messagePointage || user?.message
+      const annonce = messagePointage || `${nomComplet}. Passage enregistré${heure ? ' à ' + heure : ''}.`
+      const avertissements = (
+        user?.situationFinanciere?.statutPointage === 'rouge' && messagePointage
+          ? [avertissementRetard]
+          : [avertissementPaiement, avertissementRetard]
+      ).filter(Boolean).join(' ')
+      const felicitations = !messagePointage && user?.situationFinanciere?.estAJour === true ? ' Bravooo !' : ''
       this.speak(avertissements
         ? `${annonce} Attention. ${avertissements}${felicitations}`
         : `${annonce}${felicitations}`)

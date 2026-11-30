@@ -16,6 +16,7 @@ export interface TerminalAttendanceUpdate {
   avertissementPaiement?: string | null;
   avertissementRetard?: string | null;
   situationFinanciere?: SituationFinanciere | null;
+  messagePointage?: string | null;
   enseignantNonProgramme?: boolean;
   heureArrivee?: string | null;
   heureDepart?: string | null;

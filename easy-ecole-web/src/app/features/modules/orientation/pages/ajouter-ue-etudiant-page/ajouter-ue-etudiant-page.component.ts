@@ -26,7 +26,9 @@ export class AjouterUeEtudiantPageComponent extends BaseComponentClass implement
   // États
   loading = true;
   saving = false;
+  canPrescribe = false;
   showUeList = false;
+  private ueEtudiantRequestId = 0;
 
   constructor(
     private comiteOrientationService: ComiteOrientationService,
@@ -44,7 +46,29 @@ export class AjouterUeEtudiantPageComponent extends BaseComponentClass implement
 
   private loadInitialData(): void {
     this.loading = true;
+    if (this.rolesValue.isAdmin) {
+      this.canPrescribe = true;
+      this.loadOptions();
+      return;
+    }
 
+    this.comiteOrientationService.getProfile().subscribe({
+      next: (profile: any) => {
+        this.canPrescribe = Boolean(profile?.estPrescripteur);
+        if (this.canPrescribe) {
+          this.loadOptions();
+        } else {
+          this.loading = false;
+        }
+      },
+      error: (err) => {
+        this.loading = false;
+        this.toastService.error(err.error?.message || 'Impossible de vérifier votre habilitation de prescripteur.');
+      }
+    });
+  }
+
+  private loadOptions(): void {
     // Charger les étudiants (apprenants)
     this.utilisateurService.getAll().subscribe({
       next: (res: any) => {
@@ -69,6 +93,7 @@ export class AjouterUeEtudiantPageComponent extends BaseComponentClass implement
   }
 
   onEtudiantChange(): void {
+    this.ueEtudiantRequestId++;
     this.selectedParcoursId = '';
     this.selectedUeIds = [];
     this.showUeList = false;
@@ -91,14 +116,19 @@ export class AjouterUeEtudiantPageComponent extends BaseComponentClass implement
   }
 
   private loadUeEtudiant(): void {
-    // Charger les UE déjà assignées à l'étudiant
-    this.coursService.getArbrePedagogique().subscribe({
+    if (!this.selectedEtudiantId) return;
+    const requestId = ++this.ueEtudiantRequestId;
+    this.comiteOrientationService.getUeEtudiant(this.selectedEtudiantId).subscribe({
       next: (res: any) => {
-        // Filtrer les UE de l'étudiant
-        this.ueEtudiant = [];
+        if (requestId !== this.ueEtudiantRequestId) return;
+        this.ueEtudiant = (Array.isArray(res) ? res : [])
+          .map((participant: any) => participant.cours)
+          .filter((ue: any) => ue && ue.id !== undefined);
       },
-      error: () => {
+      error: (err) => {
+        if (requestId !== this.ueEtudiantRequestId) return;
         this.toastService.error('Erreur lors du chargement des UE de l\'étudiant');
+        console.error(err);
       }
     });
   }
@@ -118,6 +148,7 @@ export class AjouterUeEtudiantPageComponent extends BaseComponentClass implement
   }
 
   toggleUe(ueId: number): void {
+    if (this.isUeDejaAssignee(ueId)) return;
     const index = this.selectedUeIds.indexOf(ueId);
     if (index > -1) {
       this.selectedUeIds.splice(index, 1);
@@ -131,7 +162,7 @@ export class AjouterUeEtudiantPageComponent extends BaseComponentClass implement
   }
 
   isUeDejaAssignee(ueId: number): boolean {
-    return this.ueEtudiant.some(ue => ue.id === ueId);
+    return this.ueEtudiant.some(ue => String(ue.id) === String(ueId));
   }
 
   ajouterUe(): void {
@@ -170,7 +201,7 @@ export class AjouterUeEtudiantPageComponent extends BaseComponentClass implement
   }
 
   getUeName(ueId: number): string {
-    const ue = this.ueParcours.find(u => u.id === ueId);
+    const ue = this.ueParcours.find(u => String(u.id) === String(ueId));
     return ue ? ue.intitule : 'UE ' + ueId;
   }
 }
