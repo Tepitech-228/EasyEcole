@@ -362,6 +362,14 @@ router.get('/bordereaux-a-traiter', [AuthEsacompta, CheckPermission('action.fina
         return res.status(400).json({ success: false, message: "Statut(s) de bordereau invalide(s)" });
       }
     }
+    if ((req as any).utilisateurRole === RolesUtilisateur.ESA_COMPTA) {
+      statutsRecherches = statutsRecherches.filter(statut =>
+        statut === 'valide' || statut === 'en_saisie_comptable' || statut === 'traite'
+      );
+      if (statutsRecherches.length === 0) {
+        return res.status(200).json({ data: [], pagination: { page, limit, total: 0, totalPages: 0 } });
+      }
+    }
     options.where = {
       statut: statutsRecherches as any,
       ...(siteScopeId ? { etablissementId: siteScopeId } : {})
@@ -445,7 +453,10 @@ router.get('/bordereaux-a-traiter', [AuthEsacompta, CheckPermission('action.fina
     const statutsComptablesActifs = statutsRecherches.filter(statut =>
       statut === 'valide' || statut === 'en_saisie_comptable'
     );
-    if (statutsComptablesActifs.length > 0) {
+    if (
+      statutsComptablesActifs.length > 0
+      && (req as any).utilisateurRole === RolesUtilisateur.ESA_COMPTA
+    ) {
       const utilisateurId = Number((req as any).utilisateurId);
       await BordereauAffectationService.actualiserPresenceEtRepartir(
         'recouvrement',
@@ -463,7 +474,7 @@ router.get('/bordereaux-a-traiter', [AuthEsacompta, CheckPermission('action.fina
         options.where = {
           ...autresFiltres,
           [Op.or]: [
-            { statut: { [Op.in]: statutsArchives } },
+            { statut: { [Op.in]: statutsArchives }, saisiParId: utilisateurId },
             {
               statut: { [Op.in]: statutsComptablesActifs },
               recouvrementAssigneAId: utilisateurId,
@@ -944,7 +955,7 @@ router.put(
         return res.status(409).json({ success: false, message: 'Ce bordereau ne peut plus être rejeté depuis cette file.' });
       }
 
-      if (!BordereauAffectationService.estAffecteA(
+      if ((req as any).utilisateurRole !== RolesUtilisateur.ADMIN && !BordereauAffectationService.estAffecteA(
         bordereau,
         'recouvrement',
         Number((req as any).utilisateurId),
@@ -1101,7 +1112,7 @@ router.put('/bordereaux/:id/saisir', [AuthEsacompta, CheckPermission('action.fin
       console.log(_rid, 'ERREUR 400: Bordereau déjà traité')
       return res.status(400).json({ success: false, message: "Bordereau déjà traité", details: { statut: bordereau.statut } })
     }
-    if (!BordereauAffectationService.estPrisEnChargePar(
+    if ((req as any).utilisateurRole !== RolesUtilisateur.ADMIN && !BordereauAffectationService.estPrisEnChargePar(
       bordereau,
       'recouvrement',
       Number((req as any).utilisateurId),

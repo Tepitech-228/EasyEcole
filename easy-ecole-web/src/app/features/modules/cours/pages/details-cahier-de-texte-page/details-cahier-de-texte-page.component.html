@@ -14,7 +14,7 @@
                 </div>
                 <div class="flex items-center text-secondary">
                     <img src="assets/icons/category-light.svg" alt="icon">
-                    <div class="px-2 text-sm">{{ cahierDeTexte.cours?.classe ? cahierDeTexte.cours?.classe?.libelle : (cahierDeTexte.parcours?.titre ?? '---') }}</div>
+                    <div class="px-2 text-sm">{{ cahierDeTexte.classe?.libelle ?? (cahierDeTexte.cours?.classe ? cahierDeTexte.cours?.classe?.libelle : (cahierDeTexte.parcours?.titre ?? '---')) }}</div>
                 </div>
             </div>
         </app-header-title>
@@ -30,6 +30,7 @@
             <h2>Cahier de texte</h2>
             <p>{{ cahierDeTexte.parcours?.titre ?? cahierDeTexte.cours?.intitule ?? cahierDeTexte.titre }}
                 <span *ngIf="cahierDeTexte.niveauEtude"> · {{ cahierDeTexte.niveauEtude.libelle }}</span>
+                <span *ngIf="cahierDeTexte.classe"> · {{ cahierDeTexte.classe.libelle }}</span>
             </p>
         </div>
         <div class="notebook-cover__summary">

@@ -11,6 +11,7 @@ jest.mock('../../../modules/inscription/models/CahierDeTexte', () => {
   CahierDeTexte.associations = { cours: 'cours', enseignant: 'enseignant', blocsCahierDeTexte: 'blocsCahierDeTexte' }
   CahierDeTexte.associations.parcours = 'parcours'
   CahierDeTexte.associations.niveauEtude = 'niveauEtude'
+  CahierDeTexte.associations.classe = 'classe'
   CahierDeTexte.associations.etablissement = 'etablissement'
   return { CahierDeTexte }
 })
@@ -61,18 +62,27 @@ jest.mock('../../../modules/inscription/models/CoursParticipant', () => ({
     findAll: jest.fn()
   }
 }))
+jest.mock('../../../modules/inscription/models/CursusApprenant', () => ({
+  CursusApprenant: {
+    findAll: jest.fn()
+  }
+}))
 jest.mock('../../../core/helpers/SurveillantSiteScope', () => ({
   getSurveillantSiteId: jest.fn(),
 }))
 
 const { CahierDeTexte } = require('../../../modules/inscription/models/CahierDeTexte')
 const { Enseignant } = require('../../../modules/auth/models/Enseignant')
+const { CoursParticipant } = require('../../../modules/inscription/models/CoursParticipant')
+const { CursusApprenant } = require('../../../modules/inscription/models/CursusApprenant')
 const CahierCohorteService = require('../../../modules/inscription/services/CahierCohorteService').default
 const { getSurveillantSiteId } = require('../../../core/helpers/SurveillantSiteScope')
 import Ctrl from '../../../modules/inscription/controllers/CahierDeTexteController'
 
 beforeEach(() => {
   jest.clearAllMocks()
+  CoursParticipant.findAll.mockResolvedValue([])
+  CursusApprenant.findAll.mockResolvedValue([])
 })
 
 describe('getAllCahiersDeTexte', () => {
@@ -98,6 +108,7 @@ describe('getAllCahiersDeTexte', () => {
           { association: 'enseignant', include: ['utilisateur'] },
           { association: 'parcours', include: ['niveauEtude'] },
           'niveauEtude',
+          'classe',
           'etablissement',
         ]
       })
@@ -147,6 +158,25 @@ describe('getAllCahiersDeTexte', () => {
       },
     }))
   })
+
+  it('liste les cahiers de la classe et des cours suivis par l’apprenant', async () => {
+    CoursParticipant.findAll.mockResolvedValue([{ coursId: 7 }])
+    CursusApprenant.findAll.mockResolvedValue([{ classeId: 4 }])
+    const req = mockRequest({ utilisateurRole: 'apprenant', utilisateurId: 20 } as any)
+    const res = mockResponse()
+    ;(CahierDeTexte.findAll as jest.Mock).mockResolvedValue([])
+
+    await Ctrl.getAllCahiersDeTexte(req, res)
+
+    expect(CahierDeTexte.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        [require('sequelize').Op.or]: [
+          { coursId: { [require('sequelize').Op.in]: [7] } },
+          { classeId: { [require('sequelize').Op.in]: [4] } },
+        ],
+      },
+    }))
+  })
 })
 
 describe('getCahierDeTexte', () => {
@@ -173,6 +203,7 @@ describe('getCahierDeTexte', () => {
           { association: 'blocsCahierDeTexte', required: false },
           { association: 'parcours', include: ['niveauEtude'] },
           'niveauEtude',
+          'classe',
           'etablissement',
         ]
       })
@@ -188,6 +219,17 @@ describe('getCahierDeTexte', () => {
     await Ctrl.getCahierDeTexte(req, res)
 
     expect(res.status).toHaveBeenCalledWith(404)
+  })
+
+  it('autorise un apprenant de la classe à consulter son cahier de texte', async () => {
+    ;(CahierDeTexte.findOne as jest.Mock).mockResolvedValue({ id: 1, classeId: 4 })
+    CursusApprenant.findAll.mockResolvedValue([{ classeId: 4 }])
+    const req = mockRequest({ params: { id: '1' }, utilisateurRole: 'apprenant', utilisateurId: 20 } as any)
+    const res = mockResponse()
+
+    await Ctrl.getCahierDeTexte(req, res)
+
+    expect(res.status).toHaveBeenCalledWith(200)
   })
 
   it('refuses a surveillant access to a cahier from another site', async () => {

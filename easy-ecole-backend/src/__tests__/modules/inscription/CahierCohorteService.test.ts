@@ -49,6 +49,7 @@ const classeCohorte = (
   etablissementId: number | null = 3,
 ) => ({
   id,
+  libelle: `Classe ${id}`,
   parcoursId,
   niveauEtudeId,
   option,
@@ -66,7 +67,7 @@ beforeEach(() => {
 });
 
 describe("CahierCohorteService.genererPourSite", () => {
-  it("includes global courses and creates separate registers by level and class option", async () => {
+  it("keeps attendance registers by cohort and creates one text book per class", async () => {
     Cours.findAll.mockResolvedValue([
       coursCohorte(4, null),
       coursCohorte(4, null),
@@ -84,11 +85,11 @@ describe("CahierCohorteService.genererPourSite", () => {
     await expect(CahierCohorteService.genererPourSite(3, transaction as any)).resolves.toEqual({
       cohortesTraitees: 3,
       listesPresencesCrees: 3,
-      cahiersDeTexteCrees: 3,
+      cahiersDeTexteCrees: 4,
     });
 
     expect(ListePresence.create).toHaveBeenCalledTimes(3);
-    expect(CahierDeTexte.create).toHaveBeenCalledTimes(3);
+    expect(CahierDeTexte.create).toHaveBeenCalledTimes(4);
     expect(Cours.findAll).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { [Op.or]: [{ etablissementId: 3 }, { etablissementId: null }] },
@@ -121,7 +122,8 @@ describe("CahierCohorteService.genererPourSite", () => {
         niveauEtudeId: 1,
         etablissementId: 3,
         classeOption: "SOIR",
-        titre: "Filière 4 — L1 — Soir",
+        classeId: 11,
+        titre: "Filière 4 — L1 — Soir — Classe 11",
       }),
       { transaction },
     );
@@ -131,6 +133,17 @@ describe("CahierCohorteService.genererPourSite", () => {
         niveauEtudeId: 2,
         etablissementId: 3,
         classeOption: "EN_LIGNE",
+        classeId: 13,
+        titre: "Filière 5 — L2 — En ligne — Classe 13",
+      }),
+      { transaction },
+    );
+    expect(CahierDeTexte.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        parcoursId: 4,
+        niveauEtudeId: 1,
+        classeId: 12,
+        titre: "Filière 4 — L1 — Jour — Classe 12",
       }),
       { transaction },
     );
@@ -192,6 +205,54 @@ describe("CahierCohorteService.trouverCoursIds", () => {
       include: expect.arrayContaining([
         expect.objectContaining({ association: "classe", required: false }),
       ]),
+    }));
+  });
+
+  it("limits a class-specific text book to its class and shared courses", async () => {
+    Cours.findAll.mockResolvedValue([
+      { id: 1, classeId: null },
+      { id: 2, classeId: 10 },
+      { id: 3, classeId: 11 },
+    ]);
+
+    await expect(CahierCohorteService.trouverCoursIds({
+      parcoursId: 4,
+      niveauEtudeId: 1,
+      etablissementId: 3,
+      classeOption: ClasseOption.JOUR,
+      classeId: 10,
+    })).resolves.toEqual([1, 2]);
+
+    expect(Cours.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        parcoursId: 4,
+        [Op.or]: [{ etablissementId: 3 }, { etablissementId: null }],
+        [Op.and]: [{ [Op.or]: [{ classeId: 10 }, { classeId: null }] }],
+      },
+    }));
+  });
+});
+
+describe("CahierCohorteService.enseignantAssocieA", () => {
+  it("scopes teacher access to the cahier's class and shared courses", async () => {
+    Cours.findAll.mockResolvedValue([
+      { id: 1, classeId: 10 },
+    ]);
+
+    await expect(CahierCohorteService.enseignantAssocieA(5, {
+      parcoursId: 4,
+      niveauEtudeId: 1,
+      etablissementId: 3,
+      classeOption: ClasseOption.JOUR,
+      classeId: 10,
+    })).resolves.toBe(true);
+
+    expect(Cours.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        enseignantId: 5,
+        parcoursId: 4,
+        [Op.and]: [{ [Op.or]: [{ classeId: 10 }, { classeId: null }] }],
+      }),
     }));
   });
 });

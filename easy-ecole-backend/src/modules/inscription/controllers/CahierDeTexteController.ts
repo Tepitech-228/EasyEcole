@@ -6,6 +6,7 @@ import { Cours } from "../models/Cours";
 import { Parcours } from "../models/Parcours";
 import { CahierDeTexte } from "../models/CahierDeTexte";
 import { CoursParticipant } from "../models/CoursParticipant";
+import { CursusApprenant } from "../models/CursusApprenant";
 import { getSurveillantSiteId } from "../../../core/helpers/SurveillantSiteScope";
 import CahierCohorteService from "../services/CahierCohorteService";
 
@@ -20,8 +21,14 @@ export default class CahierDeTexteController {
 
         try {
             if (role === RolesUtilisateur.APPRENANT) {
-                const coursParticipants = await CoursParticipant.findAll({ where: { utilisateurId }, attributes: ['coursId'] });
-                where.coursId = { [Op.in]: coursParticipants.map(cp => cp.coursId) };
+                const [coursParticipants, cursus] = await Promise.all([
+                    CoursParticipant.findAll({ where: { utilisateurId }, attributes: ['coursId'] }),
+                    CursusApprenant.findAll({ where: { utilisateurId }, attributes: ['classeId'] }),
+                ]);
+                where[Op.or] = [
+                    { coursId: { [Op.in]: coursParticipants.map(cp => cp.coursId) } },
+                    { classeId: { [Op.in]: cursus.map(item => item.classeId).filter(Boolean) } },
+                ];
             } else if (role === RolesUtilisateur.ENSEIGNANT) {
                 const enseignant = await Enseignant.findOne({ where: { utilisateurId } });
                 if (!enseignant) return res.status(200).send([]);
@@ -61,10 +68,19 @@ export default class CahierDeTexteController {
                     { association: CahierDeTexte.associations.enseignant, include: [Enseignant.associations.utilisateur] },
                     { association: CahierDeTexte.associations.parcours, include: [Parcours.associations.niveauEtude] },
                     CahierDeTexte.associations.niveauEtude,
+                    CahierDeTexte.associations.classe,
                     CahierDeTexte.associations.etablissement,
                 ]
             };
-            const cahiersDeTexte = await CahierDeTexte.findAll(options);
+            let cahiersDeTexte = await CahierDeTexte.findAll(options);
+            if (role === RolesUtilisateur.ENSEIGNANT) {
+                const enseignant = await Enseignant.findOne({ where: { utilisateurId }, attributes: ["id"] });
+                if (!enseignant) return res.status(200).send([]);
+                const access = await Promise.all(cahiersDeTexte.map(cahier =>
+                    CahierCohorteService.enseignantAssocieAuCahier(Number(enseignant.id), cahier),
+                ));
+                cahiersDeTexte = cahiersDeTexte.filter((_, index) => access[index]);
+            }
 
             return res.status(200).send(cahiersDeTexte);
         } catch (error) {
@@ -103,6 +119,7 @@ export default class CahierDeTexteController {
                     blocsInclude,
                     { association: CahierDeTexte.associations.parcours, include: [Parcours.associations.niveauEtude] },
                     CahierDeTexte.associations.niveauEtude,
+                    CahierDeTexte.associations.classe,
                     CahierDeTexte.associations.etablissement,
                 ],
             });
@@ -111,9 +128,15 @@ export default class CahierDeTexteController {
                 return res.status(404).json({ success: false, message: "CahierDeTexte non trouvé" });
 
             if (role === RolesUtilisateur.APPRENANT) {
-                const coursParticipants = await CoursParticipant.findAll({ where: { utilisateurId }, attributes: ['coursId'] });
-                const coursIds = coursParticipants.map(cp => cp.coursId);
-                if (!cahierDeTexte.coursId || !coursIds.includes(cahierDeTexte.coursId)) {
+                const [coursParticipants, cursus] = await Promise.all([
+                    CoursParticipant.findAll({ where: { utilisateurId }, attributes: ['coursId'] }),
+                    CursusApprenant.findAll({ where: { utilisateurId }, attributes: ['classeId'] }),
+                ]);
+                const coursIds = coursParticipants.map(cp => Number(cp.coursId));
+                const classeIds = cursus.map(item => Number(item.classeId)).filter(id => id > 0);
+                const accesCours = cahierDeTexte.coursId != null && coursIds.includes(Number(cahierDeTexte.coursId));
+                const accesClasse = cahierDeTexte.classeId != null && classeIds.includes(Number(cahierDeTexte.classeId));
+                if (!accesCours && !accesClasse) {
                     return res.status(403).json({ success: false, message: "Vous n'avez pas accès à ce cahier de texte" });
                 }
             }
@@ -155,6 +178,7 @@ export default class CahierDeTexteController {
             cahierDeTexte.description = req.body.description
             cahierDeTexte.coursId = req.body.coursId
             cahierDeTexte.enseignantId = req.body.enseignantId
+            cahierDeTexte.classeId = req.body.classeId
 
             await cahierDeTexte.save()
                 .then((cahierDeTexte) => {
@@ -188,6 +212,7 @@ export default class CahierDeTexteController {
                     description: req.body.description,
                     coursId: req.body.coursId,
                     enseignantId: req.body.enseignantId,
+                    classeId: req.body.classeId,
                 })
                     .then(async (cahierDeTexte) => {
                         return res.status(200).send(cahierDeTexte);

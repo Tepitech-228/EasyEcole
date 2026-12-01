@@ -105,8 +105,9 @@ export class ListeCahiersDeTextePageComponent extends BaseComponentClass impleme
       const niveauEtudeId = value.niveauEtudeId ?? value.cours?.parcours?.niveauEtudeId
       const parcoursId = value.parcoursId ?? value.cours?.parcoursId
       const classeCorrespondante = this.selectedClasse == 'undefined'
+        || value.classeId == this.selectedClasse
         || value.cours?.classeId == this.selectedClasse
-        || (!value.cours && this.classes.some(classe =>
+        || (!value.cours && !value.classeId && this.classes.some(classe =>
           classe.id == this.selectedClasse
           && classe.parcoursId == parcoursId
           && classe.niveauEtudeId == niveauEtudeId
@@ -181,7 +182,7 @@ export class ListeCahiersDeTextePageComponent extends BaseComponentClass impleme
       next: resultat => {
         this.generationMessage = resultat.cohortesTraitees === 0
           ? 'Aucun cahier créé : vérifiez que les classes du site sont reliées à une filière et un niveau, et qu’une UE est disponible.'
-          : `${resultat.listesPresencesCrees} cahier(s) de présence et ${resultat.cahiersDeTexteCrees} cahier(s) de texte créé(s) pour ${resultat.cohortesTraitees} filière(s)/niveau(x).`
+          : `${resultat.listesPresencesCrees} cahier(s) de présence et ${resultat.cahiersDeTexteCrees} cahier(s) de texte créé(s), un par classe, pour ${resultat.cohortesTraitees} filière(s)/niveau(x).`
         this.getcahiersDeTexte()
       },
       error: err => {

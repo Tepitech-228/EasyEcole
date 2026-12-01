@@ -2,6 +2,8 @@ import { Op, QueryTypes, Transaction } from "sequelize";
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { MODULE_TABLE_PREFIX } from "../InscriptionModule";
 import { Bordereau } from "../models/Bordereau";
+import { Utilisateur } from "../../auth/models/Utilisateur";
+import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 
 export type EtapeAffectationBordereau = "audit" | "recouvrement";
 
@@ -25,6 +27,11 @@ const PRISE_EN_CHARGE_TTL_MS = 30 * 60_000;
 const STATUTS_PAR_ETAPE: Record<EtapeAffectationBordereau, Bordereau["statut"][]> = {
   audit: ["en_attente"],
   recouvrement: ["valide", "en_saisie_comptable"],
+};
+
+const ROLE_PAR_ETAPE: Record<EtapeAffectationBordereau, RolesUtilisateur> = {
+  audit: RolesUtilisateur.CABINET_COMPTABLE,
+  recouvrement: RolesUtilisateur.ESA_COMPTA,
 };
 
 export class ErreurAffectationBordereau extends Error {
@@ -151,6 +158,7 @@ export class BordereauAffectationService {
     siteScopeId?: number,
   ): Promise<void> {
     this.verifierUtilisateurId(utilisateurId);
+    await this.verifierRoleAgent(etape, utilisateurId);
     const siteId = normaliserSiteId(siteScopeId);
     const sequelize = DatabaseConnection.getInstance().sequelize;
     const transaction = await sequelize.transaction();
@@ -250,6 +258,7 @@ export class BordereauAffectationService {
     siteScopeId?: number,
   ): Promise<void> {
     this.verifierIdentifiants(bordereauId, utilisateurId);
+    await this.verifierRoleAgent(etape, utilisateurId);
     const siteId = normaliserSiteId(siteScopeId);
     const sequelize = DatabaseConnection.getInstance().sequelize;
     const transaction = await sequelize.transaction();
@@ -287,6 +296,7 @@ export class BordereauAffectationService {
     siteScopeId?: number,
   ): Promise<number | null> {
     this.verifierIdentifiants(bordereauId, utilisateurId);
+    await this.verifierRoleAgent(etape, utilisateurId);
     const siteId = normaliserSiteId(siteScopeId);
     const sequelize = DatabaseConnection.getInstance().sequelize;
     const transaction = await sequelize.transaction();
@@ -354,6 +364,24 @@ export class BordereauAffectationService {
     }
   }
 
+  private static async verifierRoleAgent(
+    etape: EtapeAffectationBordereau,
+    utilisateurId: number,
+  ): Promise<void> {
+    const agent = await Utilisateur.findOne({
+      where: { id: utilisateurId, role: ROLE_PAR_ETAPE[etape] },
+      attributes: ["id"],
+    });
+    if (!agent) {
+      throw new ErreurAffectationBordereau(
+        403,
+        etape === "audit"
+          ? "Seuls les comptes Audit peuvent recevoir ou gérer les affectations d'audit."
+          : "Seuls les comptes Recouvrement peuvent recevoir ou gérer les affectations de recouvrement.",
+      );
+    }
+  }
+
   private static verifierIdentifiants(bordereauId: number, utilisateurId: number): void {
     this.verifierUtilisateurId(utilisateurId);
     if (!Number.isSafeInteger(bordereauId) || bordereauId <= 0) {
@@ -414,10 +442,23 @@ export class BordereauAffectationService {
         type: QueryTypes.SELECT,
       },
     );
-    return presences.map(presence => ({
+    const utilisateurs = presences.length > 0
+      ? await Utilisateur.findAll({
+        where: {
+          id: { [Op.in]: [...new Set(presences.map(presence => Number(presence.utilisateurId)))] },
+          role: ROLE_PAR_ETAPE[etape],
+        },
+        attributes: ["id"],
+        transaction,
+      })
+      : [];
+    const agentsEligibles = new Set(utilisateurs.map(utilisateur => Number(utilisateur.id)));
+    return presences
+      .filter(presence => agentsEligibles.has(Number(presence.utilisateurId)))
+      .map(presence => ({
       utilisateurId: Number(presence.utilisateurId),
       etablissementId: normaliserSiteId(presence.etablissementId),
-    }));
+      }));
   }
 
   private static async lireBordereauxEnAttente(

@@ -146,7 +146,6 @@ app.use('/media/photos/legacy-apprenants', express.static(path.join(getDocuments
 app.use('/media/photos/enseignants', express.static(path.resolve('public', 'auth', 'enseignants', 'photos')))
 app.use('/media/profiles', express.static(path.resolve('public', 'auth', 'profiles')))
 app.use('/media/scolarite/documents', Authenticate, express.static(path.resolve('public', 'scolarite', 'documents')))
-app.use('/media/inscription/bordereaux', express.static(path.resolve('public', 'inscription', 'bordereaux')))
 app.use('/media/elearning/cours', express.static(path.resolve('public', 'elearning', 'cours')))
 app.use('/partner-portal', express.static(path.resolve(__dirname, '..', 'partner-portal'), {
     index: 'index.html',

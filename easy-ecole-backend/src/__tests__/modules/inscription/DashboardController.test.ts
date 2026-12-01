@@ -14,6 +14,8 @@ import { Echeance } from '../../../modules/inscription/models/Echeance'
 import { PaiementInscription } from '../../../modules/inscription/models/PaiementInscription'
 import { PreInscription } from '../../../modules/inscription/models/PreInscription'
 import { Session } from '../../../modules/inscription/models/Session'
+import { Utilisateur } from '../../../modules/auth/models/Utilisateur'
+import { Etablissement } from '../../../modules/etablissement/models/Etablissement'
 import DashboardController from '../../../modules/inscription/controllers/DashboardController'
 
 describe('DashboardController admin KPI', () => {
@@ -52,7 +54,25 @@ describe('DashboardController admin KPI', () => {
       .mockResolvedValueOnce(40 as never)
       .mockResolvedValueOnce(20 as never)
       .mockResolvedValueOnce(8 as never)
+      .mockResolvedValueOnce(100 as never)
+      .mockResolvedValueOnce(100 as never)
     jest.spyOn(Bordereau, 'sum').mockResolvedValue(250000 as never)
+    jest.spyOn(Bordereau, 'findAll')
+      .mockResolvedValueOnce([
+        { auditAssigneAId: 101, etablissementId: 3, total: '50' },
+        { auditAssigneAId: 102, etablissementId: 3, total: '50' },
+      ] as never)
+      .mockResolvedValueOnce([
+        { recouvrementAssigneAId: 201, etablissementId: 3, total: '50' },
+        { recouvrementAssigneAId: 202, etablissementId: 3, total: '50' },
+      ] as never)
+    jest.spyOn(Utilisateur, 'findAll').mockResolvedValue([
+      { id: 101, nom: 'Audit', prenoms: 'Un', role: RolesUtilisateur.CABINET_COMPTABLE },
+      { id: 102, nom: 'Audit', prenoms: 'Deux', role: RolesUtilisateur.CABINET_COMPTABLE },
+      { id: 201, nom: 'Recouvrement', prenoms: 'Un', role: RolesUtilisateur.ESA_COMPTA },
+      { id: 202, nom: 'Recouvrement', prenoms: 'Deux', role: RolesUtilisateur.ESA_COMPTA },
+    ] as never)
+    jest.spyOn(Etablissement, 'findAll').mockResolvedValue([{ id: 3, nom: 'Site A' }] as never)
 
     const req = mockRequest({
       utilisateurId: 7,
@@ -75,6 +95,24 @@ describe('DashboardController admin KPI', () => {
       totalDemandes: 50,
       bordereauxAudites: 20,
       totalBordereaux: 40,
+      bordereauxParEtape: {
+        audit: {
+          total: 100,
+          nonAffectes: 0,
+          parAgent: [
+            expect.objectContaining({ utilisateurId: 102, total: 50, etablissement: 'Site A' }),
+            expect.objectContaining({ utilisateurId: 101, total: 50, etablissement: 'Site A' }),
+          ],
+        },
+        recouvrement: {
+          total: 100,
+          nonAffectes: 0,
+          parAgent: [
+            expect.objectContaining({ utilisateurId: 202, total: 50, etablissement: 'Site A' }),
+            expect.objectContaining({ utilisateurId: 201, total: 50, etablissement: 'Site A' }),
+          ],
+        },
+      },
       etudiantsRecouvres: 8,
       montantRecouvre: 250000,
     })

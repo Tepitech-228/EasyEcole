@@ -58,7 +58,6 @@ export class ComiteValidationPageComponent extends BaseComponentClass implements
   processingDecision: boolean = false
   successMessage: string = ''
 
-  readonly BORDEREAUX_PATH: string = environment.MEDIAS_PATH.INSCRIPTION.BORDEREAUX
   /**
    * Endpoint de service des pièces justificatives (streamé par le backend).
    * La table ins_dossiers_demandes n'a pas d'id : identification par (demandeId, dossierId).
@@ -689,13 +688,6 @@ export class ComiteValidationPageComponent extends BaseComponentClass implements
 
   pointsControle(d: any): string[] {
     return this.estReinscription(d) ? this.pointsControleReinscription : this.pointsControlePremiere
-  }
-
-  getDocUrl(fichier: string): string {
-    const token = this.localStorage.get(LocalStorageService.AUTH_TOKEN)
-    let url = this.BORDEREAUX_PATH + fichier
-    if (token) url += `?token=${encodeURIComponent(token)}`
-    return url
   }
 
   isImageFile(fichier: string): boolean {

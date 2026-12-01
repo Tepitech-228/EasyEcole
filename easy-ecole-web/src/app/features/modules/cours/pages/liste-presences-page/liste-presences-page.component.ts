@@ -179,7 +179,7 @@ export class ListePresencesPageComponent extends BaseComponentClass implements O
       next: resultat => {
         this.generationMessage = resultat.cohortesTraitees === 0
           ? 'Aucun cahier créé : vérifiez que les classes du site sont reliées à une filière et un niveau, et qu’une UE est disponible.'
-          : `${resultat.listesPresencesCrees} cahier(s) de présence et ${resultat.cahiersDeTexteCrees} cahier(s) de texte créé(s) pour ${resultat.cohortesTraitees} filière(s)/niveau(x).`
+          : `${resultat.listesPresencesCrees} cahier(s) de présence et ${resultat.cahiersDeTexteCrees} cahier(s) de texte créé(s), un par classe, pour ${resultat.cohortesTraitees} filière(s)/niveau(x).`
         this.getListesPresences()
       },
       error: err => {

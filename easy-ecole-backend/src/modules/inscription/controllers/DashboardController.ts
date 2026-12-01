@@ -27,6 +27,7 @@ import { Bordereau } from "../models/Bordereau";
 import { Session } from "../models/Session";
 import { PaiementInscription } from "../models/PaiementInscription";
 import { SemestreProgressionService } from "../../../core/services/SemestreProgressionService";
+import { Etablissement } from "../../etablissement/models/Etablissement";
 
 const DAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 
@@ -85,7 +86,7 @@ class DashboardController {
         const siteId = Number.isSafeInteger(Number(etablissementId)) && Number(etablissementId) > 0
             ? Number(etablissementId)
             : undefined;
-        const siteWhere = siteId === undefined ? {} : { etablissementId: siteId };
+        const siteWhere: { etablissementId?: number } = siteId === undefined ? {} : { etablissementId: siteId };
         const siteUserIds = siteId === undefined
             ? undefined
             : (await SiteUtilisateur.findAll({
@@ -275,6 +276,7 @@ class DashboardController {
         const etudiantsParFiliere = Array.from(etudiantsParFiliereMap.entries())
             .map(([filiere, total]) => ({ filiere, total }))
             .sort((a, b) => b.total - a.total);
+        const bordereauxParEtape = await DashboardController.getBordereauxAffectationsAdmin(siteWhere);
 
         // Métriques système (CPU, RAM)
         const totalMem = os.totalmem();
@@ -305,6 +307,7 @@ class DashboardController {
                 totalDemandes,
                 bordereauxAudites,
                 totalBordereaux,
+                bordereauxParEtape,
                 etudiantsRecouvres,
                 montantRecouvre: montantRecouvreTotal,
                 sessionsOuvertes,
@@ -339,7 +342,87 @@ class DashboardController {
                     platform: os.platform(),
                     uptime: Math.round(os.uptime() / 3600 * 10) / 10, // hours
                 },
-            }
+            }};
+    }
+
+    private static async getBordereauxAffectationsAdmin(siteWhere: { etablissementId?: number }) {
+        const statutsAudit = ['en_attente'];
+        const statutsRecouvrement = ['valide', 'en_saisie_comptable'];
+        const chargerRepartition = (champ: 'auditAssigneAId' | 'recouvrementAssigneAId', statuts: string[]) =>
+            Bordereau.findAll({
+                attributes: [
+                    champ,
+                    'etablissementId',
+                    [fn('COUNT', col('id')), 'total'],
+                ],
+                where: {
+                    ...siteWhere,
+                    statut: { [Op.in]: statuts },
+                    [champ]: { [Op.ne]: null },
+                },
+                group: [champ, 'etablissementId'],
+                raw: true,
+            }) as unknown as Promise<Array<Record<string, unknown>>>;
+
+        const [totalAudit, totalRecouvrement, lignesAudit, lignesRecouvrement] = await Promise.all([
+            Bordereau.count({ where: { ...siteWhere, statut: { [Op.in]: statutsAudit } } }),
+            Bordereau.count({ where: { ...siteWhere, statut: { [Op.in]: statutsRecouvrement } } }),
+            chargerRepartition('auditAssigneAId', statutsAudit),
+            chargerRepartition('recouvrementAssigneAId', statutsRecouvrement),
+        ]);
+        const utilisateurIds = [...new Set([...lignesAudit, ...lignesRecouvrement]
+            .map(ligne => Number(ligne.auditAssigneAId ?? ligne.recouvrementAssigneAId))
+            .filter(id => Number.isSafeInteger(id) && id > 0))];
+        const siteIds = [...new Set([...lignesAudit, ...lignesRecouvrement]
+            .map(ligne => Number(ligne.etablissementId))
+            .filter(id => Number.isSafeInteger(id) && id > 0))];
+        const [utilisateurs, etablissements] = await Promise.all([
+            utilisateurIds.length > 0
+                ? Utilisateur.findAll({
+                    where: { id: { [Op.in]: utilisateurIds } },
+                    attributes: ['id', 'nom', 'prenoms', 'role'],
+                })
+                : Promise.resolve([]),
+            siteIds.length > 0
+                ? Etablissement.findAll({
+                    where: { id: { [Op.in]: siteIds } },
+                    attributes: ['id', 'nom'],
+                })
+                : Promise.resolve([]),
+        ]);
+        const utilisateursParId = new Map(utilisateurs.map(utilisateur => [Number(utilisateur.id), utilisateur]));
+        const etablissementsParId = new Map(etablissements.map(etablissement => [Number(etablissement.id), etablissement.nom]));
+        const construireEtape = (
+            lignes: Array<Record<string, unknown>>,
+            champ: 'auditAssigneAId' | 'recouvrementAssigneAId',
+            role: RolesUtilisateur,
+            total: number,
+        ) => {
+            const parAgent = lignes.flatMap(ligne => {
+                const utilisateurId = Number(ligne[champ]);
+                const utilisateur = utilisateursParId.get(utilisateurId);
+                if (!utilisateur || utilisateur.role !== role) return [];
+                const etablissementId = Number(ligne.etablissementId);
+                return [{
+                    utilisateurId,
+                    nom: utilisateur.nom,
+                    prenoms: utilisateur.prenoms,
+                    etablissementId: Number.isSafeInteger(etablissementId) && etablissementId > 0 ? etablissementId : null,
+                    etablissement: etablissementsParId.get(etablissementId) ?? 'Site non défini',
+                    total: Number(ligne.total) || 0,
+                }];
+            }).sort((a, b) =>
+                a.etablissement.localeCompare(b.etablissement)
+                || a.nom.localeCompare(b.nom)
+                || a.prenoms.localeCompare(b.prenoms),
+            );
+            const affectes = parAgent.reduce((somme, agent) => somme + agent.total, 0);
+            return { total, nonAffectes: Math.max(0, total - affectes), parAgent };
+        };
+
+        return {
+            audit: construireEtape(lignesAudit, 'auditAssigneAId', RolesUtilisateur.CABINET_COMPTABLE, totalAudit),
+            recouvrement: construireEtape(lignesRecouvrement, 'recouvrementAssigneAId', RolesUtilisateur.ESA_COMPTA, totalRecouvrement),
         };
     }
 

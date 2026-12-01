@@ -9,6 +9,7 @@ import { Parcours } from "./Parcours";
 import { NiveauEtude } from "./NiveauEtude";
 import { Etablissement } from "../../etablissement/models/Etablissement";
 import { ClasseOption } from "../../../core/enums/ClasseOption";
+import { Classe } from "./Classe";
 
 export class CahierDeTexte extends Model<InferAttributes<CahierDeTexte>, InferCreationAttributes<CahierDeTexte>> {
   declare id: CreationOptional<number>
@@ -22,6 +23,8 @@ export class CahierDeTexte extends Model<InferAttributes<CahierDeTexte>, InferCr
   declare parcours?: NonAttribute<Parcours>
   declare niveauEtudeId: CreationOptional<ForeignKey<NiveauEtude['id']> | null>
   declare niveauEtude?: NonAttribute<NiveauEtude>
+  declare classeId: CreationOptional<ForeignKey<Classe['id'] | null>>
+  declare classe?: NonAttribute<Classe>
   declare classeOption: CreationOptional<ClasseOption | null>
   declare etablissementId: CreationOptional<ForeignKey<Etablissement['id']> | null>
   declare etablissement?: NonAttribute<Etablissement>
@@ -36,6 +39,7 @@ export class CahierDeTexte extends Model<InferAttributes<CahierDeTexte>, InferCr
     enseignant: Association<CahierDeTexte, Enseignant>,
     parcours: Association<CahierDeTexte, Parcours>,
     niveauEtude: Association<CahierDeTexte, NiveauEtude>,
+    classe: Association<CahierDeTexte, Classe>,
     etablissement: Association<CahierDeTexte, Etablissement>,
     blocsCahierDeTexte: Association<CahierDeTexte, BlocCahierDeTexte>
   };
@@ -68,6 +72,10 @@ CahierDeTexte.init({
     allowNull: true,
   },
   niveauEtudeId: {
+    type: DataTypes.INTEGER.UNSIGNED,
+    allowNull: true,
+  },
+  classeId: {
     type: DataTypes.INTEGER.UNSIGNED,
     allowNull: true,
   },

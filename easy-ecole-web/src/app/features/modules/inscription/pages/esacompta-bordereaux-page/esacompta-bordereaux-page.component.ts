@@ -234,7 +234,6 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
       .join(' + ')
   }
 
-  readonly BORDEREAUX_PATH: string = (window as any).__env?.MEDIAS_PATH?.INSCRIPTION?.BORDEREAUX || '/media/inscription/bordereaux/'
   readonly PHOTOS_PATH: string = environment.MEDIAS_PATH.AUTH.PHOTOS
 
   searchTerm: string = ''

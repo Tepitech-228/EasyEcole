@@ -13,6 +13,7 @@ export interface CahierCohorte {
   classeOption: ClasseOption | null;
   titreParcours: string;
   libelleNiveau: string;
+  classes: Array<{ id: number; libelle: string }>;
 }
 
 export interface CahierEnseignementScope {
@@ -20,6 +21,7 @@ export interface CahierEnseignementScope {
   enseignantId?: number | string | null;
   parcoursId?: number | null;
   niveauEtudeId?: number | null;
+  classeId?: number | null;
   etablissementId?: number | null;
   classeOption?: ClasseOption | null;
 }
@@ -88,7 +90,7 @@ export default class CahierCohorteService {
       ],
     };
     const classes = await Classe.findAll({
-      attributes: ["id", "parcoursId", "niveauEtudeId", "etablissementId", "option"],
+      attributes: ["id", "libelle", "parcoursId", "niveauEtudeId", "etablissementId", "option"],
       where: whereClasses,
       include: [{
         association: Classe.associations.niveauEtude,
@@ -117,11 +119,15 @@ export default class CahierCohorteService {
           classeOption,
           titreParcours: source.titreParcours,
           libelleNiveau: niveau.libelle,
+          classes: [],
         };
-        cohortes.set(
-          `${key}:${cohorte.niveauEtudeId}:${cohorte.classeOption ?? "NON_DEFINI"}`,
-          cohorte,
-        );
+        const cohortKey = `${key}:${cohorte.niveauEtudeId}:${cohorte.classeOption ?? "NON_DEFINI"}`;
+        const existing = cohortes.get(cohortKey);
+        const current = existing ?? cohorte;
+        if (!current.classes.some(item => item.id === Number(classe.id))) {
+          current.classes.push({ id: Number(classe.id), libelle: classe.libelle });
+        }
+        cohortes.set(cohortKey, current);
       }
     }
 
@@ -177,7 +183,7 @@ export default class CahierCohorteService {
 
   static async enseignantAssocieA(
     enseignantId: number,
-    cohorte: Pick<CahierCohorte, "parcoursId" | "niveauEtudeId" | "etablissementId" | "classeOption">,
+    cohorte: Pick<CahierCohorte, "parcoursId" | "niveauEtudeId" | "etablissementId" | "classeOption"> & { classeId?: number | null },
   ): Promise<boolean> {
     const cours = await Cours.findAll({
       attributes: ["id", "classeId"],
@@ -185,6 +191,9 @@ export default class CahierCohorteService {
         enseignantId,
         parcoursId: cohorte.parcoursId,
         [Op.or]: [{ etablissementId: cohorte.etablissementId }, { etablissementId: null }],
+        ...(cohorte.classeId != null ? {
+          [Op.and]: [{ [Op.or]: [{ classeId: cohorte.classeId }, { classeId: null }] }],
+        } : {}),
       },
       include: [{
         association: Cours.associations.parcours,
@@ -197,9 +206,9 @@ export default class CahierCohorteService {
         required: false,
       }],
     });
-    return cours.some(coursActuel =>
-      coursActuel.classeId == null || coursActuel.classe?.option === cohorte.classeOption,
-    );
+    return cours.some(coursActuel => cohorte.classeId != null
+      ? coursActuel.classeId == null || Number(coursActuel.classeId) === Number(cohorte.classeId)
+      : coursActuel.classeId == null || coursActuel.classe?.option === cohorte.classeOption);
   }
 
   static async enseignantAssocieAuCahier(
@@ -210,6 +219,7 @@ export default class CahierCohorteService {
       return this.enseignantAssocieA(enseignantId, {
         parcoursId: Number(cahier.parcoursId),
         niveauEtudeId: Number(cahier.niveauEtudeId),
+        classeId: cahier.classeId == null ? null : Number(cahier.classeId),
         etablissementId: Number(cahier.etablissementId),
         classeOption: cahier.classeOption ?? null,
       });
@@ -232,6 +242,7 @@ export default class CahierCohorteService {
       return this.trouverCoursIds({
         parcoursId: Number(cahier.parcoursId),
         niveauEtudeId: Number(cahier.niveauEtudeId),
+        classeId: cahier.classeId == null ? null : Number(cahier.classeId),
         etablissementId: Number(cahier.etablissementId),
         classeOption: cahier.classeOption ?? null,
       });
@@ -241,15 +252,19 @@ export default class CahierCohorteService {
   }
 
   static async trouverCoursIds(
-    cohorte: Pick<CahierCohorte, "parcoursId" | "niveauEtudeId" | "etablissementId" | "classeOption">,
+    cohorte: Pick<CahierCohorte, "parcoursId" | "niveauEtudeId" | "etablissementId" | "classeOption"> & { classeId?: number | null },
     transaction?: Transaction,
   ): Promise<number[]> {
+    const whereCours: any = {
+      parcoursId: cohorte.parcoursId,
+      [Op.or]: [{ etablissementId: cohorte.etablissementId }, { etablissementId: null }],
+    };
+    if (cohorte.classeId != null) {
+      whereCours[Op.and] = [{ [Op.or]: [{ classeId: cohorte.classeId }, { classeId: null }] }];
+    }
     const cours = await Cours.findAll({
       attributes: ["id", "classeId"],
-      where: {
-        parcoursId: cohorte.parcoursId,
-        [Op.or]: [{ etablissementId: cohorte.etablissementId }, { etablissementId: null }],
-      },
+      where: whereCours,
       include: [{
         association: Cours.associations.parcours,
         attributes: [],
@@ -263,7 +278,9 @@ export default class CahierCohorteService {
       ...(transaction ? { transaction } : {}),
     });
     return cours
-      .filter(item => item.classeId == null || item.classe?.option === cohorte.classeOption)
+      .filter(item => cohorte.classeId != null
+        ? item.classeId == null || Number(item.classeId) === Number(cohorte.classeId)
+        : item.classeId == null || item.classe?.option === cohorte.classeOption)
       .map(item => Number(item.id));
   }
 
@@ -306,26 +323,29 @@ export default class CahierCohorteService {
         listesPresencesCrees += 1;
       }
 
-      const cahierExistant = await CahierDeTexte.findOne({
-        where: scope,
-        paranoid: false,
-        transaction,
-        lock: transaction.LOCK.UPDATE,
-      });
-      if (cahierExistant) {
-        if (cahierExistant.getDataValue("deletedAt")) {
-          await cahierExistant.restore({ transaction });
+      for (const classe of cohorte.classes) {
+        const cahierScope = { ...scope, classeId: classe.id };
+        const cahierExistant = await CahierDeTexte.findOne({
+          where: { classeId: classe.id },
+          paranoid: false,
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        if (cahierExistant) {
+          if (cahierExistant.getDataValue("deletedAt")) {
+            await cahierExistant.restore({ transaction });
+          }
+        } else {
+          await CahierDeTexte.create({
+            ...cahierScope,
+            classeOption: cohorte.classeOption,
+            titre: `${titre} — ${classe.libelle}`,
+            description: "Cahier de texte de la classe.",
+            coursId: null,
+            enseignantId: null,
+          }, { transaction });
+          cahiersDeTexteCrees += 1;
         }
-      } else {
-        await CahierDeTexte.create({
-          ...scope,
-          classeOption: cohorte.classeOption,
-          titre,
-          description: "Cahier de texte partagé par filière, niveau et régime.",
-          coursId: null,
-          enseignantId: null,
-        }, { transaction });
-        cahiersDeTexteCrees += 1;
       }
     }
 

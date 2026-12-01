@@ -71,12 +71,45 @@ export const hasChoixFinal = (parcoursChoisis?: Array<{ choixFinal?: any; parcou
 
 const BORDEREAU_INSCRIPTION_ACTIF_STATUTS = ['en_attente', 'en_saisie_comptable', 'valide', 'traite'] as const;
 
-function getCabinetSiteWhere(req: Request): { etablissementId?: number } | null {
-    if ((req as any).utilisateurRole !== RolesUtilisateur.CABINET_COMPTABLE) return {};
+function getBordereauSiteWhere(req: Request): { etablissementId?: number } | null {
+    const role = (req as any).utilisateurRole;
+    if (role !== RolesUtilisateur.CABINET_COMPTABLE && role !== RolesUtilisateur.ESA_COMPTA) return {};
     const etablissementId = Number((req as any).etablissementId);
     return Number.isSafeInteger(etablissementId) && etablissementId > 0
         ? { etablissementId }
         : null;
+}
+
+function getAffectationBordereauWhere(role: unknown, utilisateurId: number): Record<string | symbol, unknown> | null {
+    if (role === RolesUtilisateur.CABINET_COMPTABLE) {
+        return {
+            [Op.or]: [
+                { statut: 'en_attente', auditAssigneAId: utilisateurId },
+                { valideParId: utilisateurId },
+            ],
+        };
+    }
+    if (role === RolesUtilisateur.ESA_COMPTA) {
+        return {
+            [Op.or]: [
+                {
+                    statut: { [Op.in]: ['valide', 'en_saisie_comptable'] },
+                    recouvrementAssigneAId: utilisateurId,
+                },
+                { statut: 'traite', saisiParId: utilisateurId },
+            ],
+        };
+    }
+    return null;
+}
+
+function peutConsulterBordereaux(role: unknown): boolean {
+    return [
+        RolesUtilisateur.ADMIN,
+        RolesUtilisateur.APPRENANT,
+        RolesUtilisateur.CABINET_COMPTABLE,
+        RolesUtilisateur.ESA_COMPTA,
+    ].includes(role as RolesUtilisateur);
 }
 
 export const getParcoursFinal = <T extends { choixFinal?: any; parcoursId?: number | string | null }>(parcoursChoisis?: Array<T> | null): T | undefined => {
@@ -122,7 +155,10 @@ export default class BordereauController {
     constructor() { }
 
     static async getAllBordereaux(req: Request, res: Response): Promise<Response> {
-        const cabinetSiteWhere = getCabinetSiteWhere(req);
+        if (!peutConsulterBordereaux((req as any).utilisateurRole)) {
+            return res.status(403).json({ success: false, message: "Accès réservé aux comptes concernés par les bordereaux." });
+        }
+        const cabinetSiteWhere = getBordereauSiteWhere(req);
         if (!cabinetSiteWhere) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -156,6 +192,10 @@ export default class BordereauController {
         }
 
         const role = (req as any).utilisateurRole;
+        const affectationWhere = getAffectationBordereauWhere(role, Number((req as any).utilisateurId));
+        if (affectationWhere) {
+            options.where = { [Op.and]: [options.where, affectationWhere] } as any;
+        }
         const statutsDemandes = (Array.isArray(req.query.statut)
             ? req.query.statut
             : [req.query.statut])
@@ -171,7 +211,7 @@ export default class BordereauController {
             };
         }
         if (
-            (role === RolesUtilisateur.CABINET_COMPTABLE || role === RolesUtilisateur.ADMIN)
+            role === RolesUtilisateur.CABINET_COMPTABLE
             && statutsDemandes.includes('en_attente')
         ) {
             const utilisateurId = Number((req as any).utilisateurId);
@@ -321,7 +361,10 @@ export default class BordereauController {
     }
 
     static async getBordereau(req: Request, res: Response): Promise<Response> {
-        const cabinetSiteWhere = getCabinetSiteWhere(req);
+        if (!peutConsulterBordereaux((req as any).utilisateurRole)) {
+            return res.status(403).json({ success: false, message: "Accès réservé aux comptes concernés par les bordereaux." });
+        }
+        const cabinetSiteWhere = getBordereauSiteWhere(req);
         if (!cabinetSiteWhere) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -350,6 +393,13 @@ export default class BordereauController {
         } else if ((req as any).utilisateurRole === RolesUtilisateur.APPRENANT
             && Number.isSafeInteger(etablissementId) && etablissementId > 0) {
             options.where = { ...options.where, etablissementId };
+        }
+        const affectationWhere = getAffectationBordereauWhere(
+            (req as any).utilisateurRole,
+            Number((req as any).utilisateurId),
+        );
+        if (affectationWhere) {
+            options.where = { [Op.and]: [options.where, affectationWhere] } as any;
         }
 
         try {
@@ -553,7 +603,7 @@ export default class BordereauController {
         if (role != RolesUtilisateur.CABINET_COMPTABLE && role != RolesUtilisateur.ADMIN) {
             return res.status(403).json({ success: false })
         }
-        const cabinetSiteWhere = getCabinetSiteWhere(req);
+        const cabinetSiteWhere = getBordereauSiteWhere(req);
         if (!cabinetSiteWhere) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -589,7 +639,7 @@ export default class BordereauController {
                 await transaction.rollback();
                 return res.status(400).json({ success: false, message: "Bordereau déjà traité" });
             }
-            if (!BordereauAffectationService.estPrisEnChargePar(
+            if (role !== RolesUtilisateur.ADMIN && !BordereauAffectationService.estPrisEnChargePar(
                 bordereau,
                 'audit',
                 Number((req as any).utilisateurId),
@@ -725,7 +775,7 @@ export default class BordereauController {
         if (role !== RolesUtilisateur.CABINET_COMPTABLE && role !== RolesUtilisateur.ADMIN) {
             return res.status(403).json({ success: false, message: "Accès réservé au cabinet comptable" });
         }
-        const cabinetSiteWhere = getCabinetSiteWhere(req);
+        const cabinetSiteWhere = getBordereauSiteWhere(req);
         if (!cabinetSiteWhere) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -861,7 +911,7 @@ export default class BordereauController {
         if (role != RolesUtilisateur.CABINET_COMPTABLE && role != RolesUtilisateur.ADMIN) {
             return res.status(403).json({ success: false })
         }
-        const cabinetSiteWhere = getCabinetSiteWhere(req);
+        const cabinetSiteWhere = getBordereauSiteWhere(req);
         if (!cabinetSiteWhere) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -896,7 +946,7 @@ export default class BordereauController {
                 await transaction.rollback();
                 return res.status(400).json({ success: false, message: "Bordereau déjà traité" });
             }
-            if (!BordereauAffectationService.estPrisEnChargePar(
+            if (role !== RolesUtilisateur.ADMIN && !BordereauAffectationService.estPrisEnChargePar(
                 bordereau,
                 'audit',
                 Number((req as any).utilisateurId),
@@ -967,7 +1017,7 @@ export default class BordereauController {
         if (role != RolesUtilisateur.CABINET_COMPTABLE && role != RolesUtilisateur.ADMIN) {
             return res.status(403).json({ success: false })
         }
-        const cabinetSiteWhere = getCabinetSiteWhere(req);
+        const cabinetSiteWhere = getBordereauSiteWhere(req);
         if (!cabinetSiteWhere) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -1008,7 +1058,7 @@ export default class BordereauController {
                     include: [Bordereau.associations.utilisateur]
                 });
                 if (!bordereau || bordereau.statut !== 'en_attente') continue;
-                if (!BordereauAffectationService.estAffecteA(
+                if (role !== RolesUtilisateur.ADMIN && !BordereauAffectationService.estAffecteA(
                     bordereau,
                     'audit',
                     Number((req as any).utilisateurId),
@@ -1080,12 +1130,20 @@ export default class BordereauController {
 
     static downloadBordereau(req: Request, res: Response): void {
         res.removeHeader('X-Frame-Options');
-        const cabinetSiteWhere = getCabinetSiteWhere(req);
+        if (!peutConsulterBordereaux((req as any).utilisateurRole)) {
+            res.status(403).json({ success: false, message: "Accès réservé aux comptes concernés par les bordereaux." });
+            return;
+        }
+        const cabinetSiteWhere = getBordereauSiteWhere(req);
         if (!cabinetSiteWhere) {
             res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
             return;
         }
-        Bordereau.findOne({ where: { id: req.params.id, ...cabinetSiteWhere } }).then((bordereau) => {
+        const role = (req as any).utilisateurRole;
+        const affectationWhere = getAffectationBordereauWhere(role, Number((req as any).utilisateurId));
+        const where: any = { id: req.params.id, ...cabinetSiteWhere };
+        if (affectationWhere) where[Op.and] = [affectationWhere];
+        Bordereau.findOne({ where }).then((bordereau) => {
             if (!bordereau || !bordereau.fichier) {
                 res.status(404).json({ success: false, message: "Fichier non trouvé" })
                 return
@@ -1093,7 +1151,6 @@ export default class BordereauController {
 
             // Contrôle de propriété (anti-IDOR) : un apprenant ne peut télécharger
             // QUE son propre bordereau ; les autres rôles (staff) conservent l'accès total.
-            const role = (req as any).utilisateurRole;
             if (role === RolesUtilisateur.APPRENANT && bordereau.utilisateurId !== (req as any).utilisateurId) {
                 res.status(404).json({ success: false, message: "Bordereau non trouvé" })
                 return
@@ -1140,7 +1197,7 @@ export default class BordereauController {
         if (role != RolesUtilisateur.CABINET_COMPTABLE && role != RolesUtilisateur.ADMIN) {
             return res.status(403).json({ success: false })
         }
-        const cabinetSiteWhere = getCabinetSiteWhere(req);
+        const cabinetSiteWhere = getBordereauSiteWhere(req);
         if (!cabinetSiteWhere) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -1167,7 +1224,7 @@ export default class BordereauController {
                 await transaction.rollback()
                 return res.status(400).json({ success: false, message: "Bordereau déjà traité" })
             }
-            if (!BordereauAffectationService.estPrisEnChargePar(
+            if (role !== RolesUtilisateur.ADMIN && !BordereauAffectationService.estPrisEnChargePar(
                 bordereau,
                 'audit',
                 Number((req as any).utilisateurId),

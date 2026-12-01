@@ -13,6 +13,7 @@
                 <span *ngIf="cahierDeTexte.cours?.parcours?.niveauEtude || cahierDeTexte.niveauEtude">
                     {{ cahierDeTexte.cours?.parcours?.niveauEtude?.libelle ?? cahierDeTexte.niveauEtude?.libelle }}
                 </span>
+                <span *ngIf="cahierDeTexte.classe">{{ cahierDeTexte.classe.libelle }}</span>
                 <span *ngIf="cahierDeTexte.cours?.classe">{{ cahierDeTexte.cours?.classe?.libelle }}</span>
                 <span *ngIf="!cahierDeTexte.cours && cahierDeTexte.parcours">{{ cahierDeTexte.parcours.titre }}</span>
             </div>

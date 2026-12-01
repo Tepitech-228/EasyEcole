@@ -390,6 +390,8 @@ Parcours.hasMany(CahierDeTexte, { foreignKey: 'parcoursId', as: 'cahiersDeTexte'
 CahierDeTexte.belongsTo(Parcours, { as: 'parcours', foreignKey: 'parcoursId' })
 NiveauEtude.hasMany(CahierDeTexte, { foreignKey: 'niveauEtudeId', as: 'cahiersDeTexte' })
 CahierDeTexte.belongsTo(NiveauEtude, { as: 'niveauEtude', foreignKey: 'niveauEtudeId' })
+Classe.hasMany(CahierDeTexte, { foreignKey: 'classeId', as: 'cahiersDeTexte' })
+CahierDeTexte.belongsTo(Classe, { as: 'classe', foreignKey: 'classeId' })
 Etablissement.hasMany(CahierDeTexte, { foreignKey: 'etablissementId', as: 'cahiersDeTexte' })
 CahierDeTexte.belongsTo(Etablissement, { as: 'etablissement', foreignKey: 'etablissementId' })
 

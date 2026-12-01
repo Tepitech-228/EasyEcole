@@ -154,6 +154,50 @@
         </div>
       </div>
 
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8" *ngIf="dashboardData.bordereauxParEtape">
+        <div class="dashboard-panel p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-semibold text-gray-900">Audit — bordereaux en attente</h3>
+              <p class="text-sm text-gray-500">Total : {{ dashboardData.bordereauxParEtape.audit.total }}</p>
+            </div>
+            <span class="material-symbols-outlined text-purple-600">fact_check</span>
+          </div>
+          <div *ngFor="let agent of dashboardData.bordereauxParEtape.audit.parAgent" class="flex items-center justify-between border-t border-gray-100 py-3">
+            <div>
+              <p class="text-sm font-medium text-gray-900">{{ agent.prenoms }} {{ agent.nom }}</p>
+              <p class="text-xs text-gray-500">{{ agent.etablissement }}</p>
+            </div>
+            <span class="rounded-full bg-purple-50 px-3 py-1 text-sm font-semibold text-purple-700">{{ agent.total }}</span>
+          </div>
+          <p *ngIf="dashboardData.bordereauxParEtape.audit.parAgent.length === 0" class="text-sm text-gray-500">Aucune affectation active.</p>
+          <p *ngIf="dashboardData.bordereauxParEtape.audit.nonAffectes > 0" class="mt-2 border-t border-gray-100 pt-3 text-sm text-amber-700">
+            À répartir : {{ dashboardData.bordereauxParEtape.audit.nonAffectes }}
+          </p>
+        </div>
+
+        <div class="dashboard-panel p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-semibold text-gray-900">Recouvrement — bordereaux en cours</h3>
+              <p class="text-sm text-gray-500">Total : {{ dashboardData.bordereauxParEtape.recouvrement.total }}</p>
+            </div>
+            <span class="material-symbols-outlined text-green-600">payments</span>
+          </div>
+          <div *ngFor="let agent of dashboardData.bordereauxParEtape.recouvrement.parAgent" class="flex items-center justify-between border-t border-gray-100 py-3">
+            <div>
+              <p class="text-sm font-medium text-gray-900">{{ agent.prenoms }} {{ agent.nom }}</p>
+              <p class="text-xs text-gray-500">{{ agent.etablissement }}</p>
+            </div>
+            <span class="rounded-full bg-green-50 px-3 py-1 text-sm font-semibold text-green-700">{{ agent.total }}</span>
+          </div>
+          <p *ngIf="dashboardData.bordereauxParEtape.recouvrement.parAgent.length === 0" class="text-sm text-gray-500">Aucune affectation active.</p>
+          <p *ngIf="dashboardData.bordereauxParEtape.recouvrement.nonAffectes > 0" class="mt-2 border-t border-gray-100 pt-3 text-sm text-amber-700">
+            À répartir : {{ dashboardData.bordereauxParEtape.recouvrement.nonAffectes }}
+          </p>
+        </div>
+      </div>
+
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         <div class="lg:col-span-2 dashboard-panel dashboard-chart-panel dashboard-panel--premium">
           <div class="chart-card-header">
