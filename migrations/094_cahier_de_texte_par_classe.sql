@@ -11,6 +11,21 @@ PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
+-- Keep a non-unique supporting index for existing foreign keys before removing
+-- the cohort uniqueness constraint.
+SET @cohortSupportIndexExists := (
+  SELECT COUNT(*) FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA = DATABASE()
+    AND TABLE_NAME = 'ins_cahiers_de_texte'
+    AND INDEX_NAME = 'idx_ins_cahier_texte_cohorte_fk'
+);
+SET @sql := IF(@cohortSupportIndexExists = 0,
+  'CREATE INDEX `idx_ins_cahier_texte_cohorte_fk` ON `ins_cahiers_de_texte` (`etablissementId`, `parcoursId`, `niveauEtudeId`)',
+  'SELECT ''index de support de cohorte deja present''');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
 SET @cohortIndexExists := (
   SELECT COUNT(*) FROM information_schema.STATISTICS
   WHERE TABLE_SCHEMA = DATABASE()
