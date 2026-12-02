@@ -67,6 +67,8 @@ export type PointageScanResponse =
     situationFinanciere?: PointageSituationFinanciere;
     niveauEtude?: string;
     messagePointage?: string;
+    diffusionId?: number;
+    erreurDiffusion?: string;
     seancePointage?: SeancePointageScan;
   }
   | DepartureConfirmation;
@@ -230,6 +232,17 @@ export class PointageService {
 
   verifierStatutByQR(codeQR: string): Observable<any> {
     return this.httpClient.get<any>(`${this.SERVICE_URL}/scan/verifier-statut/${encodeURIComponent(codeQR)}`)
+  }
+
+  enregistrerResultatDiffusion(
+    id: number,
+    statut: 'diffuse' | 'echec',
+    erreur?: string
+  ): Observable<{ success: boolean; statut: 'selectionne' | 'diffuse' | 'echec' }> {
+    return this.httpClient.put<{ success: boolean; statut: 'selectionne' | 'diffuse' | 'echec' }>(
+      `${environment.API_MODULES.INSCRIPTION}/echeanciers/diffusions/${id}/resultat`,
+      { statut, ...(erreur ? { erreur } : {}) }
+    )
   }
 
   getMonQr(): Observable<{ success: boolean, qrDataUrl: string }> {

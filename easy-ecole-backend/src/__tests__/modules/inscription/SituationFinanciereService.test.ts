@@ -110,4 +110,73 @@ describe("SituationFinanciereService", () => {
     expect(formaterMessagePointage(situation, "Ada Dupont", "1ère année", "17:05"))
       .toContain("Passage : 17h05");
   });
+
+  it("keeps total debt separate from the configured schedule and recognizes partial payments", () => {
+    const situation = SituationFinanciereService.calculer({
+      statut: "actif",
+      demarrageParcours: "2026-09-01",
+      fraisScolarite: 300000,
+      fraisScolariteSnapshot: null,
+      echeances: [
+        {
+          id: 11,
+          type: "scolarite",
+          numeroEcheance: 1,
+          montant: 100000,
+          montantPaye: 70000,
+          dateLimite: "2026-09-30",
+          moisConcerne: "2026-09",
+          devise: "XAF",
+          statut: "partiel",
+          echeancierAffectationId: 7
+        },
+        {
+          id: 12,
+          type: "scolarite",
+          numeroEcheance: 2,
+          montant: 30000,
+          montantPaye: 0,
+          dateLimite: "2026-10-10",
+          moisConcerne: "2026-10",
+          devise: "XAF",
+          statut: "impaye",
+          echeancierAffectationId: 7
+        }
+      ]
+    } as any, new Date(2026, 8, 20, 12));
+
+    expect(situation.sommeGlobale).toBe(300000);
+    expect(situation.montantProgramme).toBe(130000);
+    expect(situation.montantNonProgramme).toBe(170000);
+    expect(situation.montantPaye).toBe(70000);
+    expect(situation.montantRetard).toBe(0);
+    expect(situation.estAJour).toBe(true);
+    expect(situation.statutDetail).toBe("paiement_partiel");
+  });
+
+  it("does not mark a future scheduled installment as late", () => {
+    const situation = SituationFinanciereService.calculer({
+      statut: "actif",
+      demarrageParcours: "2026-09-01",
+      fraisScolarite: 300000,
+      fraisScolariteSnapshot: null,
+      echeances: [{
+        id: 21,
+        type: "scolarite",
+        numeroEcheance: 1,
+        montant: 30000,
+        montantPaye: 0,
+        dateLimite: "2026-10-10",
+        moisConcerne: "2026-10",
+        devise: "XAF",
+        statut: "impaye",
+        echeancierAffectationId: 7
+      }]
+    } as any, new Date(2026, 8, 20, 12));
+
+    expect(situation.montantExigibleImpayé).toBe(0);
+    expect(situation.montantRetard).toBe(0);
+    expect(situation.estAJour).toBe(true);
+    expect(situation.statutPointage).toBe("vert");
+  });
 });

@@ -3,6 +3,7 @@ import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { MODULE_MODEL_PREFIX, MODULE_TABLE_PREFIX } from "../InscriptionModule";
 import { Bordereau } from "./Bordereau";
 import { DossierEtudiant } from "./DossierEtudiant";
+import { EcheancierAffectation } from "./EcheancierAffectation";
 
 export class Echeance extends Model<InferAttributes<Echeance>, InferCreationAttributes<Echeance>> {
   declare id: CreationOptional<number>
@@ -17,6 +18,7 @@ export class Echeance extends Model<InferAttributes<Echeance>, InferCreationAttr
   declare montantPaye: CreationOptional<number>
   declare devise: CreationOptional<string>
   declare dateLimite: Date
+  declare dateRecouvrement: CreationOptional<Date | null>
   declare datePaiement: CreationOptional<Date | null>
   declare statut: 'impaye' | 'paye' | 'en_retard' | 'partiel'
   declare moisConcerne: CreationOptional<string>
@@ -26,7 +28,9 @@ export class Echeance extends Model<InferAttributes<Echeance>, InferCreationAttr
    * Permet de restaurer le montant original en cas de suspension/réactivation de bourse.
    */
   declare montantOriginal: CreationOptional<number | null>
+  declare echeancierAffectationId: CreationOptional<ForeignKey<EcheancierAffectation['id']> | null>
   declare dossierEtudiant?: NonAttribute<DossierEtudiant>
+  declare echeancierAffectation?: NonAttribute<EcheancierAffectation>
 
   declare readonly createdAt: CreationOptional<Date>
   declare readonly updatedAt: CreationOptional<Date>
@@ -34,6 +38,7 @@ export class Echeance extends Model<InferAttributes<Echeance>, InferCreationAttr
   declare static associations: {
     dossierEtudiant: Association<Echeance, DossierEtudiant>
     bordereaux: Association<Echeance, Bordereau>
+    echeancierAffectation: Association<Echeance, EcheancierAffectation>
   };
 }
 
@@ -79,6 +84,11 @@ Echeance.init({
     allowNull: true,
     defaultValue: null
   },
+  dateRecouvrement: {
+    type: DataTypes.DATEONLY,
+    allowNull: true,
+    defaultValue: null,
+  },
   statut: {
     type: DataTypes.ENUM('impaye', 'paye', 'en_retard', 'partiel'),
     defaultValue: 'impaye',
@@ -92,6 +102,10 @@ Echeance.init({
     type: DataTypes.FLOAT.UNSIGNED,
     allowNull: true,
     defaultValue: null,
+  },
+  echeancierAffectationId: {
+    type: DataTypes.INTEGER.UNSIGNED,
+    allowNull: true,
   },
   createdAt: DataTypes.DATE,
   updatedAt: DataTypes.DATE,

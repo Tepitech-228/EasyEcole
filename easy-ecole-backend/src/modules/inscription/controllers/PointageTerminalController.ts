@@ -11,6 +11,7 @@ import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
 import { Utilisateur } from "../../auth/models/Utilisateur";
 import { Etablissement } from "../../etablissement/models/Etablissement";
 import { DossierEtudiant } from "../models/DossierEtudiant";
+import { Echeance } from "../models/Echeance";
 import { CursusApprenant } from "../models/CursusApprenant";
 import { Pointage } from "../models/Pointage";
 import { PointageScan } from "../models/PointageScan";
@@ -35,6 +36,7 @@ import {
     calculerAlerteRetardEtudiant
 } from "../services/PointageRetardService";
 import PointageRealtimeService from "../services/PointageRealtimeService";
+import { MessageVocalService } from "../services/MessageVocalService";
 
 interface AttendanceLog {
     pin: string;
@@ -55,6 +57,8 @@ export interface AttendanceProcessingResult {
     avertissementRetard?: string | null;
     situationFinanciere: SituationFinanciere | null;
     messagePointage?: string | null;
+    diffusionId?: number | null;
+    erreurDiffusion?: string | null;
     enseignantNonProgramme?: boolean;
     heureArrivee?: string | null;
     heureDepart?: string | null;
@@ -515,6 +519,10 @@ export default class PointageTerminalController {
         let estEnRetardCours = false;
         let situationFinanciere: SituationFinanciere | null = null;
         let messagePointage: string | null = null;
+        let niveauEtude = "Niveau non renseigné";
+        let dossierEtudiant: DossierEtudiant | null = null;
+        let diffusionId: number | null = null;
+        let erreurDiffusion: string | null = null;
 
         if (log.verifyType === 6 || log.verifyType === 76) {
             // Sur ce terminal, 75 = authentification faciale réussie (la porte
@@ -531,16 +539,23 @@ export default class PointageTerminalController {
             if (!affectation && Number(utilisateur.etablissementId) !== Number(terminal.etablissementId)) {
                 motifRefus = "Le compte n’est pas affecté au site de ce terminal.";
             } else if (utilisateur.role === RolesUtilisateur.APPRENANT) {
-                const dossier = await DossierEtudiant.findOne({
+                dossierEtudiant = await DossierEtudiant.findOne({
                     where: { utilisateurId: utilisateur.id, etablissementId: terminal.etablissementId },
-                    include: [{ association: DossierEtudiant.associations.echeances }]
+                    include: [{
+                        association: DossierEtudiant.associations.echeances,
+                        include: [{
+                            association: Echeance.associations.echeancierAffectation,
+                            attributes: ["seuilTresEnRetardJours"],
+                            required: false,
+                        }],
+                    }]
                 });
-                if (!dossier) {
+                if (!dossierEtudiant) {
                     motifRefus = "Aucun dossier d’inscription actif pour cet étudiant.";
                 } else {
-                    situationFinanciere = SituationFinanciereService.calculer(dossier);
-                    const paiement = VerificationPaiementService.verifierDossier(dossier);
-                    if (dossier.statut === "suspendu" || dossier.statut === "archive") {
+                    situationFinanciere = SituationFinanciereService.calculer(dossierEtudiant);
+                    const paiement = VerificationPaiementService.verifierDossier(dossierEtudiant);
+                    if (dossierEtudiant.statut === "suspendu" || dossierEtudiant.statut === "archive") {
                         motifRefus = paiement.message;
                     } else {
                         avertissementPaiement = paiement.statut === "rouge"
@@ -561,7 +576,7 @@ export default class PointageTerminalController {
                 }],
                 order: [["updatedAt", "DESC"]]
             });
-            const niveauEtude = cursus?.niveauEtude?.libelle
+            niveauEtude = cursus?.niveauEtude?.libelle
                 || cursus?.intituleParcours
                 || "Niveau non renseigné";
             messagePointage = formaterMessagePointage(
@@ -725,6 +740,31 @@ export default class PointageTerminalController {
                     motifRefus: null
                 }, { transaction });
                 await transaction.commit();
+                if (estApprenant && dossierEtudiant && situationFinanciere) {
+                    try {
+                        const resultatMessage = await MessageVocalService.selectionnerEtRendre({
+                            dossier: dossierEtudiant,
+                            utilisateurId: Number(utilisateur.id),
+                            nom: utilisateur.nom || "",
+                            prenoms: utilisateur.prenoms || "",
+                            matricule: dossierEtudiant.matricule || "",
+                            niveauEtude,
+                            situationFinanciere,
+                            source: "hikvision",
+                            referenceSource: String(event.id),
+                            date: new Date(`${log.date}T${log.time}`),
+                        });
+                        messagePointage = resultatMessage.message
+                            ? ajouterMessageRetardCours(resultatMessage.message, estEnRetardCours)
+                            : null;
+                        diffusionId = resultatMessage.diffusionId;
+                        erreurDiffusion = resultatMessage.erreur || null;
+                    } catch (error) {
+                        messagePointage = null;
+                        erreurDiffusion = error instanceof Error ? error.message : "Le message vocal n’a pas pu être sélectionné.";
+                        console.error("[Pointage] échec de sélection du message vocal facial", error);
+                    }
+                }
                 if (terminal.protocol === "zkteco_adms") {
                     PointageRealtimeService.emitTerminalAttendance({
                         utilisateurId: Number(utilisateur.id),
@@ -740,6 +780,8 @@ export default class PointageTerminalController {
                         avertissementRetard,
                         situationFinanciere,
                         messagePointage,
+                        diffusionId,
+                        erreurDiffusion,
                         heureArrivee: heurePointage(pointage.heureArrivee) || null,
                         heureDepart: heurePointage(pointage.heureDepart) || null
                     });
@@ -753,6 +795,8 @@ export default class PointageTerminalController {
                     avertissementRetard,
                     situationFinanciere,
                     messagePointage,
+                    diffusionId,
+                    erreurDiffusion,
                     heureArrivee: heurePointage(pointage.heureArrivee) || null,
                     heureDepart: heurePointage(pointage.heureDepart) || null,
                     seancePointage: pointageSeance || undefined

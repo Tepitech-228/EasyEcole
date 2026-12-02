@@ -12,6 +12,7 @@ import { ConfigurationPageComponent } from './pages/configuration-page/configura
 import { ComiteMembresPageComponent } from './pages/comite-membres-page/comite-membres-page.component';
 import { SitesPageComponent } from './pages/sites-page/sites-page.component';
 import { IntegrationsPageComponent } from './pages/integrations-page/integrations-page.component';
+import { EcheanciersAdminPageComponent } from './pages/echeanciers-admin-page/echeanciers-admin-page.component';
 
 const routes: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
@@ -28,6 +29,7 @@ const routes: Routes = [
   { path: 'comite-membres', component: ComiteMembresPageComponent },
   { path: 'sites', component: SitesPageComponent },
   { path: 'integrations', component: IntegrationsPageComponent },
+  { path: 'echeanciers', component: EcheanciersAdminPageComponent },
 ];
 
 @NgModule({

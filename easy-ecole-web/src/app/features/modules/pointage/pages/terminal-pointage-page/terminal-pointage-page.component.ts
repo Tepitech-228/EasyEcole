@@ -554,6 +554,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
       this.scanSuccess = `Arrivée enregistrée à ${event.time}`
     }
     if (event.messagePointage) this.scanSuccess = event.messagePointage
+    if (event.erreurDiffusion) this.scanWarning = event.erreurDiffusion
     this.playBeepSucces()
     this.announceAttendance(
       event,
@@ -1445,7 +1446,9 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
       avertissementPaiement: res.avertissementPaiement || '',
       photo: res.photo || '',
       photoUrl: this.buildPhotoUrl(res.photo, res.photoType),
-      situationFinanciere: res.situationFinanciere || null
+      situationFinanciere: res.situationFinanciere || null,
+      diffusionId: res.diffusionId || null,
+      erreurDiffusion: res.erreurDiffusion || null
     }
   }
 
@@ -1534,7 +1537,12 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
         this.lastAttendanceHeureDepart = this.formatHeureCourte(pointage.heureDepart)
         const avertissementPaiement = 'avertissementPaiement' in response ? response.avertissementPaiement : null
         this.scanWarning = avertissementPaiement || ''
-        if ('messagePointage' in response && response.messagePointage && this.scannedUser) {
+        if (('diffusionId' in response || 'erreurDiffusion' in response) && this.scannedUser) {
+          this.scannedUser.diffusionId = response.diffusionId || null
+          this.scannedUser.message = response.messagePointage || null
+          this.scannedUser.erreurDiffusion = response.erreurDiffusion || null
+          if (response.erreurDiffusion) this.scanWarning = response.erreurDiffusion
+        } else if ('messagePointage' in response && response.messagePointage && this.scannedUser) {
           this.scannedUser.message = response.messagePointage
         }
         const seancePointage = 'seancePointage' in response ? response.seancePointage : undefined
@@ -1803,7 +1811,12 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     navigationCours?: NavigationProchainCours,
     avertissementRetard?: string | null
   ): void {
-    if (!this.voiceAnnouncementsEnabled) return
+    if (!this.voiceAnnouncementsEnabled) {
+      if (user?.diffusionId) {
+        this.reportVoiceResult(user.diffusionId, 'echec', 'Les annonces vocales sont désactivées sur cet écran.')
+      }
+      return
+    }
     const prenom = (user?.prenoms || '').trim() || this.formatPersonName(user)
     const nomComplet = this.formatPersonName(user)
     const heure = this.formatHeureCourte(time)
@@ -1839,6 +1852,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     }
 
     if (estApprenant) {
+      if (user?.erreurDiffusion) return
       const messagePointage = user?.messagePointage || user?.message
       const annonce = messagePointage || `${nomComplet}. Passage enregistré${heure ? ' à ' + heure : ''}.`
       const avertissements = (
@@ -1849,7 +1863,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
       const felicitations = !messagePointage && user?.situationFinanciere?.estAJour === true ? ' Bravooo !' : ''
       this.speak(avertissements
         ? `${annonce} Attention. ${avertissements}${felicitations}`
-        : `${annonce}${felicitations}`)
+        : `${annonce}${felicitations}`, user?.diffusionId)
       return
     }
 
@@ -1984,12 +1998,13 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     return heuresParole + minutesParole
   }
 
-  private speak(text: string): void {
+  private speak(text: string, diffusionId?: number): void {
     if (!this.voiceAnnouncementsEnabled) return
     if (typeof window === 'undefined'
       || !('speechSynthesis' in window)
       || typeof SpeechSynthesisUtterance === 'undefined') {
       this.voiceError = 'La synthèse vocale n’est pas disponible dans ce navigateur.'
+      if (diffusionId) this.reportVoiceResult(diffusionId, 'echec', this.voiceError)
       return
     }
 
@@ -1997,10 +2012,18 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     utterance.lang = 'fr-FR'
     utterance.rate = 0.95
     utterance.onstart = () => { this.voiceError = '' }
+    utterance.onend = () => {
+      if (diffusionId) this.reportVoiceResult(diffusionId, 'diffuse')
+    }
     utterance.onerror = (event) => {
       if (event.error !== 'canceled' && this.voiceAnnouncementsEnabled) {
         this.voiceError = 'La lecture vocale a échoué. Vérifiez le volume ou désactivez la voix.'
       }
+      if (diffusionId) this.reportVoiceResult(
+        diffusionId,
+        'echec',
+        event.error === 'canceled' ? 'Lecture vocale annulée.' : this.voiceError || 'La lecture vocale a échoué.'
+      )
     }
 
     try {
@@ -2008,7 +2031,16 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
       window.speechSynthesis.speak(utterance)
     } catch {
       this.voiceError = 'Impossible de lancer la lecture vocale dans ce navigateur.'
+      if (diffusionId) this.reportVoiceResult(diffusionId, 'echec', this.voiceError)
     }
+  }
+
+  private reportVoiceResult(id: number, statut: 'diffuse' | 'echec', erreur?: string): void {
+    this.pointageService.enregistrerResultatDiffusion(id, statut, erreur).subscribe({
+      error: () => {
+        this.voiceError = 'Le résultat de diffusion vocale n’a pas pu être enregistré.'
+      }
+    })
   }
 
   private formatPersonName(user: any): string {

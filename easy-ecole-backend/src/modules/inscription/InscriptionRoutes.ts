@@ -43,6 +43,7 @@ import NoteEvaluationRouter from "./routers/NoteEvaluationRouter";
 import BulletinRouter from "../bulletins/routers/BulletinRouter"
 import DeliberationRouter from "../bulletins/routers/DeliberationRouter"
 import EcheanceRouter from "./routers/EcheanceRouter";
+import EcheancierRouter from "./routers/EcheancierRouter";
 import BordereauRouter from "./routers/BordereauRouter";
 import CabinetComptableRouter from "./routers/CabinetComptableRouter";
 import FinanceRouter from "./routers/FinanceRouter";
@@ -174,6 +175,7 @@ router
     .use('/', [Authenticate, InscriptionComplete], BulletinRouter)
     .use('/', [Authenticate, InscriptionComplete], DeliberationRouter)
     .use('/echeances', [Authenticate, InscriptionComplete], EcheanceRouter)
+    .use('/echeanciers', [Authenticate], EcheancierRouter)
     .use('/dossiers', [Authenticate, InscriptionComplete], DossierEtudiantRouter)
     .use('/', [Authenticate, InscriptionComplete], PassationRouter)
     .use('/', [Authenticate, InscriptionComplete], SuiviUeRouter)

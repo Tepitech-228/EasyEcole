@@ -14,7 +14,9 @@ import { ConfigurationPageComponent } from './pages/configuration-page/configura
 import { ComiteMembresPageComponent } from './pages/comite-membres-page/comite-membres-page.component';
 import { SitesPageComponent } from './pages/sites-page/sites-page.component';
 import { ReactiveFormsModule } from '@angular/forms';
+import { FormsModule } from '@angular/forms';
 import { IntegrationsPageComponent } from './pages/integrations-page/integrations-page.component';
+import { EcheanciersAdminPageComponent } from './pages/echeanciers-admin-page/echeanciers-admin-page.component';
 
 @NgModule({
   declarations: [
@@ -30,12 +32,14 @@ import { IntegrationsPageComponent } from './pages/integrations-page/integration
     ComiteMembresPageComponent,
     SitesPageComponent,
     IntegrationsPageComponent,
+    EcheanciersAdminPageComponent,
   ],
   imports: [
     CommonModule,
     AdministrationRoutingModule,
     SharedModule,
     ReactiveFormsModule,
+    FormsModule,
   ]
 })
 export class AdministrationModule { }

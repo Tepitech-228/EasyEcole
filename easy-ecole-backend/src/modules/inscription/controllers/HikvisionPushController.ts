@@ -324,6 +324,8 @@ async function traiterEvenement(terminal: PointageTerminal, eventId: number): Pr
       avertissementRetard: recorded.avertissementRetard,
       situationFinanciere: recorded.situationFinanciere,
       messagePointage: recorded.messagePointage,
+      diffusionId: recorded.diffusionId,
+      erreurDiffusion: recorded.erreurDiffusion,
       heureArrivee: recorded.heureArrivee,
       heureDepart: recorded.heureDepart,
       seancePointage: recorded.seancePointage,

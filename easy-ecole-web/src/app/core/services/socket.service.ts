@@ -21,6 +21,8 @@ export interface TerminalAttendanceEvent {
   enseignantNonProgramme?: boolean;
   situationFinanciere?: PointageSituationFinanciere | null;
   messagePointage?: string | null;
+  diffusionId?: number | null;
+  erreurDiffusion?: string | null;
   heureArrivee?: string | null;
   heureDepart?: string | null;
   seancePointage?: {

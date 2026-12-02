@@ -135,9 +135,9 @@ describe('échéanciers d\'inscription et de scolarité', () => {
       ]
     } as any)
 
-    expect(situation.sommeGlobale).toBe(3000)
+    expect(situation.sommeGlobale).toBe(10999)
     expect(situation.montantPaye).toBe(1500)
-    expect(situation.resteAPayer).toBe(1500)
+    expect(situation.resteAPayer).toBe(9499)
     expect(situation.fraisInscriptionSession).toBe(1000)
     expect(situation.fraisScolariteSession).toBe(9999)
     expect(situation.montantInscriptionPaye).toBe(1000)

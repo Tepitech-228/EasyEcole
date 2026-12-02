@@ -31,6 +31,9 @@ jest.mock("../../../modules/inscription/models/Pointage", () => ({
 jest.mock("../../../modules/inscription/models/PointageScan", () => ({
   PointageScan: { create: jest.fn() }
 }));
+jest.mock("../../../modules/inscription/models/Echeance", () => ({
+  Echeance: { associations: { echeancierAffectation: "echeancierAffectation" } }
+}));
 jest.mock("../../../modules/inscription/models/Seance", () => ({
   Seance: { findOne: jest.fn(), findAll: jest.fn(), associations: { cours: "cours" } }
 }));
@@ -48,6 +51,16 @@ jest.mock("../../../modules/inscription/models/CursusApprenant", () => ({
 }));
 jest.mock("../../../modules/inscription/services/VerificationPaiementService", () => ({
   VerificationPaiementService: { verifierDossier: jest.fn() }
+}));
+jest.mock("../../../modules/inscription/services/MessageVocalService", () => ({
+  MessageVocalService: {
+    selectionnerEtRendre: jest.fn(async () => ({
+      message: "Message de pointage formaté",
+      diffusionId: 1,
+      categorie: "normal",
+      situation: "a_jour"
+    }))
+  }
 }));
 jest.mock("../../../modules/inscription/services/PointageRealtimeService", () => ({
   __esModule: true,
@@ -597,9 +610,7 @@ describe("PointageTerminalController ADMS", () => {
     expect(recorded.recorded).toBe(true);
     expect(recorded.mode).toBe("passage");
     expect(recorded.avertissementPaiement).toBe("Jane Doe. Vous n’êtes pas à jour.");
-    expect(recorded.messagePointage)
-      .toContain("🔴 Jane Doe - 2ème année, vous n'êtes pas à jour");
-    expect(recorded.messagePointage).toContain("Passage : 23h59");
+    expect(recorded.messagePointage).toContain("Message de pointage formaté");
     expect(recorded.messagePointage).toContain("\n⚠️ Vous êtes en retard pour cette journée de cours.");
     expect(Pointage.create).toHaveBeenCalled();
   });

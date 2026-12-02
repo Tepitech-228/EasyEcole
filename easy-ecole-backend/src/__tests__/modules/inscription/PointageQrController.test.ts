@@ -67,6 +67,16 @@ jest.mock('../../../modules/inscription/services/SituationFinanciereService', ()
 jest.mock('../../../modules/inscription/services/VerificationPaiementService', () => ({
   VerificationPaiementService: { verifierDossier: jest.fn() }
 }))
+jest.mock('../../../modules/inscription/services/MessageVocalService', () => ({
+  MessageVocalService: {
+    selectionnerEtRendre: jest.fn(async () => ({
+      message: 'Message de pointage formaté',
+      diffusionId: 1,
+      categorie: 'normal',
+      situation: 'a_jour'
+    }))
+  }
+}))
 jest.mock('../../../modules/inscription/services/SeancePointagePlanningService', () => ({
   __esModule: true,
   default: { trouverCoursSuivant: jest.fn() },

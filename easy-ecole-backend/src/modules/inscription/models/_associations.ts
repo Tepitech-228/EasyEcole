@@ -50,6 +50,13 @@ import { EtapeInscription } from "./EtapeInscription";
 import { Quitus } from "./Quitus";
 import { DossierEtudiant } from "./DossierEtudiant";
 import { Echeance } from "./Echeance";
+import { Echeancier } from "./Echeancier";
+import { EcheancierLigne } from "./EcheancierLigne";
+import { EcheancierVersion } from "./EcheancierVersion";
+import { EcheancierAffectation } from "./EcheancierAffectation";
+import { MessageVocal } from "./MessageVocal";
+import { MessageVocalVersion } from "./MessageVocalVersion";
+import { DiffusionVocale } from "./DiffusionVocale";
 import { Bordereau } from "./Bordereau";
 import { SemestreAcademique } from "./SemestreAcademique";
 import { TypeOperationBordereau } from "./TypeOperationBordereau";
@@ -450,6 +457,28 @@ DossierEtudiant.belongsTo(Etablissement, { foreignKey: 'etablissementId', as: 'e
 // DossierEtudiant - Echeance
 DossierEtudiant.hasMany(Echeance, { foreignKey: 'dossierEtudiantId', as: 'echeances' })
 Echeance.belongsTo(DossierEtudiant, { foreignKey: 'dossierEtudiantId', as: 'dossierEtudiant' })
+
+// Configuration des échéanciers et obligations financières générées.
+AnneeAcademique.hasMany(Echeancier, { foreignKey: 'anneeAcademiqueId', as: 'echeanciers' })
+Echeancier.belongsTo(AnneeAcademique, { foreignKey: 'anneeAcademiqueId', as: 'anneeAcademique' })
+Echeancier.hasMany(EcheancierLigne, { foreignKey: 'echeancierId', as: 'lignes' })
+EcheancierLigne.belongsTo(Echeancier, { foreignKey: 'echeancierId', as: 'echeancier' })
+Echeancier.hasMany(EcheancierVersion, { foreignKey: 'echeancierId', as: 'versions' })
+EcheancierVersion.belongsTo(Echeancier, { foreignKey: 'echeancierId', as: 'echeancier' })
+NiveauEtude.hasMany(EcheancierLigne, { foreignKey: 'niveauEtudeId', as: 'lignesEcheancier' })
+EcheancierLigne.belongsTo(NiveauEtude, { foreignKey: 'niveauEtudeId', as: 'niveauEtude' })
+Echeancier.hasMany(EcheancierAffectation, { foreignKey: 'echeancierId', as: 'affectations' })
+EcheancierAffectation.belongsTo(Echeancier, { foreignKey: 'echeancierId', as: 'echeancier' })
+DossierEtudiant.hasMany(EcheancierAffectation, { foreignKey: 'dossierEtudiantId', as: 'affectationsEcheancier' })
+EcheancierAffectation.belongsTo(DossierEtudiant, { foreignKey: 'dossierEtudiantId', as: 'dossierEtudiant' })
+EcheancierAffectation.hasMany(Echeance, { foreignKey: 'echeancierAffectationId', as: 'echeances' })
+Echeance.belongsTo(EcheancierAffectation, { foreignKey: 'echeancierAffectationId', as: 'echeancierAffectation' })
+NiveauEtude.hasMany(MessageVocal, { foreignKey: 'niveauEtudeId', as: 'messagesVocaux' })
+MessageVocal.belongsTo(NiveauEtude, { foreignKey: 'niveauEtudeId', as: 'niveauEtude' })
+MessageVocal.hasMany(MessageVocalVersion, { foreignKey: 'messageVocalId', as: 'versions' })
+MessageVocalVersion.belongsTo(MessageVocal, { foreignKey: 'messageVocalId', as: 'messageVocal' })
+DossierEtudiant.hasMany(DiffusionVocale, { foreignKey: 'dossierEtudiantId', as: 'diffusionsVocales' })
+DiffusionVocale.belongsTo(DossierEtudiant, { foreignKey: 'dossierEtudiantId', as: 'dossierEtudiant' })
 
 // DossierEtudiant - CoursParticipant (via utilisateurId)
 DossierEtudiant.hasMany(CoursParticipant, { foreignKey: 'utilisateurId', as: 'coursParticipants' })

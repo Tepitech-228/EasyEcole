@@ -4,6 +4,7 @@ import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import LegacyStudentPhotoService from "../services/LegacyStudentPhotoService";
 import { Pointage } from "../models/Pointage";
 import { PointageScan } from "../models/PointageScan";
+import { Echeance } from "../models/Echeance";
 import { SeancePointage } from "../models/SeancePointage";
 import { Utilisateur } from "../../auth/models/Utilisateur";
 import { DossierEtudiant } from "../models/DossierEtudiant";
@@ -40,6 +41,7 @@ import {
     ajouterMessageRetardCours,
     calculerAlerteRetardEtudiant
 } from "../services/PointageRetardService";
+import { MessageVocalService } from "../services/MessageVocalService";
 import { AlignmentType, Document, PageOrientation, Packer, Paragraph, Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType } from "docx";
 
 const ROLES_POINTAGE = [
@@ -1829,6 +1831,7 @@ export default class PointageController {
         let avertissementPaiement: string | null = null
         let situationFinanciere: SituationFinanciere | null = null
         let niveauEtude = ''
+        let dossierEtudiant: DossierEtudiant | null = null
         try {
             const utilisateur = await Utilisateur.findByPk(verified.userId);
             if (!utilisateur) {
@@ -1836,11 +1839,18 @@ export default class PointageController {
             }
 
             if (utilisateur.role === RolesUtilisateur.APPRENANT) {
-                const dossier = await DossierEtudiant.findOne({
+                dossierEtudiant = await DossierEtudiant.findOne({
                     where: { utilisateurId: utilisateur.id },
-                    include: [{ association: DossierEtudiant.associations.echeances }]
+                    include: [{
+                        association: DossierEtudiant.associations.echeances,
+                        include: [{
+                            association: Echeance.associations.echeancierAffectation,
+                            attributes: ["seuilTresEnRetardJours"],
+                            required: false,
+                        }],
+                    }]
                 });
-                if (!dossier) {
+                if (!dossierEtudiant) {
                     return res.status(403).json({
                         success: false,
                         code: 'ATTENDANCE_NOT_ALLOWED',
@@ -1848,9 +1858,9 @@ export default class PointageController {
                         message: "Aucun dossier d'inscription actif pour cet étudiant"
                     })
                 }
-                situationFinanciere = SituationFinanciereService.calculer(dossier)
+                situationFinanciere = SituationFinanciereService.calculer(dossierEtudiant)
                 niveauEtude = await PointageController.getNiveauEtude(Number(utilisateur.id))
-                const paiement = VerificationPaiementService.verifierDossier(dossier);
+                const paiement = VerificationPaiementService.verifierDossier(dossierEtudiant);
                 avertissementPaiement = paiement.avertissementPaiement || null
             }
 
@@ -1950,10 +1960,37 @@ export default class PointageController {
                         updated = pointage;
                     }
 
-                    if (isStudent) {
-                        await PointageScan.create({ pointageId: updated.id, heure: time }, { transaction });
-                    }
+                    const pointageScan = isStudent
+                        ? await PointageScan.create({ pointageId: updated.id, heure: time }, { transaction })
+                        : null;
                     await transaction.commit();
+                    let messageVocal: string | null = null;
+                    let diffusionId: number | null = null;
+                    let erreurDiffusion: string | null = null;
+                    if (isStudent && situationFinanciere && dossierEtudiant && pointageScan) {
+                        try {
+                            const resultatMessage = await MessageVocalService.selectionnerEtRendre({
+                                dossier: dossierEtudiant,
+                                utilisateurId: Number(utilisateur.id),
+                                nom: utilisateur.nom || "",
+                                prenoms: utilisateur.prenoms || "",
+                                matricule: dossierEtudiant.matricule || "",
+                                niveauEtude,
+                                situationFinanciere,
+                                source: "qr",
+                                referenceSource: String(pointageScan.id),
+                                date: now,
+                            });
+                            messageVocal = resultatMessage.message
+                                ? ajouterMessageRetardCours(resultatMessage.message, estEnRetardCours)
+                                : null;
+                            diffusionId = resultatMessage.diffusionId;
+                            erreurDiffusion = resultatMessage.erreur || null;
+                        } catch (error) {
+                            erreurDiffusion = error instanceof Error ? error.message : "Le message vocal n’a pas pu être sélectionné.";
+                            console.error("[Pointage] échec de sélection du message vocal QR", error);
+                        }
+                    }
                     return res.status(actualMode === 'arrivee' ? 201 : 200).json({
                         success: true,
                         mode: actualMode,
@@ -1964,15 +2001,9 @@ export default class PointageController {
                         ...(situationFinanciere ? {
                             situationFinanciere,
                             niveauEtude,
-                            messagePointage: ajouterMessageRetardCours(
-                                formaterMessagePointage(
-                                    situationFinanciere,
-                                    `${utilisateur.prenoms || ''} ${utilisateur.nom || ''}`.trim(),
-                                    niveauEtude,
-                                    time.slice(0, 5)
-                                ),
-                                estEnRetardCours
-                            )
+                            messagePointage: messageVocal || undefined,
+                            diffusionId: diffusionId || undefined,
+                            ...(erreurDiffusion ? { erreurDiffusion } : {}),
                         } : {})
                     });
                 } catch (error) {
@@ -2016,7 +2047,14 @@ export default class PointageController {
             // puis on cherche le dossier étudiant de la même façon. Objectif : le
             // QR d'un apprenant renvoie EXACTEMENT la réponse de son matricule.
             const dossierIncludes: any[] = [
-                { association: DossierEtudiant.associations.echeances },
+                {
+                    association: DossierEtudiant.associations.echeances,
+                    include: [{
+                        association: Echeance.associations.echeancierAffectation,
+                        attributes: ["seuilTresEnRetardJours"],
+                        required: false,
+                    }],
+                },
                 { association: DossierEtudiant.associations.utilisateur, attributes: ['id', 'nom', 'prenoms', 'role', 'photoDeProfil'] }
             ];
 
@@ -2102,15 +2140,16 @@ export default class PointageController {
                 // Calcul de la situation financière détaillée
                 const situationFinanciere = SituationFinanciereService.calculer(dossier);
                 const heureTentative = heurePointage(new Date()).slice(0, 5);
+                const estSituationRouge = situationFinanciere.statutPointage === "rouge";
                 const messagePointage = formaterMessagePointage(
                     situationFinanciere,
                     `${utilisateur.prenoms || ''} ${utilisateur.nom || ''}`.trim(),
                     niveauEtude,
-                    paiement.statut === 'rouge' ? heureTentative : undefined,
-                    paiement.statut === 'rouge'
+                    estSituationRouge ? heureTentative : undefined,
+                    estSituationRouge
                 );
 
-                if (paiement.statut == 'rouge') {
+                if (estSituationRouge) {
                     return res.status(200).json({
                         statut: 'rouge',
                         message: messagePointage,
@@ -2128,7 +2167,7 @@ export default class PointageController {
                 }
 
                 return res.status(200).json({
-                    statut: paiement.statut,
+                    statut: situationFinanciere.statutPointage,
                     message: messagePointage,
                     ...(paiement.avertissementPaiement ? { avertissementPaiement: paiement.avertissementPaiement } : {}),
                     utilisateurId: dossier.utilisateurId,
