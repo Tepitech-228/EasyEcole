@@ -80,6 +80,19 @@ export class BordereauService {
     return this.httpClient.put<any>(`${environment.API_MODULES.INSCRIPTION}/finance/bordereaux/${id}/saisir`, payload)
   }
 
+  modifierBordereauTraite(id: string, payload: any): Observable<any> {
+    return this.httpClient.put<any>(
+      `${environment.API_MODULES.INSCRIPTION}/finance/bordereaux/${id}/modifier-traite`,
+      payload
+    )
+  }
+
+  supprimerBordereauTraite(id: string): Observable<{ success: boolean; message: string }> {
+    return this.httpClient.delete<{ success: boolean; message: string }>(
+      `${environment.API_MODULES.INSCRIPTION}/finance/bordereaux/${id}/traites`
+    )
+  }
+
   prendreEnChargeAudit(id: string): Observable<{ success: boolean }> {
     return this.httpClient.post<{ success: boolean }>(`${this.SERVICE_URL}/${id}/prise-en-charge`, {})
   }

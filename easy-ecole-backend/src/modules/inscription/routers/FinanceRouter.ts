@@ -3,6 +3,7 @@ import { NextFunction, Request, Response } from "express";
 import path from "path";
 import { FindOptions, InferAttributes, Op, Transaction } from "sequelize";
 import { BORDEREAU_BANK_REFERENCES, Bordereau, banqueDepuisReferenceBancaire } from "../models/Bordereau";
+import { Quitus } from "../models/Quitus";
 import { MODULE_MODEL_PREFIX } from "../InscriptionModule";
 import { Echeance } from "../models/Echeance";
 import { DossierEtudiant } from "../models/DossierEtudiant";
@@ -50,9 +51,14 @@ import { nanoid } from "nanoid";
 import FinanceEcheanceController from "../controllers/FinanceEcheanceController";
 import SituationFinanciereController from "../controllers/SituationFinanciereController";
 import { AnalyseBancaireController } from "../controllers/AnalyseBancaireController";
+import { BordereauEcheance } from "../../comptabilite/models/BordereauEcheance";
+import { PortefeuilleCredit } from "../../comptabilite/models/PortefeuilleCredit";
+import { EcritureComptable } from "../../comptabilite/models/EcritureComptable";
+import { Compte } from "../../comptabilite/models/Compte";
 import {
   canAccessFinanceWithoutSite,
   canSelectFinanceSite,
+  getFinanceBordereauAccessSiteScopeId,
   getFinanceSiteScopeId,
 } from "../services/FinanceSiteScope";
 
@@ -62,6 +68,247 @@ import {
  */
 const router = express.Router();
 const bordereauBankReferenceSet = new Set<string>(BORDEREAU_BANK_REFERENCES);
+
+class BordereauTraiteOperationError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = "BordereauTraiteOperationError";
+  }
+}
+
+function statutEcheanceApresCorrection(echeance: Echeance, montantPaye: number): Echeance['statut'] {
+  const montant = Number(echeance.montant || 0);
+  if (montantPaye >= montant) return 'paye';
+  if (montantPaye > 0) return 'partiel';
+
+  const limite = new Date(echeance.dateLimite);
+  limite.setHours(0, 0, 0, 0);
+  const aujourdHui = new Date();
+  aujourdHui.setHours(0, 0, 0, 0);
+  return limite < aujourdHui ? 'en_retard' : 'impaye';
+}
+
+async function verifierBordereauTraiteModifiable(
+  bordereau: Bordereau,
+  transaction: Transaction,
+): Promise<number[]> {
+  if (!bordereau.dateSaisieComptable) {
+    throw new BordereauTraiteOperationError(409, "La date de traitement est absente; cette opération doit être vérifiée par un administrateur.");
+  }
+
+  const dossiers = await DossierEtudiant.findAll({
+    where: { utilisateurId: bordereau.utilisateurId },
+    attributes: ['id'],
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  const dossierIds = dossiers.map(dossier => Number(dossier.id));
+  const dateTraitement = new Date(bordereau.dateSaisieComptable);
+  const memeInstantOuApres = {
+    [Op.or]: [
+      { dateSaisieComptable: { [Op.gt]: dateTraitement } },
+      { dateSaisieComptable: dateTraitement, id: { [Op.gt]: bordereau.id } },
+    ],
+  };
+
+  const paiementSuivant = await Bordereau.findOne({
+    where: {
+      utilisateurId: bordereau.utilisateurId,
+      statut: 'traite',
+      id: { [Op.ne]: bordereau.id },
+      ...memeInstantOuApres,
+    },
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  if (paiementSuivant) {
+    throw new BordereauTraiteOperationError(
+      409,
+      "Ce bordereau ne peut pas être modifié ou supprimé car un paiement plus récent existe pour cet étudiant.",
+    );
+  }
+
+  const paiementDirectSuivant = await PaiementInscription.findOne({
+    where: {
+      utilisateurId: bordereau.utilisateurId,
+      createdAt: { [Op.gt]: dateTraitement },
+      [Op.or]: [
+        { description: null },
+        { description: { [Op.notLike]: `%bordereau #${bordereau.id} (%` } },
+      ],
+    },
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  if (paiementDirectSuivant) {
+    throw new BordereauTraiteOperationError(
+      409,
+      "Ce bordereau ne peut pas être modifié ou supprimé car un autre paiement a été enregistré depuis.",
+    );
+  }
+
+  if (dossierIds.length > 0) {
+    const mouvementSuivant = await PortefeuilleCredit.findOne({
+      where: {
+        dossierEtudiantId: { [Op.in]: dossierIds },
+        createdAt: { [Op.gt]: dateTraitement },
+        [Op.or]: [
+          { bordereauId: { [Op.ne]: bordereau.id } },
+          { bordereauId: null },
+        ],
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (mouvementSuivant) {
+      throw new BordereauTraiteOperationError(
+        409,
+        "Ce bordereau ne peut pas être modifié ou supprimé car le portefeuille de l'étudiant a été utilisé depuis.",
+      );
+    }
+
+    const debutTraitement = new Date(dateTraitement.getTime() - 15000);
+    const finTraitement = new Date(dateTraitement.getTime() + 15000);
+    const consommationHistoriqueNonRattachee = await PortefeuilleCredit.findOne({
+      where: {
+        dossierEtudiantId: { [Op.in]: dossierIds },
+        type: 'consommation',
+        bordereauId: null,
+        createdAt: { [Op.between]: [debutTraitement, finTraitement] },
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (consommationHistoriqueNonRattachee) {
+      throw new BordereauTraiteOperationError(
+        409,
+        "L'imputation historique du portefeuille n'est pas rattachée à ce bordereau. Une vérification comptable est nécessaire avant correction.",
+      );
+    }
+  }
+
+  return dossierIds;
+}
+
+async function retirerImputationBordereau(
+  bordereau: Bordereau,
+  dossierIds: number[],
+  transaction: Transaction,
+): Promise<void> {
+  const lettrages = await BordereauEcheance.findAll({
+    where: { bordereauId: bordereau.id },
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  const mouvements = await PortefeuilleCredit.findAll({
+    where: { bordereauId: bordereau.id },
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  const variationParEcheance = new Map<number, number>();
+
+  for (const lettrage of lettrages) {
+    const echeanceId = Number(lettrage.echeanceId);
+    variationParEcheance.set(
+      echeanceId,
+      (variationParEcheance.get(echeanceId) || 0) - Number(lettrage.montantImpute || 0),
+    );
+  }
+  for (const mouvement of mouvements) {
+    if (mouvement.type !== 'consommation' || !mouvement.echeanceId) continue;
+    const echeanceId = Number(mouvement.echeanceId);
+    variationParEcheance.set(
+      echeanceId,
+      (variationParEcheance.get(echeanceId) || 0) + Number(mouvement.montant || 0),
+    );
+  }
+  if (bordereau.echeanceId) {
+    const echeanceId = Number(bordereau.echeanceId);
+    if (!variationParEcheance.has(echeanceId)) variationParEcheance.set(echeanceId, 0);
+  }
+
+  for (const [echeanceId, variation] of variationParEcheance) {
+    const echeance = await Echeance.findByPk(echeanceId, {
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!echeance) {
+      throw new BordereauTraiteOperationError(409, `L'échéance #${echeanceId} liée au bordereau est introuvable.`);
+    }
+    const montantPaye = Math.round((Number(echeance.montantPaye || 0) + variation) * 100) / 100;
+    if (montantPaye < 0) {
+      throw new BordereauTraiteOperationError(
+        409,
+        `Le solde payé de l'échéance #${echeanceId} ne permet pas de retirer ce bordereau.`,
+      );
+    }
+    echeance.montantPaye = montantPaye;
+    echeance.statut = statutEcheanceApresCorrection(echeance, montantPaye);
+    if (echeance.statut !== 'paye') echeance.datePaiement = null;
+    await echeance.save({ transaction });
+  }
+
+  if (lettrages.length > 0) {
+    await BordereauEcheance.destroy({
+      where: { bordereauId: bordereau.id },
+      transaction,
+      force: true,
+    });
+  }
+  if (mouvements.length > 0) {
+    await PortefeuilleCredit.destroy({
+      where: { bordereauId: bordereau.id },
+      transaction,
+    });
+  }
+}
+
+async function contrepasserDerniereEcritureBordereau(
+  req: Request,
+  bordereau: Bordereau,
+  transaction: Transaction,
+): Promise<void> {
+  const ecritures = await EcritureComptable.findAll({
+    where: {
+      moduleSource: 'inscription',
+      referenceModuleId: String(bordereau.id),
+      libelle: { [Op.like]: `Paiement bordereau #${bordereau.id}%` },
+    },
+    order: [['id', 'DESC']],
+    transaction,
+    lock: transaction.LOCK.UPDATE,
+  });
+  const ecriture = ecritures[0];
+  if (!ecriture) return;
+
+  const referenceContrepassation = `bordereau-reversal-${ecriture.id}`;
+  const dejaContrepasssee = await EcritureComptable.findOne({
+    where: { referenceModuleId: referenceContrepassation },
+    transaction,
+  });
+  if (dejaContrepasssee) return;
+
+  const [compteDebit, compteCredit] = await Promise.all([
+    Compte.findByPk(ecriture.compteDebitId, { transaction }),
+    Compte.findByPk(ecriture.compteCreditId, { transaction }),
+  ]);
+  if (!compteDebit || !compteCredit) {
+    throw new BordereauTraiteOperationError(409, "Les comptes de l'écriture comptable d'origine sont introuvables.");
+  }
+
+  await creerEcritureComptable({
+    req,
+    journalCode: 'VEN',
+    compteDebitNumero: compteCredit.numero,
+    compteCreditNumero: compteDebit.numero,
+    montant: Number(ecriture.montant),
+    libelle: `Contrepassation bordereau #${bordereau.id} - écriture ${ecriture.numeroEcriture}`,
+    reference: `REV-${bordereau.id}-${ecriture.id}`,
+    moduleSource: 'inscription',
+    referenceModuleId: referenceContrepassation,
+    transaction,
+  });
+}
 
 const chargerDemandeAvecFraisSession = (utilisateurId: number, etablissementId?: number, transaction?: Transaction) =>
   DemandeInscription.findOne({
@@ -303,7 +550,7 @@ router.get('/suivi-recouvrements', [AuthSuperviseurGeneralOuAdmin], async (req: 
 router.get('/bordereaux-a-traiter', [AuthEsacompta, CheckPermission('action.finance.bordereau.voir')], async (req: Request, res: Response) => {
   try {
     const sequelize = DatabaseConnection.getInstance().sequelize;
-    let siteScopeId = getFinanceSiteScopeId(req);
+    let siteScopeId = getFinanceBordereauAccessSiteScopeId(req);
     const etablissementIdQuery = req.query.etablissementId;
     if (etablissementIdQuery !== undefined) {
       const requestedSiteId = Number(etablissementIdQuery);
@@ -336,7 +583,7 @@ router.get('/bordereaux-a-traiter', [AuthEsacompta, CheckPermission('action.fina
     }
 
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
+    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit as string) || 500));
     const offset = (page - 1) * limit;
 
     let options: FindOptions<InferAttributes<Bordereau>> = {
@@ -664,7 +911,7 @@ router.get('/bordereaux/verifier-unicite', [AuthEsacompta, CheckPermission('acti
  */
 router.post('/bordereaux/:id/imputation-preview', [AuthEsacompta, CheckPermission('action.finance.bordereau.imputer')], async (req: Request, res: Response) => {
   try {
-    const siteScopeId = getFinanceSiteScopeId(req);
+    const siteScopeId = getFinanceBordereauAccessSiteScopeId(req);
     if (!siteScopeId && !canAccessFinanceWithoutSite(req)) {
       return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
     }
@@ -806,7 +1053,7 @@ router.post('/bordereaux/:id/imputation-preview', [AuthEsacompta, CheckPermissio
  */
 router.post('/bordereaux/:id/composition-preview', [AuthEsacompta, CheckPermission('action.finance.bordereau.imputer')], async (req: Request, res: Response) => {
   try {
-    const siteScopeId = getFinanceSiteScopeId(req);
+    const siteScopeId = getFinanceBordereauAccessSiteScopeId(req);
     if (!siteScopeId && !canAccessFinanceWithoutSite(req)) {
       return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
     }
@@ -934,7 +1181,7 @@ router.put(
       return res.status(400).json({ success: false, message: 'Le motif du rejet est obligatoire.' });
     }
 
-    const siteScopeId = getFinanceSiteScopeId(req);
+    const siteScopeId = getFinanceBordereauAccessSiteScopeId(req);
     const transaction = await DatabaseConnection.getInstance().sequelize.transaction();
 
     try {
@@ -1012,6 +1259,384 @@ router.put(
   },
 );
 
+router.put(
+  '/bordereaux/:id/modifier-traite',
+  [AuthEsacompta, CheckPermission('action.finance.bordereau.saisir')],
+  async (req: Request, res: Response) => {
+    const siteScopeId = getFinanceBordereauAccessSiteScopeId(req);
+    if (!siteScopeId && !canAccessFinanceWithoutSite(req)) {
+      return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
+    }
+
+    const bordereauId = Number(req.params.id);
+    const montant = Number(req.body?.montantPaiement);
+    const numeroBordereau = typeof req.body?.numeroBordereau === 'string'
+      ? req.body.numeroBordereau.trim()
+      : '';
+    const datePaiement = typeof req.body?.datePaiement === 'string'
+      ? req.body.datePaiement.trim()
+      : '';
+    const referenceBancaire = typeof req.body?.referenceBancaire === 'string'
+      ? req.body.referenceBancaire.trim()
+      : '';
+    const moyenPaiement = typeof req.body?.moyenPaiement === 'string'
+      ? req.body.moyenPaiement.trim() || null
+      : null;
+    const banqueSaisie = typeof req.body?.banque === 'string'
+      ? req.body.banque.trim()
+      : '';
+    const typeOperationId = Number(req.body?.typeOperationId);
+    const commentaire = typeof req.body?.commentaire === 'string'
+      ? req.body.commentaire.trim() || null
+      : null;
+
+    if (!Number.isSafeInteger(bordereauId) || bordereauId <= 0) {
+      return res.status(400).json({ success: false, message: "Identifiant de bordereau invalide." });
+    }
+    if (!Number.isFinite(montant) || montant <= 0) {
+      return res.status(400).json({ success: false, message: "Le montant doit être supérieur à zéro." });
+    }
+    if (!numeroBordereau || numeroBordereau.length > 100) {
+      return res.status(400).json({ success: false, message: "Le numéro de bordereau est obligatoire (100 caractères maximum)." });
+    }
+    const datePaiementVerifiee = new Date(`${datePaiement}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datePaiement)
+      || Number.isNaN(datePaiementVerifiee.getTime())
+      || datePaiementVerifiee.toISOString().slice(0, 10) !== datePaiement) {
+      return res.status(400).json({ success: false, message: "La date de paiement est invalide." });
+    }
+    if (!bordereauBankReferenceSet.has(referenceBancaire)) {
+      return res.status(400).json({ success: false, message: "Choisissez une référence bancaire valide." });
+    }
+    const moyensAutorises = ['virement', 'especes', 'mobile_money', 'cheque', 'autre', 'depot_banque'];
+    if (moyenPaiement && !moyensAutorises.includes(moyenPaiement)) {
+      return res.status(400).json({ success: false, message: "Le moyen de paiement est invalide." });
+    }
+    const banqueAttendue = banqueDepuisReferenceBancaire(referenceBancaire);
+    if (banqueSaisie && banqueSaisie !== banqueAttendue) {
+      return res.status(400).json({ success: false, message: "La référence bancaire ne correspond pas à la banque choisie." });
+    }
+    if (!Number.isSafeInteger(typeOperationId) || typeOperationId <= 0) {
+      return res.status(400).json({ success: false, message: "Sélectionnez un type d'opération." });
+    }
+
+    const transaction = await DatabaseConnection.getInstance().sequelize.transaction();
+    let bordereauModifie: Bordereau | null = null;
+    let resultatImputation: ResultatImputation | null = null;
+    let portefeuille: { consomme: number; soldeRestant: number; lignes: any[] } | null = null;
+
+    try {
+      const bordereau = await Bordereau.findOne({
+        where: { id: bordereauId, ...(siteScopeId ? { etablissementId: siteScopeId } : {}) },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!bordereau) throw new BordereauTraiteOperationError(404, "Bordereau non trouvé.");
+      if (bordereau.statut !== 'traite') {
+        throw new BordereauTraiteOperationError(409, "Seuls les bordereaux traités peuvent être modifiés ici.");
+      }
+      if (bordereau.type === 'rattrapage') {
+        throw new BordereauTraiteOperationError(409, "Les paiements de rattrapage se corrigent depuis leur workflow dédié.");
+      }
+
+      const typeOperation = await TypeOperationBordereau.findByPk(typeOperationId, { transaction });
+      const codeOperation = String(typeOperation?.code || '').toUpperCase();
+      const typeEffectif: 'inscription' | 'scolarite' | 'mixte' | null =
+        codeOperation === 'INSCRIPTION' ? 'inscription'
+          : codeOperation === 'SCOLARITE' ? 'scolarite'
+            : codeOperation === 'MIXTE' ? 'mixte'
+              : null;
+      if (!typeOperation || !typeOperation.actif || !typeEffectif) {
+        throw new BordereauTraiteOperationError(400, "Le type d'opération sélectionné n'est pas compatible avec un bordereau traité.");
+      }
+
+      const doublon = await trouverBordereauAvecNumero(numeroBordereau, {
+        excludeId: bordereauId,
+        transaction,
+      });
+      if (doublon) {
+        throw new BordereauTraiteOperationError(409, "Ce numéro de bordereau est déjà utilisé.");
+      }
+
+      const dossierIds = await verifierBordereauTraiteModifiable(bordereau, transaction);
+      const ancienMontant = Number(bordereau.montant || 0);
+      const ancienType = bordereau.type;
+      await contrepasserDerniereEcritureBordereau(req, bordereau, transaction);
+      await retirerImputationBordereau(bordereau, dossierIds, transaction);
+
+      const bordereauSiteScopeId = getFinanceSiteScopeId(req, bordereau.etablissementId);
+      const hasBordereauSiteScope = bordereauSiteScopeId !== undefined;
+      let composition: { type: 'inscription' | 'scolarite'; montant: number }[] | null = null;
+      if (typeEffectif === 'mixte') {
+        const contexte = await chargerContexteFraisSession(
+          bordereau.utilisateurId,
+          hasBordereauSiteScope ? bordereauSiteScopeId : undefined,
+          transaction,
+        );
+        const montantInscription = Math.min(montant, contexte.resteInscription);
+        const montantScolarite = Math.round((montant - montantInscription) * 100) / 100;
+        composition = [];
+        if (montantInscription > 0) composition.push({ type: 'inscription', montant: montantInscription });
+        if (montantScolarite > 0) composition.push({ type: 'scolarite', montant: montantScolarite });
+      }
+
+      bordereau.montant = montant;
+      bordereau.referenceBancaire = referenceBancaire;
+      bordereau.banque = (banqueSaisie || banqueAttendue) as any;
+      bordereau.numeroBordereau = numeroBordereau;
+      bordereau.moyenPaiement = moyenPaiement as any;
+      bordereau.typeOperationId = typeOperationId;
+      bordereau.type = typeEffectif;
+      bordereau.composition = composition ? JSON.stringify(composition) : null;
+      bordereau.datePaiement = new Date(`${datePaiement}T00:00:00`);
+      bordereau.commentaire = commentaire;
+      bordereau.saisiParId = Number((req as any).utilisateurId);
+      bordereau.dateSaisieComptable = new Date();
+      await bordereau.save({ transaction });
+
+      const contexteImputation = await chargerContexteFraisSession(
+        bordereau.utilisateurId,
+        hasBordereauSiteScope ? bordereauSiteScopeId : undefined,
+        transaction,
+      );
+      const imputationType: 'inscription' | 'scolarite' | undefined =
+        typeEffectif === 'inscription' ? 'inscription'
+          : typeEffectif === 'scolarite' ? 'scolarite'
+            : undefined;
+      resultatImputation = typeEffectif === 'mixte' && composition
+        ? await ImputationService.imputerPourUtilisateurParComposition(
+          bordereau.id,
+          bordereau.utilisateurId,
+          composition,
+          transaction,
+          bordereauSiteScopeId,
+          contexteImputation.dossierCible?.id,
+        )
+        : await ImputationService.imputerPourUtilisateur(
+          bordereau.id,
+          bordereau.utilisateurId,
+          montant,
+          transaction,
+          imputationType,
+          bordereauSiteScopeId,
+          contexteImputation.dossierCible?.id,
+        );
+      portefeuille = await ImputationService.consommerPortefeuilleUtilisateur(
+        bordereau.utilisateurId,
+        transaction,
+        bordereauSiteScopeId,
+        bordereau.id,
+      );
+
+      const paiements = await PaiementInscription.findAll({
+        where: {
+          utilisateurId: bordereau.utilisateurId,
+          description: { [Op.like]: `%bordereau #${bordereau.id} (%` },
+        },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (paiements.length > 1) {
+        throw new BordereauTraiteOperationError(409, "Plusieurs paiements sont liés à ce bordereau; une vérification comptable est nécessaire.");
+      }
+      const description = `Paiement par bordereau #${bordereau.id} (${typeEffectif})`;
+      if (paiements[0]) {
+        await paiements[0].update({
+          datePaiement: bordereau.datePaiement || new Date(),
+          montant,
+          description,
+        }, { transaction });
+      } else {
+        const dossier = await DossierEtudiant.findOne({
+          where: { utilisateurId: bordereau.utilisateurId },
+          transaction,
+        });
+        const paiement = new PaiementInscription();
+        paiement.numero = 'PAY-' + nanoid(10);
+        paiement.datePaiement = bordereau.datePaiement || new Date();
+        paiement.montant = montant;
+        paiement.utilisateurId = bordereau.utilisateurId;
+        paiement.matriculeInscription = dossier?.matricule ?? `TEMP-${bordereau.utilisateurId}`;
+        paiement.description = description;
+        paiement.type = TypesPaiement.EN_LIGNE;
+        await paiement.save({ transaction });
+      }
+
+      const compteCreditNumero = typeEffectif === 'scolarite' ? '701' : '702';
+      await creerEcritureComptable({
+        req,
+        journalCode: 'VEN',
+        compteDebitNumero: '512',
+        compteCreditNumero,
+        montant,
+        libelle: `Paiement bordereau #${bordereau.id} - ${typeEffectif}`,
+        reference: referenceBancaire,
+        moduleSource: 'inscription',
+        referenceModuleId: String(bordereau.id),
+        transaction,
+      });
+
+      if (ancienMontant !== montant || ancienType !== typeEffectif) {
+        const quitusAnciens = await Quitus.findAll({
+          where: { bordereauId: bordereau.id },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
+        for (const quitus of quitusAnciens) {
+          quitus.statut = 'annule';
+          await quitus.save({ transaction });
+          await quitus.destroy({ transaction });
+        }
+        if (typeEffectif === 'scolarite') {
+          await BordereauDossierService.genererQuitusScolarite(bordereau, transaction);
+        }
+      }
+
+      const demande = await DemandeInscription.findOne({
+        where: { utilisateurId: bordereau.utilisateurId },
+        order: [['createdAt', 'DESC']],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (demande && demande.statutPipeline === 'saisie_validee') {
+        const autrePaiementInscription = await Bordereau.findOne({
+          where: {
+            utilisateurId: bordereau.utilisateurId,
+            statut: 'traite',
+            id: { [Op.ne]: bordereau.id },
+            type: { [Op.in]: ['inscription', 'mixte'] },
+          },
+          transaction,
+        });
+        if (typeEffectif === 'inscription' || typeEffectif === 'mixte') {
+          demande.statutPipeline = 'saisie_validee';
+        } else if (!autrePaiementInscription) {
+          demande.statutPipeline = 'authentifie';
+          demande.soumissionComite = false;
+        }
+        await demande.save({ transaction });
+      }
+
+      bordereauModifie = bordereau;
+      await transaction.commit();
+    } catch (error: any) {
+      await transaction.rollback();
+      if (error instanceof BordereauTraiteOperationError) {
+        return res.status(error.status).json({ success: false, message: error.message });
+      }
+      console.error('[modifierBordereauTraite]', error);
+      return res.status(500).json({ success: false, message: error?.message || "Impossible de modifier le bordereau traité." });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Bordereau modifié et imputations recalculées.",
+      data: bordereauModifie,
+      lettrage: resultatImputation,
+      portefeuille,
+    });
+  },
+);
+
+router.delete(
+  '/bordereaux/:id/traites',
+  [AuthEsacompta, CheckPermission('action.finance.bordereau.saisir')],
+  async (req: Request, res: Response) => {
+    const siteScopeId = getFinanceBordereauAccessSiteScopeId(req);
+    if (!siteScopeId && !canAccessFinanceWithoutSite(req)) {
+      return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
+    }
+
+    const bordereauId = Number(req.params.id);
+    if (!Number.isSafeInteger(bordereauId) || bordereauId <= 0) {
+      return res.status(400).json({ success: false, message: "Identifiant de bordereau invalide." });
+    }
+
+    const transaction = await DatabaseConnection.getInstance().sequelize.transaction();
+    try {
+      const bordereau = await Bordereau.findOne({
+        where: { id: bordereauId, ...(siteScopeId ? { etablissementId: siteScopeId } : {}) },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (!bordereau) throw new BordereauTraiteOperationError(404, "Bordereau non trouvé.");
+      if (bordereau.statut !== 'traite') {
+        throw new BordereauTraiteOperationError(409, "Seuls les bordereaux traités peuvent être supprimés ici.");
+      }
+      if (bordereau.type === 'rattrapage') {
+        throw new BordereauTraiteOperationError(409, "Les paiements de rattrapage se suppriment depuis leur workflow dédié.");
+      }
+
+      const dossierIds = await verifierBordereauTraiteModifiable(bordereau, transaction);
+      await contrepasserDerniereEcritureBordereau(req, bordereau, transaction);
+      await retirerImputationBordereau(bordereau, dossierIds, transaction);
+
+      const paiements = await PaiementInscription.findAll({
+        where: {
+          utilisateurId: bordereau.utilisateurId,
+          description: { [Op.like]: `%bordereau #${bordereau.id} (%` },
+        },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      for (const paiement of paiements) {
+        await paiement.destroy({ transaction });
+      }
+
+      const quitus = await Quitus.findAll({
+        where: { bordereauId: bordereau.id },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      for (const document of quitus) {
+        document.statut = 'annule';
+        await document.save({ transaction });
+      }
+
+      const demande = await DemandeInscription.findOne({
+        where: { utilisateurId: bordereau.utilisateurId },
+        order: [['createdAt', 'DESC']],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      if (demande && demande.statutPipeline === 'saisie_validee'
+        && ['inscription', 'mixte'].includes(String(bordereau.type || '').toLowerCase())) {
+        const autrePaiementInscription = await Bordereau.findOne({
+          where: {
+            utilisateurId: bordereau.utilisateurId,
+            statut: 'traite',
+            id: { [Op.ne]: bordereau.id },
+            type: { [Op.in]: ['inscription', 'mixte'] },
+          },
+          transaction,
+        });
+        if (!autrePaiementInscription) {
+          demande.statutPipeline = 'authentifie';
+          demande.soumissionComite = false;
+          await demande.save({ transaction });
+        }
+      }
+
+      const montantSupprime = Number(bordereau.montant || 0);
+      await bordereau.destroy({ transaction });
+      await transaction.commit();
+
+      return res.status(200).json({
+        success: true,
+        message: "Bordereau supprimé; le paiement a été retiré et les sommes dues ont été rétablies.",
+        data: { id: bordereauId, montantSupprime },
+      });
+    } catch (error: any) {
+      await transaction.rollback();
+      if (error instanceof BordereauTraiteOperationError) {
+        return res.status(error.status).json({ success: false, message: error.message });
+      }
+      console.error('[supprimerBordereauTraite]', error);
+      return res.status(500).json({ success: false, message: error?.message || "Impossible de supprimer le bordereau traité." });
+    }
+  },
+);
+
 /**
  * @openapi
  * /inscription/finance/bordereaux/{id}/saisir:
@@ -1068,7 +1693,7 @@ router.put(
  *         description: Bordereau traité avec imputation
  */
 router.put('/bordereaux/:id/saisir', [AuthEsacompta, CheckPermission('action.finance.bordereau.saisir')], async (req: Request, res: Response) => {
-  const siteScopeId = getFinanceSiteScopeId(req);
+  const siteScopeId = getFinanceBordereauAccessSiteScopeId(req);
   if (!siteScopeId && !canAccessFinanceWithoutSite(req)) {
     return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
   }
@@ -1523,7 +2148,8 @@ router.put('/bordereaux/:id/saisir', [AuthEsacompta, CheckPermission('action.fin
       consommationPortefeuille = await ImputationService.consommerPortefeuilleUtilisateur(
         bordereau.utilisateurId,
         transaction,
-        bordereauSiteScopeId
+        bordereauSiteScopeId,
+        bordereau.id
       )
     } catch (consoError: any) {
       console.error("Consommation portefeuille (non bloquante):", consoError?.message || consoError)

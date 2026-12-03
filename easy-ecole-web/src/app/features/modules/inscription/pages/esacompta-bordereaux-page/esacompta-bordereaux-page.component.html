@@ -25,7 +25,7 @@
     </div>
   </div>
 
-  <div *ngIf="activeStatut === 'valide,en_saisie_comptable'" class="mb-6 flex items-start gap-3 rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+  <div *ngIf="activeStatut === 'valide,en_saisie_comptable' && !rolesValue.isAdmin" class="mb-6 flex items-start gap-3 rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
     <span class="material-symbols-outlined text-emerald-600">groups</span>
     <p>Les bordereaux à imputer sont répartis entre les agents actifs. L'ouverture d'un bordereau le réserve à votre compte jusqu'à son traitement ou sa libération.</p>
   </div>
@@ -35,7 +35,7 @@
       <span class="material-symbols-outlined">receipt_long</span>
       <div>
         <p class="esa-home-action-label">Bordereaux</p>
-        <h3>{{ enAttenteCount }} à traiter</h3>
+        <h3>{{ totalBordereauxCount }} {{ compteurLabel }}</h3>
       </div>
     </a>
     <a routerLink="/comptabilite/dashboard" class="esa-home-action-card esa-home-action-card--blue">
@@ -188,8 +188,8 @@
       </div>
       <div class="flex-shrink-0">
         <div class="bg-gradient-to-r from-indigo-500 to-blue-600 rounded-lg px-4 py-2.5 text-center text-white">
-          <p class="text-xs font-semibold opacity-80">À TRAITER</p>
-          <p class="text-xl font-bold">{{ bordereauxFiltres.length }}</p>
+          <p class="text-xs font-semibold opacity-80">{{ compteurTitre }}</p>
+          <p class="text-xl font-bold">{{ totalBordereauxCount }}</p>
         </div>
       </div>
     </div>
@@ -208,17 +208,21 @@
      [itemActions]="itemActionsCourantes"
      [renderItemActions]="true"
      [loading]="false"
-     [totalItems]="bordereauxFiltres.length"
-     [currentPage]="1"
-     [totalPages]="1"
-     [pageSize]="50"
+     [totalItems]="totalBordereauxCount"
+     [currentPage]="currentPage"
+     [totalPages]="totalPages"
+     [pageSize]="pageSize"
      [clickToExpand]="true"
+     (pageChange)="onPageChange($event)"
      (itemAction)="onItemAction($event)">
    </app-dossier-view>
 </div>
 
 <!-- Modal Traitement -->
-<app-custom-modal title="Traitement du bordereau" subtitle="Vérifier le justificatif et enregistrer le paiement" (onCloseModal)="closeSaisieModal()" [center]="true" [showModal]="showSaisieModal" [size]="'full'">
+<app-custom-modal
+  [title]="editingTraite ? 'Modifier le bordereau traité' : 'Traitement du bordereau'"
+  [subtitle]="editingTraite ? 'Corriger les informations; les imputations seront recalculées' : 'Vérifier le justificatif et enregistrer le paiement'"
+  (onCloseModal)="closeSaisieModal()" [center]="true" [showModal]="showSaisieModal" [size]="'full'">
   <div *ngIf="selectedBordereau" class="grid grid-cols-1 xl:grid-cols-2 gap-6">
     <section class="min-w-0">
       <div class="flex items-center gap-2 mb-3">
@@ -328,7 +332,7 @@
          </div>
        </div>
        <form [formGroup]="saisieForm" class="space-y-4">
-         <div *ngIf="matriculeEtudiantRequis">
+         <div *ngIf="matriculeEtudiantRequis && !editingTraite">
            <label class="block text-sm font-medium text-gray-700 mb-1">Matricule étudiant à confirmer *</label>
            <input type="text" formControlName="matriculeEtudiant" maxlength="64" placeholder="Saisir ou corriger le matricule étudiant..."
              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
@@ -414,7 +418,7 @@
           </select>
         </div>
         <!-- Répartition auto-calculée pour un bordereau MIXTE -->
-        <div *ngIf="estTypeMixte" class="bg-indigo-50 border border-indigo-200 rounded-lg p-4 space-y-3">
+        <div *ngIf="estTypeMixte && !editingTraite" class="bg-indigo-50 border border-indigo-200 rounded-lg p-4 space-y-3">
           <p class="text-sm font-semibold text-indigo-900">Répartition automatique (type MIXTE)</p>
           <div *ngIf="compositionLoading" class="flex items-center gap-2 text-sm text-gray-500 py-2">
             <span class="material-symbols-outlined animate-spin text-sm">progress_activity</span>
@@ -437,6 +441,9 @@
             </div>
           </div>
         </div>
+        <div *ngIf="estTypeMixte && editingTraite" class="rounded-lg border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900">
+          La répartition inscription/scolarité sera recalculée automatiquement à partir des soldes après retrait de l’ancienne imputation.
+        </div>
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Commentaire</label>
           <textarea rows="3" formControlName="commentaire" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"></textarea>
@@ -447,9 +454,11 @@
   <div class="flex items-center justify-between py-3">
     <app-custom-button (click)="closeSaisieModal()" text="Annuler" [outlined]="true" color="gray"></app-custom-button>
     <div class="flex gap-3">
-      <app-custom-button (click)="onPreview()" text="Aperçu traitement" color="blue"></app-custom-button>
-      <app-custom-button (click)="openRejetModalDepuisSaisie()" text="Rejeter" color="red"></app-custom-button>
-      <app-custom-button (click)="onConfirmerSaisie()" text="Valider et traiter" [disabled]="saisieForm.invalid || compositionLoading" color="green"></app-custom-button>
+      <app-custom-button *ngIf="!editingTraite" (click)="onPreview()" text="Aperçu traitement" color="blue"></app-custom-button>
+      <app-custom-button *ngIf="!editingTraite" (click)="openRejetModalDepuisSaisie()" text="Rejeter" color="red"></app-custom-button>
+      <app-custom-button (click)="onConfirmerSaisie()"
+        [text]="editingTraite ? 'Enregistrer les modifications' : 'Valider et traiter'"
+        [disabled]="saisieForm.invalid || compositionLoading" color="green"></app-custom-button>
     </div>
   </div>
 </app-custom-modal>

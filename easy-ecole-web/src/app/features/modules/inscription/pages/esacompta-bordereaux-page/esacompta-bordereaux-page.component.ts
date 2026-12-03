@@ -54,6 +54,8 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
   imageJustificatifRotation = 0
   imageJustificatifZoom = 1
   showSaisieModal = false
+  editingTraite = false
+  deleteInProgress = false
   showPreviewModal = false
   showRejetModal = false
   rejetMotif = ''
@@ -83,7 +85,10 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
   saisieForm: FormGroup
 
   // KPI (onglet actif)
-  enAttenteCount = 0
+  totalBordereauxCount = 0
+  currentPage = 1
+  totalPages = 1
+  readonly pageSize = 500
 
   // Répartition auto-calculée quand le type d'opération sélectionné est MIXTE
   composition = { inscription: null as number | null, scolarite: null as number | null }
@@ -254,6 +259,18 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     return `Bordereaux ${this.statutLabels[this.activeStatut] || 'À imputer'}`
   }
 
+  get compteurLabel(): string {
+    if (this.activeStatut === 'traite') return 'traité(s)'
+    if (this.activeStatut === 'rejete') return 'rejeté(s)'
+    return 'à traiter'
+  }
+
+  get compteurTitre(): string {
+    if (this.activeStatut === 'traite') return 'TRAITÉS'
+    if (this.activeStatut === 'rejete') return 'REJETÉS'
+    return 'À TRAITER'
+  }
+
   /** Colonnes adaptées à l'onglet actif : on ajoute « Statut » uniquement pour l'onglet mixte */
   get columns(): DossierColumn[] {
     const base: DossierColumn[] = [
@@ -281,16 +298,21 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
   /** Actions disponibles selon l'onglet actif */
   get itemActionsCourantes(): BatchAction[] {
     if (this.activeStatut === 'valide,en_saisie_comptable') {
-      return [
+      const actions: BatchAction[] = [
         { label: 'Traitement', color: 'green', action: 'traitement', icon: 'fact_check' },
         { label: 'Rejeter', color: 'red', action: 'rejeter', icon: 'cancel' },
         { label: 'Libérer', color: 'gray', action: 'liberer', icon: 'lock_open' },
         { label: 'Voir état traitement', color: 'blue', action: 'voir-imputation', icon: 'account_tree' },
       ]
+      return this.rolesValue.isAdmin
+        ? actions.filter(action => action.action !== 'liberer')
+        : actions
     }
     if (this.activeStatut === 'traite') {
       return [
         { label: 'Voir état traitement', color: 'blue', action: 'voir-imputation', icon: 'account_tree' },
+        { label: 'Modifier', color: 'blue', action: 'modifier-traite', icon: 'edit' },
+        { label: 'Supprimer', color: 'red', action: 'supprimer-traite', icon: 'delete' },
       ]
     }
     if (this.activeStatut === 'rejete') {
@@ -391,23 +413,29 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     this.activeStatut = this.route.snapshot.data['statut'] || 'valide,en_saisie_comptable'
     this.loadData()
     this.loadSelects()
-    if (this.activeStatut === 'valide,en_saisie_comptable') {
-      this.presenceHeartbeat = setInterval(() => this.loadData(false), 30_000)
+    if (this.activeStatut === 'valide,en_saisie_comptable' && !this.rolesValue.isAdmin) {
+      this.presenceHeartbeat = setInterval(() => this.loadData(false, true), 30_000)
     }
   }
 
   ngOnDestroy(): void {
     if (this.presenceHeartbeat) clearInterval(this.presenceHeartbeat)
     if (this.searchDebounce) clearTimeout(this.searchDebounce)
-    if (this.showSaisieModal && this.selectedBordereau?.id) {
+    if (!this.rolesValue.isAdmin && this.showSaisieModal && this.selectedBordereau?.id) {
       this.bordereauService.libererRecouvrement(String(this.selectedBordereau.id)).subscribe({
         error: err => console.error('Erreur libération du bordereau à la fermeture de la file:', err)
       })
     }
   }
 
-  private calculateKPIs(): void {
-    this.enAttenteCount = this.bordereaux.length
+  private calculateKPIs(total = this.bordereaux.length): void {
+    this.totalBordereauxCount = total
+  }
+
+  onPageChange(page: number): void {
+    if (!Number.isSafeInteger(page) || page < 1 || page > this.totalPages) return
+    this.currentPage = page
+    this.loadData(true, true)
   }
 
   onSearchChange(value: string): void {
@@ -419,14 +447,15 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     }, 300)
   }
 
-  private loadData(showSpinner = true): void {
+  private loadData(showSpinner = true, preservePage = false): void {
     if (!showSpinner && this.dataRequestInFlight) return
+    if (!preservePage) this.currentPage = 1
     const requestId = ++this.dataRequestId
     this.dataRequestInFlight = true
     if (showSpinner) this.loading = true
     this.error = false
     this.apiErrorMessage = ''
-    const params: any = { page: 1, limit: 50, statut: this.activeStatut }
+    const params: any = { page: this.currentPage, limit: this.pageSize, statut: this.activeStatut }
     if (this.selectedAnneeId) params.anneeAcademiqueId = this.selectedAnneeId
     if (this.selectedNiveauId) params.niveauEtudeId = this.selectedNiveauId
     if (this.selectedParcoursId) params.parcoursId = this.selectedParcoursId
@@ -450,7 +479,8 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
         if (Array.isArray(res.auditeurs)) {
           this.auditeurs = res.auditeurs
         }
-        this.calculateKPIs()
+        this.calculateKPIs(Number(res.pagination?.total ?? this.bordereaux.length))
+        this.totalPages = Math.max(1, Number(res.pagination?.totalPages) || 1)
         this.loading = false
         this.dataLoaded = true
         this.dataRequestInFlight = false
@@ -661,6 +691,8 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     else if (event.action === 'voir-imputation') this.openImputationPreview(b)
     else if (event.action === 'voir-bordereau') this.openRejectedBordereau(b)
     else if (event.action === 'liberer' && b.id) this.libererBordereau(String(b.id))
+    else if (event.action === 'modifier-traite') this.openModificationTraite(b)
+    else if (event.action === 'supprimer-traite') this.supprimerBordereauTraite(b)
   }
 
   openRejetModal(bordereau: Bordereau): void {
@@ -726,6 +758,11 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
 
   openSaisieModal(bordereau: Bordereau): void {
     if (!bordereau.id) return
+    this.editingTraite = false
+    if (this.rolesValue.isAdmin) {
+      this.initialiserSaisieModal(bordereau)
+      return
+    }
     this.bordereauService.prendreEnChargeRecouvrement(String(bordereau.id)).subscribe({
       next: () => this.initialiserSaisieModal(bordereau),
       error: (err) => {
@@ -733,6 +770,12 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
         this.loadData()
       }
     })
+  }
+
+  private openModificationTraite(bordereau: Bordereau): void {
+    if (!bordereau.id || this.editingTraite) return
+    this.editingTraite = true
+    this.initialiserSaisieModal(bordereau)
   }
 
   private initialiserSaisieModal(bordereau: Bordereau): void {
@@ -746,7 +789,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
       || (bordereau as any).echeance?.dossierEtudiant?.matricule
       || ''
     const matriculeControl = this.saisieForm.get('matriculeEtudiant')
-    matriculeControl?.setValidators(this.matriculeEtudiantRequis
+    matriculeControl?.setValidators(this.matriculeEtudiantRequis && !this.editingTraite
       ? [Validators.required, Validators.maxLength(64), Validators.pattern(/\S/)]
       : [])
     matriculeControl?.updateValueAndValidity({ emitEvent: false })
@@ -767,7 +810,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     })
     this.showSaisieModal = true
     // Auto-charger la composition si type MIXTE
-    if (this.estTypeMixte) {
+    if (this.estTypeMixte && !this.editingTraite) {
       this.loadCompositionPreview()
     }
     // Réagir aux changements de montant pour recharger l'auto-composition
@@ -780,7 +823,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
 
   closeSaisieModal(release = true): void {
     const bordereauId = this.selectedBordereau?.id
-    if (release && this.showSaisieModal && bordereauId) {
+    if (release && !this.editingTraite && this.showSaisieModal && bordereauId) {
       this.libererBordereau(String(bordereauId))
     }
     this.showSaisieModal = false
@@ -795,9 +838,11 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     this.apiErrorMessage = ''
     this.compositionPreviewResult = null
     this.bourseInfo = null
+    this.editingTraite = false
   }
 
   private libererBordereau(id: string): void {
+    if (this.rolesValue.isAdmin) return
     this.bordereauService.libererRecouvrement(id).subscribe({
       next: () => this.loadData(),
       error: (err) => {
@@ -812,7 +857,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
    * + info bourse de l'étudiant. Appelé quand le type est MIXTE.
    */
   loadCompositionPreview(): void {
-    if (!this.selectedBordereau) return
+    if (!this.selectedBordereau || this.editingTraite) return
     const montant = Number(this.saisieForm.get('montantPaiement')?.value || 0)
     if (!montant || montant <= 0) return
 
@@ -894,7 +939,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     this.error = false
     this.apiErrorMessage = ''
 
-    if (this.matriculeEtudiantRequis) {
+    if (!this.editingTraite && this.matriculeEtudiantRequis) {
       this.showMatriculeConfirmationModal = true
       return
     }
@@ -935,7 +980,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
 
     const payload: any = {
       montantPaiement,
-      ...(this.matriculeEtudiantRequis
+      ...(!this.editingTraite && this.matriculeEtudiantRequis
         ? { matriculeEtudiant: String(raw.matriculeEtudiant || '').trim() }
         : {}),
       referenceBancaire: raw.referenceBancaire,
@@ -949,9 +994,15 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
 
     console.log('[ESA-COMPTA] Payload saisie:', JSON.stringify(payload))
 
-    this.bordereauService.saisir(this.selectedBordereau.id!, payload).subscribe({
+    const request = this.editingTraite
+      ? this.bordereauService.modifierBordereauTraite(this.selectedBordereau.id!, payload)
+      : this.bordereauService.saisir(this.selectedBordereau.id!, payload)
+    request.subscribe({
       next: (res: any) => {
         console.log('[ESA-COMPTA] Saisie réussie:', res)
+        if (this.editingTraite) {
+          this.toastService.success('Bordereau modifié et imputations recalculées.')
+        }
         // Alerte « double mixte » (non bloquante) remontée par le backend
         this.avertissements = Array.isArray(res?.avertissements) ? res.avertissements : []
         this.closeSaisieModal(false)
@@ -1013,6 +1064,28 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
         })
         this.apiErrorMessage = msg
         this.error = true
+      }
+    })
+  }
+
+  private supprimerBordereauTraite(bordereau: Bordereau): void {
+    if (!bordereau.id || this.deleteInProgress) return
+    const confirmation = window.confirm(
+      `Supprimer le bordereau de ${this.formatCurrency(Number(bordereau.montant || 0))} ? Le paiement sera retiré et les sommes dues rétablies. Le dossier étudiant et le justificatif original seront conservés.`
+    )
+    if (!confirmation) return
+
+    this.deleteInProgress = true
+    this.bordereauService.supprimerBordereauTraite(String(bordereau.id)).subscribe({
+      next: (response: any) => {
+        this.deleteInProgress = false
+        this.toastService.success(response?.message || 'Bordereau supprimé et sommes rétablies.')
+        this.loadData()
+      },
+      error: (err) => {
+        this.deleteInProgress = false
+        const message = err?.error?.message || 'Impossible de supprimer ce bordereau traité.'
+        this.toastService.error(message)
       }
     })
   }

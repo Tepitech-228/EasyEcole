@@ -259,6 +259,7 @@ export class ImputationService {
     static async consommerPortefeuille(
         dossierId: number,
         transaction: Transaction,
+        bordereauId?: number,
     ): Promise<{ consomme: number; soldeRestant: number; lignes: LigneLettrage[] }> {
         const solde = ImputationService.arrondirFcfa(await ImputationService.getSoldePortefeuille(dossierId, transaction))
         if (solde <= 0) {
@@ -299,17 +300,17 @@ export class ImputationService {
             reste = ImputationService.arrondirFcfa(reste - impute)
         }
 
-        // Mouvement de consommation
-        if (lignes.length > 0) {
-            const totalImpute = lignes.reduce((s, l) => s + l.montantImpute, 0)
+        let soldeCourant = solde
+        for (const ligne of lignes) {
+            soldeCourant = ImputationService.arrondirFcfa(soldeCourant - ligne.montantImpute)
             await ImputationService.creerMouvementPortefeuille(
                 dossierId,
                 'consommation',
-                -totalImpute,
-                reste,
-                null,
-                null,
-                `Consommation portefeuille sur ${lignes.length} échéance(s)`,
+                -ligne.montantImpute,
+                soldeCourant,
+                bordereauId ?? null,
+                ligne.echeanceId,
+                `Consommation portefeuille sur échéance #${ligne.echeanceId}`,
                 transaction
             )
         }
@@ -329,12 +330,13 @@ export class ImputationService {
         utilisateurId: number,
         transaction: Transaction,
         etablissementId?: number,
+        bordereauId?: number,
     ): Promise<{ consomme: number; soldeRestant: number; lignes: LigneLettrage[] }> {
         const dossier = await ImputationService.resoudreDossierCible(utilisateurId, transaction, etablissementId)
         if (!dossier) {
             return { consomme: 0, soldeRestant: 0, lignes: [] }
         }
-        return ImputationService.consommerPortefeuille(dossier.id, transaction)
+        return ImputationService.consommerPortefeuille(dossier.id, transaction, bordereauId)
     }
 
     /**
@@ -346,7 +348,7 @@ export class ImputationService {
     ): Promise<number> {
         const dernier = await PortefeuilleCredit.findOne({
             where: { dossierEtudiantId: dossierId },
-            order: [['createdAt', 'DESC']],
+            order: [['createdAt', 'DESC'], ['id', 'DESC']],
             transaction,
         })
         return dernier ? ImputationService.arrondirFcfa(dernier.soldeCourant) : 0
