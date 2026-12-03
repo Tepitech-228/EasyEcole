@@ -40,6 +40,7 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
   messageContenu = '';
   messageActif = true;
   messageSaving = false;
+  messagePreviewStatus = '';
   readonly situationsNormales = [
     { value: 'a_jour', label: 'À jour' },
     { value: 'aucun_paiement', label: 'Aucun paiement' },
@@ -188,9 +189,17 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
 
   enregistrer(): void {
     this.form.markAllAsTouched();
-    if (this.form.invalid || this.saving) return;
+    if (this.saving) return;
+    if (this.form.invalid) {
+      this.errorMessage = 'Renseignez le nom, l’année académique et les autres champs obligatoires avec des valeurs valides.';
+      return;
+    }
     if (!this.months.length) {
       this.errorMessage = 'Ajoutez au moins un mois au programme.';
+      return;
+    }
+    if (!this.niveaux.length) {
+      this.errorMessage = 'Aucun niveau académique n’est disponible pour configurer les montants.';
       return;
     }
 
@@ -341,6 +350,73 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
         this.errorMessage = err.error?.message || 'Le modèle vocal n’a pas pu être enregistré.';
       },
     });
+  }
+
+  testerMessageVocal(): void {
+    const template = this.messageContenu.trim();
+    if (!template) {
+      this.messagePreviewStatus = 'Saisissez un message avant de le tester.';
+      return;
+    }
+    if (typeof window === 'undefined'
+      || !('speechSynthesis' in window)
+      || typeof SpeechSynthesisUtterance === 'undefined') {
+      this.messagePreviewStatus = 'La synthèse vocale n’est pas disponible dans ce navigateur.';
+      return;
+    }
+
+    const niveau = this.niveaux.find(item => Number(item.id) === Number(this.messageNiveauId));
+    const variables: Record<string, string> = {
+      nom_etudiant: 'Étudiant',
+      prenom_etudiant: 'Test',
+      niveau: niveau?.libelle || 'Licence 1',
+      matricule: 'TEST-001',
+      montant_total: '300 000 FCFA',
+      montant_attendu: '130 000 FCFA',
+      montant_paye: '70 000 FCFA',
+      montant_restant: '60 000 FCFA',
+      mois_concernes: 'septembre',
+      date_limite: '30 septembre',
+      frais_inscription: '25 000 FCFA',
+    };
+
+    let text: string;
+    try {
+      text = template.replace(/\{([^{}]+)\}/g, (_match, key: string) => {
+        const value = variables[key];
+        if (!value) throw new Error(`Variable inconnue : {${key}}.`);
+        return value;
+      }).trim();
+      if (!text || /[{}]/.test(text)) {
+        throw new Error('Le message contient une variable dynamique non résolue.');
+      }
+    } catch (error) {
+      this.messagePreviewStatus = error instanceof Error
+        ? error.message
+        : 'Le message ne peut pas être prévisualisé.';
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'fr-FR';
+    utterance.rate = 0.95;
+    utterance.onend = () => {
+      this.messagePreviewStatus = 'Aperçu terminé. Aucune diffusion réelle ni donnée financière n’a été enregistrée.';
+    };
+    utterance.onerror = event => {
+      if (event.error !== 'canceled') {
+        this.messagePreviewStatus = 'La lecture vocale a échoué. Vérifiez le volume et les voix disponibles.';
+      }
+    };
+    this.messagePreviewStatus = 'Lecture de l’aperçu…';
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      this.messagePreviewStatus = error instanceof Error
+        ? `Impossible de lancer la lecture : ${error.message}`
+        : 'Impossible de lancer la lecture vocale dans ce navigateur.';
+    }
   }
 
   nomNiveau(niveauEtudeId: number | null): string {
