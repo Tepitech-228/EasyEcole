@@ -24,6 +24,13 @@ export function normalizeHikvisionEmployeeNo(value: string): string {
     return value.replace(/[^A-Za-z0-9]/g, "").slice(0, 32);
 }
 
+export function prepareHikvisionEnrollmentEmployeeNo(value: string): string {
+    const matricule = value.trim();
+    if (!/^[A-Za-z0-9._ -]{1,64}$/.test(matricule)) return "";
+    const normalized = matricule.replace(/[^A-Za-z0-9]/g, "");
+    return normalized.length <= 32 ? normalized : "";
+}
+
 /**
  * Droits d'acces appliques par defaut aux comptes synchronises.
  * Sans doorRight ni planTemplateNo, le terminal reconnait le visage mais
@@ -424,12 +431,9 @@ export default class HikvisionIsapiService {
             photoCategory: "apprenant" | "enseignant" | "personnel";
         }
     ): Promise<void> {
-        if (!/^[A-Za-z0-9._-]{1,64}$/.test(student.employeeNo) || !student.name.trim()) {
+        const deviceEmployeeNo = prepareHikvisionEnrollmentEmployeeNo(student.employeeNo);
+        if (!deviceEmployeeNo || !student.name.trim()) {
             throw new Error("Matricule or profile name is invalid for Hikvision enrollment.");
-        }
-        const deviceEmployeeNo = normalizeHikvisionEmployeeNo(student.employeeNo);
-        if (!deviceEmployeeNo) {
-            throw new Error("Matricule incompatible avec le terminal Hikvision (caracteres alphanumeriques requis).");
         }
         const photoDirectory = student.photoCategory === "apprenant"
             ? ["apprenants", "photos"]

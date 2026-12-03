@@ -16,6 +16,7 @@ import HikvisionIsapiService, {
   buildTerminalUrl,
   getCurlExecutable,
   getTunnelAccessHeaders,
+  prepareHikvisionEnrollmentEmployeeNo,
   parseHikvisionAccessEvents,
   readEnrollmentPhoto
 } from "../../../modules/inscription/services/HikvisionIsapiService";
@@ -62,6 +63,13 @@ describe("HikvisionIsapiService", () => {
   it("selects the curl executable available on the current operating system", () => {
     expect(getCurlExecutable("linux")).toBe("curl");
     expect(getCurlExecutable("win32")).toBe("curl.exe");
+  });
+
+  it("normalizes formatted matricules before validating enrollment identifiers", () => {
+    expect(prepareHikvisionEnrollmentEmployeeNo("1- AG1S - 26 - ST")).toBe("1AG1S26ST");
+    expect(prepareHikvisionEnrollmentEmployeeNo("  ESA_2026.01  ")).toBe("ESA202601");
+    expect(prepareHikvisionEnrollmentEmployeeNo("ESA/2026")).toBe("");
+    expect(prepareHikvisionEnrollmentEmployeeNo("A".repeat(33))).toBe("");
   });
 
   it("uses the ISAPI multipart field names for face metadata and image", () => {
