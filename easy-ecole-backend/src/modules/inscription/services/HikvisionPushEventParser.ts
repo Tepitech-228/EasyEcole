@@ -7,10 +7,83 @@ export interface HikvisionPushEvent {
   minor: number;
 }
 
+export type HikvisionPushParseFailure =
+  | "root_not_object"
+  | "invalid_access_controller_event_json"
+  | "invalid_event_log_json"
+  | "access_controller_event_missing"
+  | "employee_number_missing"
+  | "employee_number_too_long"
+  | "name_too_long"
+  | "timestamp_invalid"
+  | "major_event_invalid"
+  | "minor_event_invalid";
+
+export type HikvisionPushPayloadFormat =
+  | "access_controller_event_json"
+  | "event_log_json"
+  | "event_log_object"
+  | "direct_object"
+  | "unknown";
+
+export interface HikvisionPushPayloadShape {
+  rootType: string;
+  rootFields: Record<string, string>;
+  eventFields: Record<string, string>;
+}
+
+export interface HikvisionPushParseResult {
+  event: HikvisionPushEvent | null;
+  format: HikvisionPushPayloadFormat;
+  failure: HikvisionPushParseFailure | null;
+  shape: HikvisionPushPayloadShape;
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null;
+}
+
+function valueType(value: unknown): string {
+  if (value === undefined) return "missing";
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  return typeof value;
+}
+
+function payloadShape(
+  root: unknown,
+  payload: Record<string, unknown> | null = null,
+  event: Record<string, unknown> | null = null
+): HikvisionPushPayloadShape {
+  const rootRecord = asRecord(root);
+  const payloadRecord = payload || rootRecord;
+  const rootFields = ["AccessControllerEvent", "event_log", "dateTime", "eventType"]
+    .reduce<Record<string, string>>((fields, key) => {
+      fields[key] = valueType(rootRecord?.[key]);
+      return fields;
+    }, {});
+  const eventRecord = event || asRecord(payloadRecord?.AccessControllerEvent);
+  const eventFields = [
+    "employeeNoString",
+    "employeeNo",
+    "name",
+    "time",
+    "major",
+    "majorEventType",
+    "minor",
+    "subEventType"
+  ].reduce<Record<string, string>>((fields, key) => {
+    fields[key] = valueType(eventRecord?.[key]);
+    return fields;
+  }, {});
+
+  return {
+    rootType: valueType(root),
+    rootFields,
+    eventFields
+  };
 }
 
 function toEventNumber(value: unknown): number {
@@ -41,40 +114,84 @@ export function isHikvisionHeartbeat(body: unknown): boolean {
  * (celle portée par `dateTime`), et non convertie en UTC : le pointage doit
  * refléter l'heure de l'école.
  */
-export function parseHikvisionPushEvent(body: unknown): HikvisionPushEvent | null {
+export function parseHikvisionPushEventDetailed(body: unknown): HikvisionPushParseResult {
   const outer = asRecord(body);
-  if (!outer) return null;
+  if (!outer) {
+    return {
+      event: null,
+      format: "unknown",
+      failure: "root_not_object",
+      shape: payloadShape(body)
+    };
+  }
 
   let payload = outer;
+  let format: HikvisionPushPayloadFormat = "direct_object";
 
   // Format réellement envoyé par le terminal : le champ multipart
   // "AccessControllerEvent" arrive sous forme de chaîne JSON.
   if (typeof outer.AccessControllerEvent === "string") {
+    format = "access_controller_event_json";
     try {
       const parsed = asRecord(JSON.parse(outer.AccessControllerEvent));
-      if (!parsed) return null;
+      if (!parsed) {
+        return {
+          event: null,
+          format,
+          failure: "invalid_access_controller_event_json",
+          shape: payloadShape(body)
+        };
+      }
       payload = parsed;
     } catch {
-      return null;
+      return {
+        event: null,
+        format,
+        failure: "invalid_access_controller_event_json",
+        shape: payloadShape(body)
+      };
     }
   } else {
     const eventLog = outer.event_log;
     if (typeof eventLog === "string") {
+      format = "event_log_json";
       try {
         const parsed = asRecord(JSON.parse(eventLog));
-        if (!parsed) return null;
+        if (!parsed) {
+          return {
+            event: null,
+            format,
+            failure: "invalid_event_log_json",
+            shape: payloadShape(body)
+          };
+        }
         payload = parsed;
       } catch {
-        return null;
+        return {
+          event: null,
+          format,
+          failure: "invalid_event_log_json",
+          shape: payloadShape(body)
+        };
       }
     } else {
       const eventLogRecord = asRecord(eventLog);
-      if (eventLogRecord) payload = eventLogRecord;
+      if (eventLogRecord) {
+        payload = eventLogRecord;
+        format = "event_log_object";
+      }
     }
   }
 
   const event = asRecord(payload.AccessControllerEvent);
-  if (!event) return null;
+  if (!event) {
+    return {
+      event: null,
+      format,
+      failure: "access_controller_event_missing",
+      shape: payloadShape(body, payload)
+    };
+  }
 
   const rawEmployeeNo = event.employeeNoString ?? event.employeeNo;
   const employeeNoString =
@@ -95,29 +212,45 @@ export function parseHikvisionPushEvent(body: unknown): HikvisionPushEvent | nul
   const timestamp = new Date(rawTime);
   const localTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})/.exec(rawTime);
 
-  if (
-    !employeeNoString ||
-    employeeNoString.length > 64 ||
-    name.length > 120 ||
+  let failure: HikvisionPushParseFailure | null = null;
+  if (!employeeNoString) {
+    failure = "employee_number_missing";
+  } else if (employeeNoString.length > 64) {
+    failure = "employee_number_too_long";
+  } else if (name.length > 120) {
+    failure = "name_too_long";
+  } else if (
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(rawTime) ||
     !localTime ||
-    !Number.isFinite(timestamp.getTime()) ||
-    !Number.isSafeInteger(major) ||
-    major < 0 ||
-    major > 65535 ||
-    !Number.isSafeInteger(minor) ||
-    minor < 0 ||
-    minor > 65535
+    !Number.isFinite(timestamp.getTime())
   ) {
-    return null;
+    failure = "timestamp_invalid";
+  } else if (!Number.isSafeInteger(major) || major < 0 || major > 65535) {
+    failure = "major_event_invalid";
+  } else if (!Number.isSafeInteger(minor) || minor < 0 || minor > 65535) {
+    failure = "minor_event_invalid";
+  }
+
+  const shape = payloadShape(body, payload, event);
+  if (failure) {
+    return { event: null, format, failure, shape };
   }
 
   return {
-    employeeNoString,
-    name,
-    date: localTime[1],
-    time: localTime[2],
-    major,
-    minor
+    event: {
+      employeeNoString,
+      name,
+      date: localTime![1],
+      time: localTime![2],
+      major,
+      minor
+    },
+    format,
+    failure: null,
+    shape
   };
+}
+
+export function parseHikvisionPushEvent(body: unknown): HikvisionPushEvent | null {
+  return parseHikvisionPushEventDetailed(body).event;
 }

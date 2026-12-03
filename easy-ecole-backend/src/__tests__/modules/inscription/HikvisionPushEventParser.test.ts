@@ -1,4 +1,8 @@
-import { isHikvisionHeartbeat, parseHikvisionPushEvent } from "../../../modules/inscription/services/HikvisionPushEventParser";
+import {
+  isHikvisionHeartbeat,
+  parseHikvisionPushEvent,
+  parseHikvisionPushEventDetailed
+} from "../../../modules/inscription/services/HikvisionPushEventParser";
 import { HikvisionAlertStreamParser } from "../../../modules/inscription/services/HikvisionAlertStreamParser";
 
 const realMultipartPayload = JSON.stringify({
@@ -141,6 +145,38 @@ describe("parseHikvisionPushEvent", () => {
 
   it("rejects malformed JSON in the multipart field", () => {
     expect(parseHikvisionPushEvent({ AccessControllerEvent: "{not-json" })).toBeNull();
+  });
+
+  it("explains invalid payloads using field types without exposing field values", () => {
+    const result = parseHikvisionPushEventDetailed({
+      dateTime: "not-a-date",
+      AccessControllerEvent: {
+        employeeNoString: "PRIVATE-MATRICULE",
+        name: "Private Name",
+        majorEventType: 5,
+        subEventType: 6
+      }
+    });
+
+    expect(result).toMatchObject({
+      event: null,
+      format: "direct_object",
+      failure: "timestamp_invalid",
+      shape: {
+        rootType: "object",
+        rootFields: {
+          AccessControllerEvent: "object",
+          dateTime: "string"
+        },
+        eventFields: {
+          employeeNoString: "string",
+          name: "string",
+          majorEventType: "number"
+        }
+      }
+    });
+    expect(JSON.stringify(result)).not.toContain("PRIVATE-MATRICULE");
+    expect(JSON.stringify(result)).not.toContain("Private Name");
   });
 
   it("recognizes the terminal heartbeat so it can be acknowledged", () => {

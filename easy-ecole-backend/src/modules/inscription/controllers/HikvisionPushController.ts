@@ -15,7 +15,10 @@ import PointageTerminalController from "./PointageTerminalController";
 import PointageRealtimeService from "../services/PointageRealtimeService";
 import PointageTerminalTokenService from "../services/PointageTerminalTokenService";
 import { normalizeHikvisionEmployeeNo } from "../services/HikvisionIsapiService";
-import { isHikvisionHeartbeat, parseHikvisionPushEvent } from "../services/HikvisionPushEventParser";
+import {
+  isHikvisionHeartbeat,
+  parseHikvisionPushEventDetailed
+} from "../services/HikvisionPushEventParser";
 import { logHikvisionDiagnostic } from "../services/HikvisionDiagnosticLogger";
 import LegacyStudentPhotoService from "../services/LegacyStudentPhotoService";
 
@@ -207,7 +210,11 @@ async function getUtilisateurPhoto(
       ? { photo: utilisateur.photoDeProfil, photoType: "profile" }
       : null;
   } catch (error) {
-    console.error(`[Hikvision] Impossible de récupérer la photo du compte ${utilisateur.id}:`, error);
+    logHikvisionDiagnostic("error", {
+      phase: "photo_pointage_indisponible",
+      utilisateurId: Number(utilisateur.id),
+      message: error instanceof Error ? error.message : "Erreur inconnue"
+    });
     return null;
   }
 }
@@ -353,7 +360,6 @@ async function traiterEvenement(terminal: PointageTerminal, eventId: number): Pr
           : "flux_bien_configure"
     });
   } catch (error) {
-    console.error(`[Hikvision] Échec du traitement d’un événement du terminal ${terminal.id}:`, error);
     logHikvisionDiagnostic("error", {
       phase: "evenement_terminal_traitement_echec",
       sens: "terminal_vers_serveur",
@@ -372,28 +378,28 @@ export default class HikvisionPushController {
   ): Promise<{ type: "heartbeat" | "event" | "ignored"; eventId?: number; created?: boolean }> {
     if (isHikvisionHeartbeat(body)) {
       await terminal.update({ lastSeenAt: new Date() });
-      logHikvisionDiagnostic("info", {
-        phase: "message_stream_recu",
-        sens: "terminal_vers_serveur",
-        transport: "alertStream",
-        terminalId: Number(terminal.id),
-        resultat: "heartbeat_recu_et_serveur_vivant",
-        configuration: "connexion_bidirectionnelle_active"
-      });
       return { type: "heartbeat" };
     }
 
-    const event = parseHikvisionPushEvent(body);
-    if (!event) {
-      logHikvisionDiagnostic("warn", {
+    const parsed = parseHikvisionPushEventDetailed(body);
+    if (!parsed.event) {
+      logHikvisionDiagnostic(parsed.failure === "employee_number_missing" ? "info" : "warn", {
         phase: "message_stream_recu",
         sens: "terminal_vers_serveur",
-        transport: "alertStream",
+        transport: "ISAPI_alertStream",
         terminalId: Number(terminal.id),
-        resultat: "message_ignore_format_non_reconnu"
+        resultat: parsed.failure === "employee_number_missing"
+          ? "evenement_systeme_ignore_sans_pointage"
+          : "message_ignore_format_invalide",
+        diagnostic: {
+          format: parsed.format,
+          motif: parsed.failure,
+          structure: parsed.shape
+        }
       });
       return { type: "ignored" };
     }
+    const event = parsed.event;
 
     const fingerprint = createHash("sha256")
       .update([terminal.serialNumber, event.employeeNoString, event.date, event.time, event.major, event.minor].join("|"))
@@ -419,7 +425,7 @@ export default class HikvisionPushController {
     logHikvisionDiagnostic("info", {
       phase: "evenement_stream_recu",
       sens: "terminal_vers_serveur",
-      transport: "alertStream",
+      transport: "ISAPI_alertStream",
       terminalId: Number(terminal.id),
       siteId: Number(terminal.etablissementId),
       evenement: {
@@ -456,7 +462,12 @@ export default class HikvisionPushController {
           where: { id: event.terminalId, protocol: "hikvision_isapi", actif: true }
         });
         if (!terminal) {
-          console.error(`[Hikvision] Reçu en attente ${event.id}: aucun terminal actif correspondant.`);
+          logHikvisionDiagnostic("warn", {
+            phase: "evenement_en_attente_sans_terminal_actif",
+            eventId: Number(event.id),
+            terminalId: Number(event.terminalId),
+            resultat: "traitement_impossible"
+          });
           continue;
         }
         await traiterEvenement(terminal, Number(event.id));
@@ -489,13 +500,11 @@ export default class HikvisionPushController {
     // Le heartbeat emprunte le meme canal que les evenements : il faut
     // l'acquitter avant le parsing, sinon le terminal desactive le push.
     if (isHikvisionHeartbeat(req.body)) {
-      logExchange(200, "heartbeat_acquitte", {
-        configuration: "callback_retour_ok_en_attente_evenement_acces"
-      });
       return res.status(200).type("text/plain").send("OK");
     }
 
-    const event = parseHikvisionPushEvent(req.body);
+    const parsed = parseHikvisionPushEventDetailed(req.body);
+    const event = parsed.event;
     if (!event) {
       // Le terminal envoie aussi des evenements système (ouverture/fermeture
       // de porte, minor 21/22) sans employeeNoString. Les refuser le bloque :
@@ -505,10 +514,22 @@ export default class HikvisionPushController {
         ? body.AccessControllerEvent
         : "";
       if (!/"employeeNoString"\s*:\s*"[^"]+"/.test(rawEvent)) {
-        logExchange(200, "evenement_systeme_acquitte_sans_pointage");
+        logExchange(200, "evenement_systeme_acquitte_sans_pointage", {
+          diagnostic: {
+            format: parsed.format,
+            motif: parsed.failure,
+            structure: parsed.shape
+          }
+        });
         return res.status(200).type("text/plain").send("OK");
       }
-      logExchange(400, "format_evenement_invalide");
+      logExchange(400, "format_evenement_invalide", {
+        diagnostic: {
+          format: parsed.format,
+          motif: parsed.failure,
+          structure: parsed.shape
+        }
+      });
       return res.status(400).type("text/plain").send("INVALID EVENT");
     }
 
@@ -539,7 +560,12 @@ export default class HikvisionPushController {
       if (terminals.length !== 1) {
         logExchange(403, "terminal_non_autorise", {
           terminauxCorrespondants: terminals.length,
-          methodeAuthentification: token ? "jeton_terminal" : "adresse_ip_source"
+          methodeAuthentification: token ? "jeton_terminal" : "adresse_ip_source",
+          diagnosticConfiguration: terminals.length === 0
+            ? token
+              ? "aucun_terminal_actif_ne_correspond_au_jeton"
+              : "aucun_terminal_actif_associe_a_cette_adresse_source"
+            : "plusieurs_terminaux_actifs_correspondent"
         });
         return res.status(403).type("text/plain").send("TERMINAL NOT AUTHORIZED");
       }
@@ -581,16 +607,12 @@ export default class HikvisionPushController {
         },
         configuration: "flux_callback_reception_confirmee_traitement_en_attente"
       });
-      console.info(`[Hikvision][Terminal ${Number(terminal.id)}] POINTEUSE -> SERVEUR : événement de pointage reçu et accepté (eventId=${Number(received.id)}).`);
       res.status(200).type("text/plain").send("OK");
-      console.info(`[Hikvision][Terminal ${Number(terminal.id)}] SERVEUR -> POINTEUSE : accusé de réception HTTP 200 OK envoyé.`);
-      console.info(`[Hikvision][Terminal ${Number(terminal.id)}] FLUX EN PLACE : pointeuse -> serveur et accusé serveur -> pointeuse confirmés.`);
       if (created || received.statut === "en_attente") {
         void traiterEvenement(terminal, Number(received.id));
       }
       return res;
     } catch (error) {
-      console.error("[Hikvision] Échec de réception d’un événement push:", error);
       logExchange(503, "erreur_serveur_reception_evenement", {
         message: error instanceof Error ? error.message : "Erreur inconnue"
       });

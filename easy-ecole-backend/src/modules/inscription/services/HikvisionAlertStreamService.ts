@@ -18,6 +18,7 @@ export default class HikvisionAlertStreamService {
     flow: AlertStreamFlowState;
   }>();
   private static reconcileTimer: NodeJS.Timeout | null = null;
+  private static lastSupervisionState = "";
 
   private static configKey(terminal: PointageTerminal): string {
     return [
@@ -32,7 +33,11 @@ export default class HikvisionAlertStreamService {
   static start(): void {
     if (this.started) return;
     this.started = true;
-    console.info("[Hikvision] Supervision alertStream démarrée.");
+    logHikvisionDiagnostic("info", {
+      phase: "supervision_alertStream_demarrage",
+      transport: "ISAPI_alertStream",
+      resultat: "supervision_active"
+    });
     void this.reconcile();
     this.reconcileTimer = setInterval(() => void this.reconcile(), 15_000);
   }
@@ -43,6 +48,12 @@ export default class HikvisionAlertStreamService {
     this.reconcileTimer = null;
     for (const connection of this.connections.values()) connection.child.kill();
     this.connections.clear();
+    this.lastSupervisionState = "";
+    logHikvisionDiagnostic("info", {
+      phase: "supervision_alertStream_arret",
+      transport: "ISAPI_alertStream",
+      resultat: "supervision_arretee"
+    });
   }
 
   private static async reconcile(): Promise<void> {
@@ -53,15 +64,22 @@ export default class HikvisionAlertStreamService {
       // L'alertStream est une connexion sortante : un terminal sans IP locale
       // (déploiement tunnel uniquement) n'est pas supervisable par ce canal.
       const supervisables = terminals.filter(terminal => Boolean(terminal.sourceIp));
-      console.info(`[Hikvision] ${supervisables.length}/${terminals.length} terminal(aux) actif(s) à superviser.`);
-      logHikvisionDiagnostic(supervisables.length > 0 ? "info" : "warn", {
-        phase: "supervision_alertStream",
-        sens: "serveur_vers_terminal",
-        transport: "ISAPI_alertStream",
-        resultat: supervisables.length > 0 ? "terminaux_supervisables" : "aucun_terminal_supervisable",
+      const supervisionState = JSON.stringify({
         terminauxActifs: terminals.length,
-        terminauxSupervisables: supervisables.length
+        terminauxSupervisables: supervisables.map(terminal => Number(terminal.id)).sort((a, b) => a - b)
       });
+      if (supervisionState !== this.lastSupervisionState) {
+        this.lastSupervisionState = supervisionState;
+        logHikvisionDiagnostic(supervisables.length > 0 ? "info" : "warn", {
+          phase: "supervision_alertStream",
+          sens: "serveur_vers_terminal",
+          transport: "ISAPI_alertStream",
+          resultat: supervisables.length > 0 ? "terminaux_supervisables" : "aucun_terminal_supervisable",
+          terminauxActifs: terminals.length,
+          terminauxSupervisables: supervisables.length,
+          terminalIdsSupervisables: supervisables.map(terminal => Number(terminal.id))
+        });
+      }
       const activeTerminals = new Map(supervisables.map(terminal => [Number(terminal.id), terminal]));
 
       for (const [id, connection] of this.connections) {
@@ -77,7 +95,6 @@ export default class HikvisionAlertStreamService {
         const id = Number(terminal.id);
         if (this.connections.has(id)) continue;
         try {
-          console.info(`[Hikvision] Connexion alertStream au terminal ${id} (${terminal.sourceIp}:${terminal.hikvisionPort}).`);
           const streamUrl = buildTerminalUrl(terminal, "/ISAPI/Event/notification/alertStream");
           logHikvisionDiagnostic("info", {
             phase: "requete_alertStream_emise",
@@ -107,8 +124,13 @@ export default class HikvisionAlertStreamService {
                   if (result.type === "ignored") return;
                   if (!flow.terminalToServerConfirmed) {
                     flow.terminalToServerConfirmed = true;
-                    const receivedMessage = result.type === "heartbeat" ? "heartbeat reçu" : "événement reçu et accepté";
-                    console.info(`[Hikvision][Terminal ${id}] POINTEUSE -> SERVEUR : ${receivedMessage} via alertStream.`);
+                    logHikvisionDiagnostic("info", {
+                      phase: "message_alertStream_accepte",
+                      sens: "terminal_vers_serveur",
+                      transport: "ISAPI_alertStream",
+                      terminalId: id,
+                      resultat: result.type === "heartbeat" ? "heartbeat_recu" : "evenement_recu_et_accepte"
+                    });
                   }
                   this.logFlowEstablished(id, flow);
                 })
@@ -120,7 +142,6 @@ export default class HikvisionAlertStreamService {
                     terminalId: id,
                     message: error instanceof Error ? error.message : "Erreur inconnue"
                   });
-                  console.error(`[Hikvision][Terminal ${id}] POINTEUSE -> SERVEUR : message reçu mais non traité :`, error);
                 });
             },
             response => {
@@ -129,10 +150,6 @@ export default class HikvisionAlertStreamService {
               const connected = response.status === 200 && multipart;
               if (connected && !flow.serverToTerminalConfirmed) {
                 flow.serverToTerminalConfirmed = true;
-                console.info(
-                  `[Hikvision][Terminal ${id}] SERVEUR -> POINTEUSE : connexion AlertStream acceptée ` +
-                  `(HTTP ${response.status}, ${response.contentType}). En attente du premier message de la pointeuse.`
-                );
                 this.logFlowEstablished(id, flow);
               }
               logHikvisionDiagnostic(
@@ -170,7 +187,6 @@ export default class HikvisionAlertStreamService {
               statutHttpObserve: lastHttpStatus,
               message: error.message
             });
-            console.error(`[Hikvision] Connexion alertStream du terminal ${id} impossible:`, error.message);
           });
           child.on("close", code => {
             if (this.connections.get(id) === connection) this.connections.delete(id);
@@ -185,10 +201,6 @@ export default class HikvisionAlertStreamService {
                 ? "flux_interrompu_reconnexion_programmee"
                 : "connexion_arretee"
             });
-            if (this.started && activeTerminals.has(id)) {
-              console.warn(`[Hikvision] Flux alertStream du terminal ${id} fermé (code ${code ?? "inconnu"}); reconnexion automatique sous 15 s.`);
-              console.warn(`[Hikvision][Terminal ${id}] FLUX INTERROMPU : la connexion sera retentée dans 15 secondes.`);
-            }
           });
         } catch (error) {
           logHikvisionDiagnostic("error", {
@@ -198,17 +210,26 @@ export default class HikvisionAlertStreamService {
             terminalId: id,
             message: error instanceof Error ? error.message : "Erreur inconnue"
           });
-          console.error(`[Hikvision] Démarrage alertStream du terminal ${id} impossible:`, error);
         }
       }
     } catch (error) {
-      console.error("[Hikvision] Synchronisation des flux alertStream impossible:", error);
+      logHikvisionDiagnostic("error", {
+        phase: "synchronisation_alertStream_echec",
+        transport: "ISAPI_alertStream",
+        message: error instanceof Error ? error.message : "Erreur inconnue"
+      });
     }
   }
 
   private static logFlowEstablished(id: number, flow: AlertStreamFlowState): void {
     if (!flow.serverToTerminalConfirmed || !flow.terminalToServerConfirmed || flow.completeMessageLogged) return;
     flow.completeMessageLogged = true;
-    console.info(`[Hikvision][Terminal ${id}] FLUX EN PLACE : serveur -> pointeuse et pointeuse -> serveur confirmés.`);
+    logHikvisionDiagnostic("info", {
+      phase: "flux_alertStream_confirme",
+      sens: "bidirectionnel",
+      transport: "ISAPI_alertStream",
+      terminalId: id,
+      resultat: "connexion_et_reception_confirmees"
+    });
   }
 }
