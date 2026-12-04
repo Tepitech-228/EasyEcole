@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
 import { ToastService } from 'src/app/core/services/toast.service';
@@ -8,7 +8,7 @@ import { DemandeInscription } from 'src/app/data/modules/inscription/models/Dema
 import { DossierEtudiant } from 'src/app/data/modules/inscription/models/DossierEtudiant.model';
 import { DemandeInscriptionService } from 'src/app/data/modules/inscription/services/demande-inscription.service';
 import { DossierEtudiantService } from 'src/app/data/modules/inscription/services/dossier-etudiant.service';
-import { PointageService } from 'src/app/data/modules/inscription/services/pointage.service';
+import { ApprenantService } from 'src/app/data/modules/auth/services/apprenant.service';
 import { environment } from 'src/environments/environment';
 
 export interface AttestationType {
@@ -27,7 +27,7 @@ export const ATTESTATION_TYPES: AttestationType[] = [
   templateUrl: './mon-dossier-page.component.html',
   styleUrls: ['./mon-dossier-page.component.scss']
 })
-export class MonDossierPageComponent extends BaseComponentClass implements OnInit {
+export class MonDossierPageComponent extends BaseComponentClass implements OnInit, OnDestroy {
 
   readonly PHOTOS_PATH: string = environment.MEDIAS_PATH.AUTH.PHOTOS
 
@@ -35,6 +35,7 @@ export class MonDossierPageComponent extends BaseComponentClass implements OnIni
   dossier?: DossierEtudiant
   demandeActive?: DemandeInscription
   qrImageUrl: string = ''
+  private qrObjectUrl?: string
 
   readonly attestationTypes: AttestationType[] = ATTESTATION_TYPES
   attestationLoading: Record<string, boolean> = { PRE001: false, ADM020: false }
@@ -43,7 +44,7 @@ export class MonDossierPageComponent extends BaseComponentClass implements OnIni
     private dossierEtudiantService: DossierEtudiantService,
     private demandeInscriptionService: DemandeInscriptionService,
     private docgenDocumentService: DocGenDocumentService,
-    private pointageService: PointageService,
+    private apprenantService: ApprenantService,
     private toastService: ToastService,
     private router: Router
   ) {
@@ -56,6 +57,12 @@ export class MonDossierPageComponent extends BaseComponentClass implements OnIni
       return
     }
     this.getMonDossier()
+  }
+
+  ngOnDestroy(): void {
+    if (this.qrObjectUrl) {
+      URL.revokeObjectURL(this.qrObjectUrl)
+    }
   }
 
   getMonDossier(): void {
@@ -94,14 +101,16 @@ export class MonDossierPageComponent extends BaseComponentClass implements OnIni
    * webcam). Toujours frais, aucune dépendance à un service externe.
    */
   private chargerQrImage(): void {
-    this.pointageService.getMonQr().subscribe({
-      next: (res) => {
-        if (res?.qrDataUrl) {
-          this.qrImageUrl = res.qrDataUrl
+    this.apprenantService.getMonQrCodeBlob().subscribe({
+      next: (blob) => {
+        if (this.qrObjectUrl) {
+          URL.revokeObjectURL(this.qrObjectUrl)
         }
+        this.qrObjectUrl = URL.createObjectURL(blob)
+        this.qrImageUrl = this.qrObjectUrl
       },
       error: (err) => {
-        console.error('Impossible de générer le QR de pointage', err)
+        console.error('Impossible de récupérer le QR étudiant', err)
       }
     })
   }

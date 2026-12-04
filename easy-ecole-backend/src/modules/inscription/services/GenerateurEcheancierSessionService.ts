@@ -48,7 +48,7 @@ export function calculerEcheancier(montantTotal: number, modalite: ModalitePaiem
 
 export function datePremiereEcheanceDepuisSession(dateDebut: Date | string): Date {
   const base = new Date(dateDebut);
-  return new Date(base.getFullYear(), base.getMonth() + 1, 5);
+  return new Date(base.getFullYear(), base.getMonth() + 1, 4);
 }
 
 export function genererEcheancesSession(config: SessionPaiementConfig): EcheanceSession[] {
@@ -85,10 +85,11 @@ export function genererEcheancesSession(config: SessionPaiementConfig): Echeance
     const dateLimite = new Date(
       dateReference.getFullYear(),
       dateReference.getMonth() + i + 1,
-      5
+      4
     );
 
-    const moisConcerne = `${dateLimite.getFullYear()}-${String(dateLimite.getMonth() + 1).padStart(2, '0')}`;
+    const moisConcerneDate = new Date(dateReference.getFullYear(), dateReference.getMonth() + i, 1);
+    const moisConcerne = `${moisConcerneDate.getFullYear()}-${String(moisConcerneDate.getMonth() + 1).padStart(2, '0')}`;
 
     echeances.push({
       numeroEcheance: i + 1,
@@ -121,5 +122,5 @@ export function echeanceEstEnRetard(dateLimite: Date, statut: EcheanceSession['s
   today.setHours(0, 0, 0, 0);
   const limite = new Date(dateLimite);
   limite.setHours(0, 0, 0, 0);
-  return limite < today;
+  return limite <= today;
 }

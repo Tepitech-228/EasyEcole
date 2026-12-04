@@ -320,6 +320,7 @@ export class BordereauDossierService {
         options?: {
             ignorerVerifFrais?: boolean;
             pedagogieDifferee?: boolean;
+            creerCursusAnticipe?: boolean;
             defererDeplacementFichiers?: boolean;
         },
     ): Promise<FichiersDossierDiffere | undefined> {
@@ -349,6 +350,8 @@ export class BordereauDossierService {
         }
         const parcoursElearning = demande.modeFormation === 'en_ligne'
         const pedagogieDifferee = options?.pedagogieDifferee === true || parcoursElearning
+        const creerCursus = !pedagogieDifferee
+            || (options?.creerCursusAnticipe === true && !parcoursElearning)
         if ((!demande.parcoursChoisis || demande.parcoursChoisis.length === 0) && !parcoursElearning) {
             throw new Error("Aucun parcours choisi")
         }
@@ -527,7 +530,7 @@ export class BordereauDossierService {
         }
 
         let savedCursusId: number | null = null
-        if (!pedagogieDifferee) {
+        if (creerCursus) {
             const [savedCursus] = await CursusApprenant.findOrCreate({
                 where: { demandeInscriptionId: demande.id },
                 defaults: {
@@ -1059,7 +1062,7 @@ export class BordereauDossierService {
         // classe n'est encore affectée (classeId = null, à mettre à jour
         // lors de l'affectation pédagogique ultérieure).
         let savedCursusId: number | null = null
-        const [savedCursus] = await CursusApprenant.findOrCreate({
+        const [savedCursus, cursusCree] = await CursusApprenant.findOrCreate({
             where: { demandeInscriptionId: demande.id },
             defaults: {
                 externe: false,
@@ -1075,6 +1078,16 @@ export class BordereauDossierService {
             transaction
         })
         savedCursusId = savedCursus.id
+        if (!cursusCree) {
+            await savedCursus.update({
+                etablissementId: siteDossierId ?? savedCursus.etablissementId,
+                intituleParcours: parcoursNom,
+                parcoursId: parcoursFinal!.parcoursId!,
+                niveauEtudeId: niveauEtudeId!,
+                classeId: classeDerivee?.id ?? null,
+                anneeAcademiqueId: anneeId!,
+            }, { transaction })
+        }
         if (savedCursus.etablissementId && siteDossierId && savedCursus.etablissementId !== siteDossierId) {
             throw new Error("Le cursus étudiant appartient à un autre site")
         }

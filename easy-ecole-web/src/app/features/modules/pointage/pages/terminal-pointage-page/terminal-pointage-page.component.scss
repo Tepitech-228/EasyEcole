@@ -7,7 +7,7 @@
   --pt-indigo: #4f46e5;
   --pt-turquoise: #4dd4c4;
   --pt-border: #e6ebf3;
-  --pt-success: #059669;
+  --pt-success: #52ac34;
   --pt-warn: #d97706;
 
   display: block;
@@ -1011,7 +1011,8 @@
 }
 
 .pointage-finance--result-warning,
-.pointage-finance--result-success {
+.pointage-finance--result-success,
+.pointage-finance--result-settled {
   border-color: rgba(255, 255, 255, 0.65);
   background: transparent;
 
@@ -1022,27 +1023,29 @@
 }
 
 .pointage-finance--result-settled {
-  border-color: rgba(37, 99, 235, 0.35);
-  background: #dbeafe;
-
   .pointage-finance-head {
-    border-color: rgba(37, 99, 235, 0.25);
-    h5 { color: #1e3a8a; }
+    border-color: rgba(255, 255, 255, 0.45);
+    h5 { color: #fff; }
   }
 
-  .pointage-finance-status { color: #1d4ed8; background: #eff6ff; }
+  .pointage-finance-status { color: #fff; background: #0066FF; }
 }
 
 .pointage-finance--result-warning .pointage-finance-status,
 .pointage-financial-status--warning {
-  color: #991b1b;
-  background: #fee2e2;
+  color: #fff;
+  background: #FF0000;
 }
 
 .pointage-finance--result-success .pointage-finance-status,
 .pointage-financial-status--success {
-  color: #166534;
-  background: #dcfce7;
+  color: #fff;
+  background: #00C853;
+}
+
+.pointage-financial-status--settled {
+  color: #fff;
+  background: #0066FF;
 }
 
 .pointage-finance-head {
@@ -1067,8 +1070,9 @@
   font-weight: 700;
 
   .material-symbols-outlined { font-size: 0.9rem; }
-  &.is-ok { color: #047857; background: #ecfdf5; }
-  &.is-late { color: #b91c1c; background: #fef2f2; }
+  &.is-ok { color: #fff; background: #00C853; }
+  &.is-late { color: #fff; background: #FF0000; }
+  &.is-settled { color: #fff; background: #0066FF; }
 }
 
 .pointage-finance-grid {

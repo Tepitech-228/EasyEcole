@@ -126,6 +126,63 @@ describe("ImputationService — priorisation inscription avant scolarite", () =>
     expect(resultat.surplus).toBeCloseTo(0, 2)
   })
 
+  it("does not allow a tuition payment type to skip unpaid inscription", async () => {
+    const inscription = creerEcheance({
+      id: 11,
+      type: 'inscription',
+      montant: 40000,
+    })
+    const octobre = creerEcheance({
+      id: 12,
+      type: 'scolarite',
+      numeroEcheance: 1,
+      montant: 45000,
+    })
+    mockEcheances = [octobre, inscription]
+
+    const resultat = await ImputationService.imputerPourUtilisateur(
+      4,
+      1,
+      45000,
+      mockTransaction as Transaction,
+      'scolarite',
+    )
+
+    expect(resultat.lignes.map(ligne => [ligne.echeanceId, ligne.montantImpute])).toEqual([
+      [11, 40000],
+      [12, 5000],
+    ])
+    expect(resultat.surplus).toBe(0)
+  })
+
+  it("applies a mixed payment in FIFO order instead of honoring its requested composition", async () => {
+    const inscription = creerEcheance({
+      id: 13,
+      type: 'inscription',
+      montant: 40000,
+    })
+    const octobre = creerEcheance({
+      id: 14,
+      type: 'scolarite',
+      numeroEcheance: 1,
+      montant: 45000,
+    })
+    mockEcheances = [octobre, inscription]
+
+    const resultat = await ImputationService.imputerPourUtilisateurParComposition(
+      5,
+      1,
+      [{ type: 'scolarite', montant: 45000 }],
+      mockTransaction as Transaction,
+    )
+
+    expect(resultat.lignes.map(ligne => [ligne.echeanceId, ligne.montantImpute])).toEqual([
+      [13, 40000],
+      [14, 5000],
+    ])
+    expect(resultat.surplus).toBe(0)
+  })
+
   it("limits a session allocation to the selected dossier", async () => {
     const targetDossier = { id: 2, statut: 'actif' } as any
     (DossierEtudiant.findAll as jest.Mock).mockResolvedValue([targetDossier])
@@ -547,7 +604,7 @@ describe("ImputationService — priorisation inscription avant scolarite", () =>
     expect(resultat.surplus).toBeCloseTo(0, 2)
   })
 
-  it("type 'inscription' soldé : le surplus n'impute pas sur la scolarité mais part au portefeuille", async () => {
+  it("keeps FIFO order even when inscription is selected after that fee is already paid", async () => {
     const echeanceInscription = creerEcheance({
       id: 10,
       type: 'inscription',
@@ -574,9 +631,8 @@ describe("ImputationService — priorisation inscription avant scolarite", () =>
       'inscription'
     )
 
-    // Aucune échéance d'inscription imputable → tout part au portefeuille
-    expect(resultat.lignes.length).toBe(0)
-    expect(resultat.surplus).toBeCloseTo(70000, 2)
-    expect(echeanceScolarite1.montantPaye).toBe(0)
+    expect(resultat.lignes.map(ligne => [ligne.echeanceId, ligne.montantImpute])).toEqual([[20, 60000]])
+    expect(resultat.surplus).toBeCloseTo(10000, 2)
+    expect(echeanceScolarite1.montantPaye).toBe(60000)
   })
 })

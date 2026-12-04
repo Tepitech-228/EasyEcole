@@ -48,6 +48,8 @@ interface SelectionMessageInput {
   source: SourceDiffusionVocale;
   referenceSource: string;
   date: Date;
+  numeroPassage?: number;
+  heurePassage?: string;
 }
 
 function dateOnly(value: Date | string | null | undefined): string | null {
@@ -65,6 +67,11 @@ function formatDate(value: Date | null): string {
   return value
     ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(value)
     : "";
+}
+
+function formatHeureVocale(value: string | undefined): string {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value || "");
+  return match ? `${match[1].padStart(2, "0")} heures ${match[2]}` : "";
 }
 
 function resteEcheance(echeance: Echeance): number {
@@ -87,27 +94,23 @@ function fallbackRecouvrement(situation: string, montantRestant: number, mois: s
 }
 
 function fallbackNormal(
-  situation: string,
   situationFinanciere: SituationFinanciere,
+  nom: string,
+  numeroPassage?: number,
+  heurePassage?: string,
 ): string {
-  const reste = formatMontant(situationFinanciere.resteAPayer);
-  const exigible = formatMontant(situationFinanciere.montantExigibleImpayé);
-  switch (situation) {
-    case "frais_inscription_impayes":
-      return `Vos frais d’inscription restent dus : ${formatMontant(situationFinanciere.resteInscriptionSession)}.`;
-    case "aucun_paiement":
-      return `Aucun paiement n’a été enregistré. Le montant exigible restant est de ${exigible}.`;
-    case "paiement_partiel":
-      return `Un paiement partiel est enregistré. Le solde total restant est de ${reste}.`;
-    case "en_retard":
-      return `Une ou plusieurs échéances sont en retard. Le montant exigible restant est de ${exigible}.`;
-    case "tres_en_retard":
-      return `Votre retard de paiement dépasse le seuil autorisé. Le montant exigible restant est de ${exigible}.`;
-    default:
-      return situationFinanciere.statutPointage === "bleu"
-        ? "Félicitations, votre dette enregistrée est entièrement soldée. Merci."
-        : "Félicitations, vous êtes à jour de vos échéances exigibles.";
-  }
+  const corps = situationFinanciere.statutPointage === "bleu"
+    ? "Vous êtes soldé, merci, il ne vous reste plus rien à payer."
+    : situationFinanciere.statutPointage === "vert"
+      ? "Vous êtes à jour, merci pour votre paiement."
+      : "Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.";
+  const heure = formatHeureVocale(heurePassage);
+  const entete = [
+    nom.trim(),
+    Number.isSafeInteger(numeroPassage) && Number(numeroPassage) > 0 ? `Passage N°${numeroPassage}` : "",
+    heure ? `il est ${heure}` : "",
+  ].filter(Boolean).join(", ");
+  return entete ? `${entete}. ${corps}` : corps;
 }
 
 export class ErreurMessageVocal extends Error {
@@ -282,11 +285,21 @@ export class MessageVocalService {
         date_limite: formatDate(dateLimite),
         frais_inscription: formatMontant(input.situationFinanciere.resteInscriptionSession),
       };
+      if (Number.isSafeInteger(input.numeroPassage) && Number(input.numeroPassage) > 0) {
+        variables.numero_passage = String(input.numeroPassage);
+      }
+      const heurePassage = formatHeureVocale(input.heurePassage);
+      if (heurePassage) variables.heure_passage = heurePassage;
       const contenu = modele
         ? rendreMessageVocal(modele.contenu, variables)
         : categorie === "recouvrement"
           ? fallbackRecouvrement(situation, montantRestantRecouvrement, moisRecouvrement)
-          : fallbackNormal(situation, input.situationFinanciere);
+          : fallbackNormal(
+            input.situationFinanciere,
+            `${input.prenoms.trim()} ${input.nom.trim()}`.trim(),
+            input.numeroPassage,
+            input.heurePassage,
+          );
       const diffusion = await DiffusionVocale.create({
         dossierEtudiantId: Number(input.dossier.id),
         messageVocalId: modele ? Number(modele.id) : null,

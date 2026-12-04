@@ -9,6 +9,7 @@ import { Utilisateur } from "../../auth/models/Utilisateur";
 import { CoursParticipant } from "../models/CoursParticipant";
 import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
 import { getSurveillantSiteId } from "../../../core/helpers/SurveillantSiteScope";
+import { Ecue } from "../models/Ecue";
 
 const coursSiteScope = (etablissementId: number): any[] => [
     { [Op.or]: [{ etablissementId }, { etablissementId: null }] },
@@ -201,8 +202,32 @@ export default class CoursController {
         // Un enseignant ne peut voir les participants que de ses propres cours
         if ((req as any).utilisateurRole == RolesUtilisateur.ENSEIGNANT) {
             const enseignant = await Enseignant.findOne({ where: { utilisateurId: (req as any).utilisateurId } });
-            if (!enseignant) {
+            if (!enseignant || !req.etablissementId) {
                 return res.status(403).json({ success: false, message: "Enseignant non trouvé" });
+            }
+            const cours = await Cours.findByPk(req.params.id, {
+                include: [{
+                    association: Cours.associations.classe,
+                    where: { etablissementId: req.etablissementId },
+                    required: false
+                }]
+            });
+            if (
+                !cours
+                || (
+                    Number(cours.etablissementId) !== Number(req.etablissementId)
+                    && Number(cours.classe?.etablissementId) !== Number(req.etablissementId)
+                )
+            ) {
+                return res.status(404).json({ success: false, message: "Cours non trouvé sur ce site" });
+            }
+            const estAffecteDirectement = Number(cours.enseignantId) === Number(enseignant.id);
+            const estAffecteAUneEcue = estAffecteDirectement || !!(await Ecue.findOne({
+                where: { coursId: cours.id, enseignantId: enseignant.id },
+                attributes: ['id']
+            }));
+            if (!estAffecteAUneEcue) {
+                return res.status(403).json({ success: false, message: "Vous n'êtes pas affecté à cette UE" });
             }
             options = {
                 where: { coursId: req.params.id },
@@ -212,11 +237,6 @@ export default class CoursController {
                         attributes: ['nom', 'prenoms', 'identifiant', 'email', 'contact', 'photoDeProfil'],
                         include: [Utilisateur.associations.apprenant],
                         required: true,
-                    },
-                    {
-                        association: CoursParticipant.associations.cours,
-                        where: { enseignantId: enseignant.id },
-                        required: true
                     },
                     CoursParticipant.associations.cursusApprenant
                 ]

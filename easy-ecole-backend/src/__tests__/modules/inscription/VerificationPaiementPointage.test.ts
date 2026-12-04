@@ -8,7 +8,7 @@ import SituationFinanciereService, {
 } from "../../../modules/inscription/services/SituationFinanciereService";
 import { VerificationPaiementService } from "../../../modules/inscription/services/VerificationPaiementService";
 
-const referenceDate = new Date(2026, 10, 29);
+const referenceDate = new Date(2026, 9, 29);
 
 function dossierPointage(montantScolarite: number, montantEcheance: number, montantPayeScolarite: number) {
   const echeances = [
@@ -34,7 +34,10 @@ function dossierPointage(montantScolarite: number, montantEcheance: number, mont
         numeroEcheance: index + 1,
         montant,
         montantPaye,
-        dateLimite: `2026-${String(10 + index > 12 ? 10 + index - 12 : 10 + index).padStart(2, "0")}-05`,
+        dateLimite: (() => {
+          const date = new Date(2026, 9 + index, 4);
+          return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+        })(),
         devise: "XAF",
         statut: montantPaye >= montant ? "paye" : montantPaye > 0 ? "partiel" : "impaye"
       };
@@ -70,14 +73,14 @@ function dossierAvecEcheancesPayees(
 }
 
 describe("statut financier au pointage", () => {
-  it("refuses green status when only the 40,000 F inscription is paid during échéance 2", () => {
+  it("refuses green status when only the 40,000 F inscription is paid during échéance 1", () => {
     const result = VerificationPaiementService.verifierDossier(
       dossierPointage(449999, 45000, 0),
       referenceDate
     );
 
     expect(result.statut).toBe("rouge");
-    expect(result.message).toBe("Tu n'es pas à jour.");
+    expect(result.message).toBe("Échéance(s) en retard : 45 000 FCFA restent dus.");
     expect(result.echeancesEnRetard).toBe(1);
   });
 
@@ -110,19 +113,18 @@ describe("statut financier au pointage", () => {
     );
 
     expect(m2.statut).toBe("rouge");
-    expect(m2.message).toBe("Tu n'es pas à jour.");
+    expect(m2.message).toBe("Échéance(s) en retard : 80 000 FCFA restent dus.");
     expect(settled).toEqual(expect.objectContaining({
       statut: "bleu",
       message: "Tu as tout soldé. Merci."
     }));
   });
 
-  it("applies the 17:00 deadline before making tuition échéance 1 due", () => {
+  it("makes tuition échéance 1 due on the 4th", () => {
     const dossier = dossierPointage(449999, 45000, 0);
 
-    expect(VerificationPaiementService.verifierDossier(dossier, new Date(2026, 9, 5, 16, 59)).statut).toBe("vert");
-    expect(VerificationPaiementService.verifierDossier(dossier, new Date(2026, 10, 5, 16, 59)).statut).toBe("vert");
-    expect(VerificationPaiementService.verifierDossier(dossier, new Date(2026, 10, 5, 17, 0)).statut).toBe("rouge");
+    expect(VerificationPaiementService.verifierDossier(dossier, new Date(2026, 9, 3, 23, 59)).statut).toBe("vert");
+    expect(VerificationPaiementService.verifierDossier(dossier, new Date(2026, 9, 4, 0, 0)).statut).toBe("rouge");
   });
 
   it("TEST 1: marks Kossi blue when every installment is paid", () => {
@@ -132,132 +134,130 @@ describe("statut financier au pointage", () => {
     );
 
     expect(situation.statutPointage).toBe("bleu");
-    const message = formaterMessagePointage(situation, "Kossi AGBEKO", "2ème année", "08:15");
+    const message = formaterMessagePointage(situation, "Kossi AGBEKO", "2ème année", "08:15", false, 1);
     expect(message).toBe(
-      "🔵 Félicitations Kossi AGBEKO - 2ème année, vous avez tout soldé. Merci. Pour info, passer à la comptabilité pour récupérer votre quitus.\nPassage : 08h15"
+      "Kossi AGBEKO, Passage N°1, il est 08 heures 15. Vous êtes soldé, merci, il ne vous reste plus rien à payer."
     );
   });
 
-  it("TEST 2: keeps Ama green and reports the 25,000 F balance due on December 5", () => {
+  it("TEST 2: keeps Ama green before the 4th and reports the 25,000 F balance", () => {
     const situation = SituationFinanciereService.calculer(
       dossierAvecEcheancesPayees(449999, 45000, [45000, 20000]),
-      new Date(2026, 10, 20)
+      new Date(2026, 10, 3)
     );
 
     expect(situation.statutPointage).toBe("vert");
     expect(situation.prochaineEcheance).toEqual(expect.objectContaining({
       numeroEcheance: 2,
       montant: 25000,
-      dateLimite: new Date(2026, 11, 5, 17)
+      dateLimite: new Date(2026, 10, 4)
     }));
-    expect(formaterMessagePointage(situation, "Ama MENSAH", "1ère année", "08:15"))
-      .toBe("🟢 Bravo Ama MENSAH - 1ère année, vous êtes à jour.\nProchaine échéance : Échéance 2 - 25 000 F avant le 5 Décembre à 17h.\nPassage : 08h15");
+    expect(formaterMessagePointage(situation, "Ama MENSAH", "1ère année", "08:15", false, 1))
+      .toBe("Ama MENSAH, Passage N°1, il est 08 heures 15. Vous êtes à jour, merci pour votre paiement.");
   });
 
-  it("TEST 3: marks Yao red on December 10 when installment 1 and later installments are unpaid", () => {
+  it("TEST 3: marks Yao red on December 10 when the first three installments remain unpaid", () => {
     const situation = SituationFinanciereService.calculer(
       dossierAvecEcheancesPayees(549999, 55000, []),
       new Date(2026, 11, 10)
     );
 
     expect(situation.statutPointage).toBe("rouge");
-    expect(situation.montantRetard).toBe(110000);
+    expect(situation.montantRetard).toBe(165000);
     expect(situation.messagePointage)
-      .toBe("Tu n'es pas à jour.");
+      .toBe("Très en retard : 165 000 FCFA restent dus.");
     expect(formaterMessagePointage(situation, "Yao KOFFI", "3ème année"))
-      .toBe("🔴 Yao KOFFI - 3ème année, vous n'êtes pas à jour, veuillez passer à la banque régularisez votre situation financière.\nPour info, passer à la surveillance.");
+      .toBe("Yao KOFFI. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.");
   });
 
-  it("TEST 4: keeps Aïcha green on November 30 with installment 2 due December 5", () => {
+  it("TEST 4: keeps Aïcha green before installment 2 is due on November 4", () => {
     const situation = SituationFinanciereService.calculer(
       dossierAvecEcheancesPayees(449999, 45000, [45000]),
-      new Date(2026, 10, 30)
+      new Date(2026, 10, 3)
     );
 
     expect(situation.statutPointage).toBe("vert");
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(2);
-    expect(situation.prochaineEcheance?.dateLimite).toEqual(new Date(2026, 11, 5, 17));
+    expect(situation.prochaineEcheance?.dateLimite).toEqual(new Date(2026, 10, 4));
     expect(formaterMessagePointage(situation, "Aïcha DIALLO", "1ère année"))
-      .toContain("Prochaine échéance : Échéance 2 - 45 000 F avant le 5 Décembre à 17h.");
+      .toBe("Aïcha DIALLO. Vous êtes à jour, merci pour votre paiement.");
   });
 
-  it("TEST 5: still keeps Aïcha green on December 4 before the 17:00 deadline", () => {
+  it("TEST 5: makes Aïcha red on installment 2's deadline", () => {
     const situation = SituationFinanciereService.calculer(
       dossierAvecEcheancesPayees(449999, 45000, [45000]),
-      new Date(2026, 11, 4)
+      new Date(2026, 10, 4)
     );
 
-    expect(situation.statutPointage).toBe("vert");
+    expect(situation.statutPointage).toBe("rouge");
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(2);
     expect(formaterMessagePointage(situation, "Aïcha DIALLO", "1ère année"))
-      .toContain("Prochaine échéance : Échéance 2 - 45 000 F avant le 5 Décembre à 17h.");
+      .toBe("Aïcha DIALLO. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.");
   });
 
-  it("TEST 6: keeps Jean green at 09:00 on December 5 when only installment 2 is due", () => {
+  it("TEST 6: keeps Jean green at 09:00 before installment 2's deadline", () => {
     const situation = SituationFinanciereService.calculer(
       dossierAvecEcheancesPayees(449999, 45000, [45000]),
-      new Date(2026, 11, 5, 9)
+      new Date(2026, 10, 3, 9)
     );
 
     expect(situation.statutPointage).toBe("vert");
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(2);
-    expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "09:00"))
-      .toContain("Passage : 09h00");
+    expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "09:00", false, 1))
+      .toBe("Jean KOUASSI, Passage N°1, il est 09 heures 00. Vous êtes à jour, merci pour votre paiement.");
   });
 
-  it("TEST 7: marks Jean red at 18:00 on December 5 when installment 2 is unpaid", () => {
+  it("TEST 7: marks Jean red at 18:00 on installment 2's deadline", () => {
     const situation = SituationFinanciereService.calculer(
       dossierAvecEcheancesPayees(449999, 45000, [45000]),
-      new Date(2026, 11, 5, 18)
+      new Date(2026, 10, 4, 18)
     );
 
     expect(situation.statutPointage).toBe("rouge");
     expect(situation.montantRetard).toBe(45000);
-    expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "18:00"))
-      .toContain("Passage : 18h00");
+    expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "18:00", false, 2))
+      .toBe("Jean KOUASSI, Passage N°2, il est 18 heures 00. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.");
   });
 
   it("TEST 8: marks Marie red on December 8 when installment 2 remains unpaid", () => {
     const situation = SituationFinanciereService.calculer(
       dossierAvecEcheancesPayees(449999, 45000, [45000]),
-      new Date(2026, 11, 8)
+      new Date(2026, 10, 8)
     );
 
     expect(situation.statutPointage).toBe("rouge");
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(2);
     expect(situation.montantRetard).toBe(45000);
     expect(formaterMessagePointage(situation, "Marie ADJO", "1ère année"))
-      .toContain("🔴 Marie ADJO - 1ère année, vous n'êtes pas à jour");
+      .toContain("Marie ADJO. Vous n'êtes pas à jour");
   });
 
   it("TEST 9: returns Jean to green after installment 2 is paid at 14:32 on December 5", () => {
     const situation = SituationFinanciereService.calculer(
       dossierAvecEcheancesPayees(449999, 45000, [45000, 45000]),
-      new Date(2026, 11, 5, 14, 32)
+      new Date(2026, 10, 4, 14, 32)
     );
 
     expect(situation.statutPointage).toBe("vert");
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(3);
-    expect(situation.prochaineEcheance?.dateLimite).toEqual(new Date(2027, 0, 5, 17));
-    expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "14:32"))
-      .toContain("Prochaine échéance : Échéance 3 - 45 000 F avant le 5 Janvier à 17h.");
-    expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "14:32"))
-      .toContain("Passage : 14h32");
+    expect(situation.prochaineEcheance?.dateLimite).toEqual(new Date(2026, 11, 4));
+    expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "14:32", false, 2))
+      .toBe("Jean KOUASSI, Passage N°2, il est 14 heures 32. Vous êtes à jour, merci pour votre paiement.");
   });
 
-  it("TEST 10: reports installment 3 in January for Paul on December 20", () => {
+  it("TEST 10: reports installment 3 due in December for Paul on November 20", () => {
     const situation = SituationFinanciereService.calculer(
       dossierAvecEcheancesPayees(449999, 45000, [45000, 45000]),
-      new Date(2026, 11, 20)
+      new Date(2026, 10, 20)
     );
 
     expect(situation.statutPointage).toBe("vert");
     expect(situation.prochaineEcheance).toEqual(expect.objectContaining({
       numeroEcheance: 3,
       montant: 45000,
-      dateLimite: new Date(2027, 0, 5, 17)
+      dateLimite: new Date(2026, 11, 4)
     }));
     expect(formaterMessagePointage(situation, "Paul AYITE", "1ère année"))
-      .toContain("Prochaine échéance : Échéance 3 - 45 000 F avant le 5 Janvier à 17h.");
+      .toBe("Paul AYITE. Vous êtes à jour, merci pour votre paiement.");
   });
 });

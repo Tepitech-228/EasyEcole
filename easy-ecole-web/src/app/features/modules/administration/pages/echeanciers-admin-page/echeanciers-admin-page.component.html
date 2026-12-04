@@ -19,7 +19,7 @@
 
   <section class="mb-8 rounded-lg border border-gray-100 bg-white p-6 shadow-sm">
     <h2 class="mb-1 text-lg font-semibold text-gray-900">{{ selectedId ? 'Modifier l’échéancier' : 'Créer un échéancier' }}</h2>
-    <p class="mb-6 text-sm text-gray-500">Les montants sont enregistrés en FCFA. Une modification crée une nouvelle version; les affectations et paiements antérieurs restent inchangés.</p>
+    <p class="mb-6 text-sm text-gray-500">Les montants sont enregistrés en FCFA. Les mensualités 1 à 9 sont calculées depuis le total, et la 10e ajuste le reste exact. Après une modification, utilisez « Affecter » pour appliquer les nouveaux tarifs aux dossiers existants sans effacer les paiements enregistrés.</p>
 
     <form [formGroup]="form" (ngSubmit)="enregistrer()" class="grid grid-cols-1 gap-4 md:grid-cols-3">
       <label class="block text-sm font-medium text-gray-700 md:col-span-2">
@@ -54,51 +54,53 @@
       </label>
     </form>
 
-    <div class="mt-8 flex flex-wrap items-end gap-3">
-      <label class="block text-sm font-medium text-gray-700">
-        Ajouter un mois
-        <input type="month" [formControl]="monthControl" class="mt-1 block rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
-      </label>
-      <button type="button" (click)="ajouterMois()" class="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Ajouter le mois</button>
-    </div>
+    <div class="mt-8 space-y-6">
+      <div *ngFor="let niveau of niveaux" class="rounded-lg border border-gray-200 p-4">
+        <div class="mb-4 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h3 class="font-semibold text-gray-900">{{ niveau.libelle }}</h3>
+            <p class="text-xs text-gray-500">10 mois consécutifs · échéance le 04 du mois suivant</p>
+          </div>
+          <label class="block text-sm font-medium text-gray-700">
+            Mois de début
+            <input type="month" [value]="moisDebutParNiveau[niveauKey(niveau)] || ''"
+              (change)="changerMoisDebut(niveauKey(niveau), $any($event.target).value)"
+              class="mt-1 block rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+          </label>
+          <label class="block text-sm font-medium text-gray-700">
+            Total scolarité (FCFA)
+            <input type="number" min="0" step="1" [value]="totauxScolarite[niveauKey(niveau)] ?? 0"
+              (input)="totalScolariteChange(niveauKey(niveau), $any($event.target).value)"
+              class="mt-1 block w-44 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+          </label>
+        </div>
 
-    <div *ngIf="months.length" class="mt-6 overflow-x-auto rounded-lg border border-gray-200">
-      <table class="min-w-full divide-y divide-gray-200">
-        <thead class="bg-gray-50">
-          <tr>
-            <th class="sticky left-0 bg-gray-50 px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Niveau</th>
-            <th *ngFor="let month of months" class="min-w-36 px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">
-              {{ month }}
-              <button type="button" (click)="retirerMois(month)" class="ml-2 text-red-600" aria-label="Retirer ce mois">×</button>
-            </th>
-            <th class="px-4 py-3 text-right text-xs font-medium uppercase text-gray-500">Total</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-gray-200 bg-white">
-          <tr *ngFor="let niveau of niveaux">
-            <th class="sticky left-0 bg-white px-4 py-3 text-left text-sm font-medium text-gray-900">{{ niveau.libelle }}</th>
-            <td *ngFor="let month of months" class="px-4 py-3">
-              <input type="number" min="0" step="1" [value]="montants[niveauKey(niveau)]?.[month] ?? 0"
-                (input)="montantChange(niveauKey(niveau), month, $any($event.target).value)"
-                class="w-32 rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-                [attr.aria-label]="'Montant ' + niveau.libelle + ' ' + month">
-            </td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm font-semibold text-gray-900">{{ formatMontant(totalNiveau(niveauKey(niveau))) }}</td>
-          </tr>
-          <tr class="bg-gray-50">
-            <th class="px-4 py-3 text-left text-xs font-medium uppercase text-gray-500">Dates du mois</th>
-            <td *ngFor="let month of months" class="px-4 py-3">
-              <label class="block text-xs text-gray-500">Limite
-                <input type="date" [(ngModel)]="datesLimites[month]" [ngModelOptions]="{standalone: true}" class="mt-1 block w-36 rounded-md border-gray-300 text-xs shadow-sm">
-              </label>
-              <label class="mt-2 block text-xs text-gray-500">Recouvrement
-                <input type="date" [(ngModel)]="datesRecouvrement[month]" [ngModelOptions]="{standalone: true}" class="mt-1 block w-36 rounded-md border-gray-300 text-xs shadow-sm">
-              </label>
-            </td>
-            <td></td>
-          </tr>
-        </tbody>
-      </table>
+        <div *ngIf="moisPourNiveau(niveau.id).length" class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th *ngFor="let month of moisPourNiveau(niveau.id)" class="min-w-40 px-3 py-3 text-left text-xs font-medium uppercase text-gray-500">
+                  {{ month }}
+                  <span class="mt-1 block normal-case">Limite : {{ dateLimitePourMois(month) }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200 bg-white">
+              <tr>
+                <td *ngFor="let month of moisPourNiveau(niveau.id); let index = index" class="px-3 py-3">
+                  <span class="block text-xs text-gray-500">Montant (FCFA)</span>
+                  <strong class="mt-1 block text-sm text-gray-900">{{ formatMontant(montantMensuelNiveau(niveauKey(niveau), index)) }}</strong>
+                  <label class="mt-2 block text-xs text-gray-500">Recouvrement (facultatif)
+                    <input type="date" [value]="datesRecouvrement[cleRecouvrement(niveau.id, month)] || ''"
+                      (input)="changerDateRecouvrement(niveau.id, month, $any($event.target).value)"
+                      class="mt-1 block w-36 rounded-md border-gray-300 text-xs shadow-sm">
+                  </label>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
     <p *ngIf="!niveaux.length" class="mt-4 text-sm text-amber-700">Aucun niveau académique n’est enregistré. Ajoutez d’abord les niveaux dans le référentiel existant.</p>
 

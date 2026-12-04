@@ -47,6 +47,12 @@ function estMoisValide(value: string): boolean {
   return true;
 }
 
+function dateLimiteDuMois(moisConcerne: string): string {
+  const [year, month] = moisConcerne.split("-").map(Number);
+  const date = new Date(year, month, 4);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-04`;
+}
+
 function montantValide(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0;
 }
@@ -61,6 +67,19 @@ function dateOnlyText(value: Date | string | null | undefined): string {
   return value instanceof Date && !Number.isNaN(value.getTime())
     ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
     : "";
+}
+
+function moisEcheanceExistante(echeance: Echeance): string {
+  const moisConcerne = String(echeance.moisConcerne || "");
+  if (echeance.echeancierAffectationId && estMoisValide(moisConcerne)) return moisConcerne;
+
+  const dateLimite = dateOnlyText(echeance.dateLimite);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateLimite)) {
+    const [year, month] = dateLimite.split("-").map(Number);
+    const moisPaiement = new Date(year, month - 2, 1);
+    return `${moisPaiement.getFullYear()}-${String(moisPaiement.getMonth() + 1).padStart(2, "0")}`;
+  }
+  return estMoisValide(moisConcerne) ? moisConcerne : "";
 }
 
 export function validerConfigurationEcheancier(value: unknown): ConfigurationEcheancierEntree {
@@ -104,8 +123,8 @@ export function validerConfigurationEcheancier(value: unknown): ConfigurationEch
     if (!Number.isSafeInteger(niveauEtudeId) || niveauEtudeId <= 0) throw new ErreurEcheancier("Niveau académique invalide.");
     if (!estMoisValide(moisConcerne)) throw new ErreurEcheancier("Mois invalide (format attendu : AAAA-MM).");
     if (!montantValide(montant)) throw new ErreurEcheancier("Chaque montant mensuel doit être un montant FCFA entier positif ou nul.");
-    if (!estDateValide(dateLimite) || dateLimite.slice(0, 7) !== moisConcerne || dateLimite < dateDebut) {
-      throw new ErreurEcheancier("La date limite doit être valide, postérieure au début et dans le mois concerné.");
+    if (!estDateValide(dateLimite) || dateLimite !== dateLimiteDuMois(moisConcerne) || dateLimite < dateDebut) {
+      throw new ErreurEcheancier("La date limite doit être le 04 du mois suivant le mois concerné.");
     }
     if (dateRecouvrement === undefined ||
         (dateRecouvrement !== null && (!estDateValide(dateRecouvrement) || dateRecouvrement.slice(0, 7) !== moisConcerne))) {
@@ -350,55 +369,58 @@ export class EcheancierService {
           affecteParId: acteurId,
         }, { transaction });
         affectationsCreees += 1;
-        const affectationIds = affectationsExistantes.map(item => Number(item.id));
-        const echeancesExistantes = affectationIds.length > 0
-          ? await Echeance.findAll({
-            where: {
-              dossierEtudiantId: dossier.id,
-              echeancierAffectationId: { [Op.in]: affectationIds },
-            },
-            transaction,
-            lock: transaction.LOCK.UPDATE,
-          })
-          : [];
+        const echeancesExistantes = await Echeance.findAll({
+          where: { dossierEtudiantId: dossier.id },
+          transaction,
+          lock: transaction.LOCK.UPDATE,
+        });
         const today = dateOnlyText(new Date());
         const monthsExistants = new Set(echeancesExistantes
           .filter(item => item.type === "scolarite")
-          .map(item => String(item.moisConcerne || "")));
+          .map(moisEcheanceExistante));
         const lignesParMois = new Map(lignesNiveau.map((ligne, index) => [ligne.moisConcerne, { ligne, index }]));
         const inscriptionExiste = echeancesExistantes.some(item => item.type === "inscription");
+        const dateInscription = dateOnlyDate(dossier.dateCreation || dossier.createdAt || echeancier.dateDebut);
 
         for (const ancienne of echeancesExistantes) {
+          if (ancienne.type !== "inscription" && ancienne.type !== "scolarite") continue;
           const dateLimite = dateOnlyText(ancienne.dateLimite);
           const dateRecouvrement = dateOnlyText(ancienne.dateRecouvrement);
-          if (Number(ancienne.montantPaye || 0) > 0 || ancienne.montantOriginal != null ||
-              dateLimite <= today || (dateRecouvrement && dateRecouvrement <= today)) continue;
+          if (ancienne.montantOriginal != null) continue;
+          const historique = Number(ancienne.montantPaye || 0) > 0 ||
+            dateLimite <= today || (dateRecouvrement && dateRecouvrement <= today);
           if (ancienne.type === "inscription") {
             if (Number(echeancier.montantInscription) <= 0) {
-              await ancienne.destroy({ transaction });
-              echeancesRetirees += 1;
+              if (!historique) {
+                await ancienne.destroy({ transaction });
+                echeancesRetirees += 1;
+              }
             } else {
-              await ancienne.update({
-                echeancierAffectationId: affectation.id,
+              const miseAJour: Record<string, unknown> = {
                 montant: Number(echeancier.montantInscription),
-                dateLimite: echeancier.dateDebut,
+                dateLimite: dateInscription,
                 dateRecouvrement: null,
-              }, { transaction });
+              };
+              if (!historique) miseAJour.echeancierAffectationId = affectation.id;
+              await ancienne.update(miseAJour, { transaction });
               echeancesActualisees += 1;
             }
             continue;
           }
-          const configuration = lignesParMois.get(String(ancienne.moisConcerne || ""));
+          const moisAncien = moisEcheanceExistante(ancienne);
+          const configuration = lignesParMois.get(moisAncien);
           if (!configuration) {
+            if (historique) continue;
             await ancienne.destroy({ transaction });
-            monthsExistants.delete(String(ancienne.moisConcerne || ""));
+            monthsExistants.delete(moisAncien);
             echeancesRetirees += 1;
             continue;
           }
           await ancienne.update({
-            echeancierAffectationId: affectation.id,
+            ...(!historique ? { echeancierAffectationId: affectation.id } : {}),
             numeroEcheance: configuration.index + 1,
             montant: Number(configuration.ligne.montant),
+            moisConcerne: configuration.ligne.moisConcerne,
             dateLimite: dateOnlyDate(configuration.ligne.dateLimite),
             dateRecouvrement: configuration.ligne.dateRecouvrement
               ? dateOnlyDate(configuration.ligne.dateRecouvrement)
@@ -415,7 +437,7 @@ export class EcheancierService {
             numeroEcheance: 1,
             montant: Number(echeancier.montantInscription),
             devise: "XAF",
-            dateLimite: echeancier.dateDebut,
+            dateLimite: dateInscription,
             dateRecouvrement: null,
             statut: "impaye",
             moisConcerne: "inscription",

@@ -29,6 +29,10 @@ export class BulletinService {
     return this.http.post<any[]>(`${this.apiUrl}/generer`, body);
   }
 
+  regenererUn(id: number): Observable<any> {
+    return this.http.post<any>(`${this.apiUrl}/${id}/regenerer`, {});
+  }
+
   update(id: number, data: any): Observable<any> {
     return this.http.put<any>(`${this.apiUrl}/${id}`, data);
   }

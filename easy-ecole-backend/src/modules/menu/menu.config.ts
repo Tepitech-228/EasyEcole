@@ -121,6 +121,8 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                 items: [
                     // ── Notes & Bulletins ──
                     { label: 'Bulletins', route: '/bulletins', icon: 'badge', permissionKey: 'menu.evaluations.bulletins', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ENSEIGNANT, RolesUtilisateur.APPRENANT, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL] },
+                    { label: 'Procès-verbaux de notes', route: '/bulletins/pv-notes', icon: 'description', permissionKey: 'menu.evaluations.pv-notes', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ENSEIGNANT, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL] },
+                    { label: 'Suivi des saisies', route: '/bulletins/suivi-saisie', icon: 'fact_check', permissionKey: 'menu.evaluations.suivi-saisie', allowedRoles: [RolesUtilisateur.SUPERVISEUR_GENERAL], roleRestricted: true },
                     { label: 'Moyennes', route: '/bulletins/moyennes', icon: 'calculate', permissionKey: 'menu.evaluations.moyennes', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ENSEIGNANT, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL] },
                     { label: 'Audit notes', route: '/bulletins/audit-notes', icon: 'history', permissionKey: 'menu.evaluations.audit', allowedRoles: [RolesUtilisateur.ADMIN] },
                     { label: 'Paramètres notation', route: '/bulletins/parametres-notation', icon: 'table_chart', permissionKey: 'menu.evaluations.parametres-notation', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
@@ -587,6 +589,26 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                     { label: 'Audits', route: '/qualite/audits', icon: 'fact_check', permissionKey: 'menu.qualite.audits' },
                     { label: 'Revues direction', route: '/qualite/revues-direction', icon: 'assignment', permissionKey: 'menu.qualite.revues-direction' },
                     { label: 'Enquêtes satisfaction', route: '/qualite/enquetes-satisfaction', icon: 'poll', permissionKey: 'menu.qualite.enquetes' },
+                ]
+            },
+        ]
+    },
+    {
+        label: 'Santé',
+        icon: 'medical_services',
+        groups: [
+            {
+                label: 'Infirmerie',
+                icon: 'medical_information',
+                items: [
+                    { label: 'Suivi des étudiants', route: '/sante/infirmier', icon: 'clinical_notes', permissionKey: 'menu.sante.infirmerie' },
+                ]
+            },
+            {
+                label: 'Mon dossier',
+                icon: 'health_and_safety',
+                items: [
+                    { label: 'Mon suivi santé', route: '/sante/mon-suivi', icon: 'health_and_safety', allowedRoles: [RolesUtilisateur.APPRENANT, RolesUtilisateur.PARENT], roleRestricted: true },
                 ]
             },
         ]

@@ -211,6 +211,25 @@ router
     .get('/statistics/count', [AuthInstitution], ApprenantController.getCount)
     /**
      * @openapi
+     * /auth/apprenants/qr-codes/mon-qr:
+     *   get:
+     *     tags: [Apprenants]
+     *     summary: Télécharger le QR code de l'étudiant connecté
+     *     security:
+     *       - bearerAuth: []
+     *     responses:
+     *       200:
+     *         description: Image PNG du QR code étudiant
+     *       401:
+     *         description: Non authentifié
+     *       403:
+     *         description: Accès réservé à l'étudiant
+     *       404:
+     *         description: Profil étudiant non trouvé
+     */
+    .get('/qr-codes/mon-qr', [Authenticate], ApprenantController.getMonQrCode)
+    /**
+     * @openapi
      * /auth/apprenants/qr-codes/{fileName}:
      *   get:
      *     tags: [Apprenants]

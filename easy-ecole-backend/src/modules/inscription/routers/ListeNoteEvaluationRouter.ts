@@ -80,6 +80,7 @@ router
     .post('/:id/debloquer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.debloquerSaisie)
     .post('/:id/cloturer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.cloturerDefinitivement)
     .post('/:id/prolonger', [AuthSuperviseurGeneral], ListeNoteEvaluationController.prolongerDelai)
+    .post('/:id/ouvrir-correction', [AuthSuperviseurGeneral], ListeNoteEvaluationController.ouvrirFenetreCorrection)
     .get('/:id/audit', [AuthSuperviseurGeneral], ListeNoteEvaluationController.getAudit)
 
 /**

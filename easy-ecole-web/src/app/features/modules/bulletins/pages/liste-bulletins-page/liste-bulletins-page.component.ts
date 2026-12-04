@@ -12,6 +12,7 @@ import { BaseComponentClass } from 'src/app/core/base-component-class';
 import { Router } from '@angular/router';
 import { DossierNode, BatchAction } from 'src/app/shared/components/dossier-view/dossier-view.component';
 import { combineLatest } from 'rxjs';
+import { ToastService } from 'src/app/core/services/toast.service';
 
 @Component({
   selector: 'app-liste-bulletins-page',
@@ -56,6 +57,7 @@ export class ListeBulletinsPageComponent extends BaseComponentClass implements O
   batchActions: BatchAction[] = [
     { label: 'Consulter', color: 'blue', action: 'consulter', icon: 'visibility' }
   ];
+  itemActions: BatchAction[] = [];
 
   constructor(
     private bulletinService: BulletinService,
@@ -64,11 +66,18 @@ export class ListeBulletinsPageComponent extends BaseComponentClass implements O
     private parcoursService: ParcoursService,
     private sessionService: SessionService,
     private router: Router,
+    private toastService: ToastService,
   ) {
     super();
   }
 
   ngOnInit() {
+    if (this.rolesValue.isInstitution || this.rolesValue.isAdmin) {
+      this.itemActions = [
+        { label: 'Régénérer', color: 'orange', action: 'regenerer', icon: 'refresh' }
+      ];
+    }
+
     if (this.rolesValue.isApprenant) {
       this.router.navigate(['/bulletins/mon-releve']);
       return;
@@ -194,6 +203,22 @@ export class ListeBulletinsPageComponent extends BaseComponentClass implements O
   onItemAction(event: { item: any; action: string }): void {
     if (event.action === 'consulter') {
       this.router.navigate(['/bulletins', event.item.id]);
+      return;
+    }
+    if (event.action === 'regenerer' && (this.rolesValue.isInstitution || this.rolesValue.isAdmin)) {
+      const confirmed = window.confirm(
+        'Régénérer le bulletin de cet étudiant ? S’il est publié, il repassera en brouillon et devra être republié.'
+      );
+      if (!confirmed) return;
+      this.bulletinService.regenererUn(Number(event.item.id)).subscribe({
+        next: (res) => {
+          this.toastService.success(res?.message || 'Bulletin régénéré. Une nouvelle publication est requise.');
+          this.charger();
+        },
+        error: (error) => {
+          this.toastService.error(error?.error?.message || 'Le bulletin n’a pas pu être régénéré.');
+        }
+      });
     }
   }
 

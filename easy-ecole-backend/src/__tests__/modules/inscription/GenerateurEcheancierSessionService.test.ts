@@ -19,6 +19,7 @@ describe('GenerateurEcheancierSessionService', () => {
     expect(premiere.numeroEcheance).toBe(1)
     expect(datePremiereEcheanceDepuisSession(dateDebut).getMonth()).toBe(8)
     expect(premiere.dateLimite.getMonth()).toBe(8)
+    expect(premiere.dateLimite.getDate()).toBe(4)
     expect(premiere.montant).toBe(1000)
   })
 
@@ -42,5 +43,11 @@ describe('GenerateurEcheancierSessionService', () => {
     }
 
     expect(echeanceEstEnRetard(echeance.dateLimite, echeance.statut)).toBe(true)
+  })
+
+  it('considère une échéance due dès le début de sa date limite', () => {
+    const today = new Date()
+    const echeanceDuJour = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    expect(echeanceEstEnRetard(echeanceDuJour, 'impaye')).toBe(true)
   })
 })

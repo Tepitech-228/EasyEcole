@@ -43,6 +43,7 @@ import {
 } from "../services/BordereauNumeroUniciteService";
 import { creerHandlersAffectationBordereau } from "../controllers/BordereauAffectationController";
 import HikvisionEnrollmentService from "../services/HikvisionEnrollmentService";
+import { ApprenantQrCodeService } from "../../auth/services/ApprenantQrCodeService";
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { EmailSender } from "../../../core/helpers/EmailSender";
 import { DocGenGeneratorService } from "../../docgen/services/DocGenGeneratorService";
@@ -964,44 +965,21 @@ router.post('/bordereaux/:id/imputation-preview', [AuthEsacompta, CheckPermissio
       montantScolariteSession = resultat.lignes
         .filter(ligne => ligne.type === 'scolarite')
         .reduce((total, ligne) => total + ligne.montantImpute, 0)
-    } else if (imputationType) {
+    } else {
       resultat = await ImputationService.simulerPourUtilisateur(
         bordereau.utilisateurId,
         montant,
         undefined,
-        imputationType,
+        undefined,
         bordereauSiteScopeId,
         contexteFrais.dossierCible?.id
       )
-    } else {
-      const [inscriptionPreview, scolaritePreview] = await Promise.all([
-        montantInscriptionSession > 0
-          ? ImputationService.simulerPourUtilisateur(
-              bordereau.utilisateurId,
-              montantInscriptionSession,
-              undefined,
-              'inscription',
-              bordereauSiteScopeId,
-              contexteFrais.dossierCible?.id
-            )
-          : Promise.resolve({ lignes: [], surplus: 0 }),
-        montantScolariteSession > 0
-          ? ImputationService.simulerPourUtilisateur(
-              bordereau.utilisateurId,
-              montantScolariteSession,
-              undefined,
-              'scolarite',
-              bordereauSiteScopeId,
-              contexteFrais.dossierCible?.id
-            )
-          : Promise.resolve({ lignes: [], surplus: 0 }),
-      ])
-      resultat = {
-        bordereauId: 0,
-        montantDisponible: montant,
-        lignes: [...inscriptionPreview.lignes, ...scolaritePreview.lignes],
-        surplus: inscriptionPreview.surplus + scolaritePreview.surplus,
-      }
+      montantInscriptionSession = resultat.lignes
+        .filter(ligne => ligne.type === 'inscription')
+        .reduce((total, ligne) => total + ligne.montantImpute, 0)
+      montantScolariteSession = resultat.lignes
+        .filter(ligne => ligne.type === 'scolarite')
+        .reduce((total, ligne) => total + ligne.montantImpute, 0)
     }
     const montantPayeCumul = resultat.montantPayeCumul ?? Math.round(
       contexteFrais.dejaPayeInscription + contexteFrais.dejaPayeScolarite + montant
@@ -2086,10 +2064,11 @@ router.put('/bordereaux/:id/saisir', [AuthEsacompta, CheckPermission('action.fin
           transaction,
           {
             ignorerVerifFrais: estPremierBordereau,
-            // Règle métier : l'étudiant n'est "créé" (matricule définitif, cursus,
-            // cours, carte) qu'après la validation FINALE du comité. À ce stade on
-            // prépare uniquement le socle financier (dossier, échéanciers, snapshot).
-            pedagogieDifferee: estPremierBordereau
+            // Le matricule définitif, l'admission et la carte restent au comité.
+            // Pour le présentiel, le cursus et les UE sont toutefois ouverts dès
+            // le premier recouvrement afin que l'étudiant accède à ses pages.
+            pedagogieDifferee: estPremierBordereau,
+            creerCursusAnticipe: estPremierBordereau && demandePipeline?.modeFormation === 'presentiel',
           }
         )
       } catch (dossierError: any) {
@@ -2182,15 +2161,6 @@ router.put('/bordereaux/:id/saisir', [AuthEsacompta, CheckPermission('action.fin
       }
     } catch (paiementError: any) {
       console.error("Erreur création paiement (non bloquante):", paiementError?.message || paiementError)
-    }
-
-    if ((bordereauType === 'scolarite' || bordereauType === 'inscription') && bordereau.echeanceId) {
-      const echeance = await Echeance.findByPk(bordereau.echeanceId, { transaction })
-      if (echeance && echeance.statut !== 'paye') {
-        echeance.statut = 'paye'
-        echeance.datePaiement = bordereau.datePaiement || new Date()
-        await echeance.save({ transaction })
-      }
     }
 
     // Quitus de scolarité (PDF + GED + email étudiant), idempotent
@@ -2287,6 +2257,13 @@ router.put('/bordereaux/:id/saisir', [AuthEsacompta, CheckPermission('action.fin
 
     // ── Email N°2 : transmission du dossier au comité de validation ──
     if (premiereEtapeValidee && demandePipeline) {
+      try {
+        await ApprenantQrCodeService.genererEtEnvoyer(Number(bordereau.utilisateurId))
+      } catch (qrError) {
+        console.error(`[QR] Génération/envoi impossible après le premier recouvrement pour l'étudiant ${bordereau.utilisateurId}:`, qrError)
+        avertissements.push("Le paiement est validé, mais le QR étudiant n'a pas pu être envoyé par email.")
+      }
+
       if (demandePipeline.matriculeEtudiant) {
         const etablissementId = Number(demandePipeline.etablissementId ?? bordereau.etablissementId)
         if (Number.isSafeInteger(etablissementId) && etablissementId > 0) {

@@ -421,7 +421,7 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                   [ngClass]="{
                     'is-ok': scannedUser.situationFinanciere.statutPointage === 'vert',
                     'is-late': scannedUser.situationFinanciere.statutPointage === 'rouge',
-                    'bg-blue-100 text-blue-800': scannedUser.situationFinanciere.statutPointage === 'bleu'
+                    'is-settled': scannedUser.situationFinanciere.statutPointage === 'bleu'
                   }">
                   <span class="material-symbols-outlined">{{ scannedUser.situationFinanciere.statutPointage === 'rouge' ? 'warning' : 'check_circle' }}</span>
                   {{ scannedUser.situationFinanciere.statutPointage === 'bleu' ? 'Soldé' : (scannedUser.situationFinanciere.statutPointage === 'vert' ? 'À jour' : (scannedUser.situationFinanciere.statutPointage === 'rouge' ? 'En retard' : (scannedUser.situationFinanciere.estAJour ? 'À jour' : 'En retard'))) }}
@@ -741,8 +741,9 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 [ngClass]="{
                   'pointage-financial-status--warning': estDernierPointageEtudiant && statutFinancierDernierPointage === 'non-a-jour',
                   'pointage-financial-status--success': estDernierPointageEtudiant && statutFinancierDernierPointage === 'a-jour',
-                  'bg-green-100 text-green-800': (estDernierPointageEtudiant && statutFinancierDernierPointage === 'a-jour') || (!estDernierPointageEtudiant && lastAttendanceMode === 'arrivee'),
-                  'bg-blue-100 text-blue-800': (estDernierPointageEtudiant && statutFinancierDernierPointage === 'solde') || (!estDernierPointageEtudiant && lastAttendanceMode === 'depart'),
+                  'pointage-financial-status--settled': estDernierPointageEtudiant && statutFinancierDernierPointage === 'solde',
+                  'bg-green-100 text-green-800': !estDernierPointageEtudiant && lastAttendanceMode === 'arrivee',
+                  'bg-blue-100 text-blue-800': !estDernierPointageEtudiant && lastAttendanceMode === 'depart',
                   'bg-slate-100 text-slate-700': !estDernierPointageEtudiant && lastAttendanceMode === 'passage'
                 }">
                 {{ estDernierPointageEtudiant
@@ -814,7 +815,7 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 [ngClass]="{
                   'is-late': statutFinancierDernierPointage === 'non-a-jour',
                   'is-ok': statutFinancierDernierPointage === 'a-jour',
-                  'bg-blue-100 text-blue-800': statutFinancierDernierPointage === 'solde'
+                  'is-settled': statutFinancierDernierPointage === 'solde'
                 }">
                 <span class="material-symbols-outlined">{{ statutFinancierDernierPointage === 'non-a-jour' ? 'warning' : 'check_circle' }}</span>
                 {{ libelleStatutFinancierDernierPointage }}

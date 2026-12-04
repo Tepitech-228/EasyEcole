@@ -8,6 +8,8 @@ export interface PvImportResult {
   importedCount: number
   errorCount: number
   details: { matricule: string, nom: string, note: number | null, status: string }[]
+  actualisationBulletins?: { brouillonsActualises: number, bulletinsPubliesARegenerer: number }
+  avertissement?: string
   errors?: string[]
 }
 

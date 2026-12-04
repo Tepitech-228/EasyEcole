@@ -29,7 +29,7 @@ jest.mock("../../../modules/inscription/models/Pointage", () => ({
   Pointage: { findOne: jest.fn(), findAll: jest.fn(), create: jest.fn() }
 }));
 jest.mock("../../../modules/inscription/models/PointageScan", () => ({
-  PointageScan: { create: jest.fn() }
+  PointageScan: { create: jest.fn(), count: jest.fn() }
 }));
 jest.mock("../../../modules/inscription/models/Echeance", () => ({
   Echeance: { associations: { echeancierAffectation: "echeancierAffectation" } }
@@ -125,6 +125,7 @@ beforeEach(() => {
   Pointage.findAll.mockResolvedValue([]);
   Pointage.create.mockResolvedValue({ id: 77 });
   PointageScan.create.mockResolvedValue({ id: 1 });
+  PointageScan.count.mockResolvedValue(1);
   Enseignant.findOne.mockResolvedValue(null);
   Apprenant.findOne.mockResolvedValue({ periode: "matin" });
   Seance.findOne.mockResolvedValue(null);

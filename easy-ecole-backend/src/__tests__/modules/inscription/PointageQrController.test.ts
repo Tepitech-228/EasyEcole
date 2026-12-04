@@ -34,7 +34,7 @@ jest.mock('../../../modules/inscription/models/Pointage', () => ({
   }
 }))
 jest.mock('../../../modules/inscription/models/PointageScan', () => ({
-  PointageScan: { create: jest.fn() }
+  PointageScan: { create: jest.fn(), count: jest.fn() }
 }))
 jest.mock('../../../modules/inscription/models/SeancePointage', () => ({
   SeancePointage: { findOne: jest.fn(), findAll: jest.fn(), create: jest.fn() }
@@ -124,6 +124,7 @@ beforeEach(() => {
   Pointage.findOne.mockResolvedValue(null)
   Pointage.create.mockResolvedValue({ id: 7, heureArrivee: '08:00:00', update: jest.fn() })
   PointageScan.create.mockResolvedValue({ id: 1 })
+  PointageScan.count.mockResolvedValue(1)
   Pointage.update.mockResolvedValue([1])
   Pointage.findByPk.mockResolvedValue({ id: 7, heureArrivee: '08:00:00', heureDepart: '17:00:00' })
   SeancePointage.findOne.mockResolvedValue(null)

@@ -1,6 +1,7 @@
 import {
   canAccessFinanceWithoutSite,
   canSelectFinanceSite,
+  getFinanceBordereauAccessSiteScopeId,
   getFinanceSiteScopeId,
 } from "../../../modules/inscription/services/FinanceSiteScope";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
@@ -30,5 +31,23 @@ describe("FinanceSiteScope", () => {
 
     expect(canAccessFinanceWithoutSite(request)).toBe(true);
     expect(getFinanceSiteScopeId(request, 20)).toBe(20);
+  });
+
+  it("allows administrators to access bordereaux across sites unless a site is selected", () => {
+    expect(getFinanceBordereauAccessSiteScopeId({
+      utilisateurRole: RolesUtilisateur.ADMIN,
+      etablissementId: 10,
+    })).toBeUndefined();
+    expect(getFinanceBordereauAccessSiteScopeId({
+      utilisateurRole: RolesUtilisateur.ESA_COMPTA,
+      etablissementId: 10,
+    })).toBe(10);
+  });
+
+  it("uses a bordereau's site for administrator processing even when another site is active", () => {
+    expect(getFinanceSiteScopeId({
+      utilisateurRole: RolesUtilisateur.ADMIN,
+      etablissementId: 10,
+    }, 20)).toBe(20);
   });
 });

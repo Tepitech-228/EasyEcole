@@ -1,41 +1,29 @@
 ﻿import { Request, Response } from "express";
-import { Op, Transaction } from "sequelize";
+import { Op } from "sequelize";
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { Bulletin } from "../models/Bulletin";
 import { LigneBulletin } from "../models/LigneBulletin";
 import { CursusApprenant } from "../../inscription/models/CursusApprenant";
 import { ArchiveGedService } from "../../../core/services/ArchiveGedService";
 import { GenerationBulletinService } from "../services/GenerationBulletinService";
-import { EchelleNote } from "../models/EchelleNote";
 import { SemestresParcours } from "../../../core/enums/SemestresParcours";
 import { SemestreProgressionService } from "../../../core/services/SemestreProgressionService";
 import { logger } from "../../../core/helpers/Logger";
 import { RattrapageInscription } from "../../inscription/models/RattrapageInscription";
 import { Cours } from "../../inscription/models/Cours";
 import { Mcc } from "../../inscription/models/Mcc";
-
-let echellesCache: { noteMin: number; mention: string }[] | null = null;
-async function getEchelles(): Promise<{ noteMin: number; mention: string }[]> {
-  if (echellesCache) return echellesCache;
-  const echelles = await EchelleNote.findAll({
-    where: { estActive: true },
-    order: [['noteMin', 'DESC']],
-    attributes: ['noteMin', 'mention'],
-    raw: true
-  });
-  echellesCache = echelles;
-  return echelles;
-}
-
-function calculerMention(moyenne: number, echelles: { noteMin: number; mention: string }[]): string {
-  for (const e of echelles) {
-    if (moyenne >= e.noteMin) return e.mention;
-  }
-  return 'Insuffisant';
-}
+import { Classe } from "../../inscription/models/Classe";
+import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 
 export default class BulletinController {
   constructor() {}
+
+  private async classeAccessible(req: Request, classeId: number): Promise<boolean> {
+    if (req.utilisateurRole === RolesUtilisateur.ADMIN && !req.etablissementId) return true;
+    if (!req.etablissementId) return false;
+    const classe = await Classe.findByPk(classeId, { attributes: ['id', 'etablissementId'] });
+    return !!classe && Number(classe.etablissementId) === Number(req.etablissementId);
+  }
 
 // POST /bulletins/generer
   async generer(req: Request, res: Response) {
@@ -47,6 +35,10 @@ export default class BulletinController {
       if (!classeId || !anneeAcademiqueId) {
         await t.rollback();
         return res.status(400).json({ message: 'classeId et anneeAcademiqueId sont requis' });
+      }
+      if (!await this.classeAccessible(req, Number(classeId))) {
+        await t.rollback();
+        return res.status(404).json({ message: 'Classe non trouvée sur ce site' });
       }
 
       // Salle optionnelle : si fournie, le bulletin porte salleId et seuls les étudiants
@@ -64,7 +56,7 @@ export default class BulletinController {
 
       for (const sem of semestres) {
         const resultats = await GenerationBulletinService.generer(
-          classeId, sem, anneeAcademiqueId, t, salleIdNum
+          classeId, sem, anneeAcademiqueId, t, salleIdNum, { refreshExisting: true }
         );
 
         const ids = resultats.map(r => Number(r.bulletin.id));
@@ -76,7 +68,7 @@ export default class BulletinController {
             new Set(resultats.map(r => String(r.bulletin.classeId)))
           );
           for (const classeEffective of classesDistinctes) {
-            await this.calculerRangs(Number(classeEffective), sem, anneeAcademiqueId, t);
+            await GenerationBulletinService.recalculerRangs(Number(classeEffective), sem, anneeAcademiqueId, t);
           }
           bulletinsCrees.push(...ids);
         }
@@ -107,24 +99,69 @@ export default class BulletinController {
     }
   }
 
-  private async calculerRangs(classeId: number, semestre: string, anneeAcademiqueId: number, t?: Transaction) {
-    const [bulletins, echelles] = await Promise.all([
-      Bulletin.findAll({
-        where: { classeId, semestre, anneeAcademiqueId, statut: 'brouillon' },
-        order: [['moyenneGenerale', 'DESC']],
-        transaction: t
-      }),
-      getEchelles()
-    ]);
-    const effectif = bulletins.length;
-    for (let i = 0; i < bulletins.length; i++) {
-      await bulletins[i].update({
-        rang: i + 1,
-        effectifClasse: effectif,
-        mention: bulletins[i].moyenneGenerale != null
-          ? calculerMention(bulletins[i].moyenneGenerale!, echelles)
-          : null
-      }, { transaction: t });
+  async regenererUn(req: Request, res: Response) {
+    const bulletinId = Number(req.params.id);
+    if (!Number.isSafeInteger(bulletinId) || bulletinId <= 0) {
+      return res.status(400).json({ message: 'Identifiant de bulletin invalide' });
+    }
+
+    try {
+      const bulletin = await Bulletin.findByPk(bulletinId);
+      if (!bulletin) return res.status(404).json({ message: 'Bulletin non trouvé' });
+      if (!bulletin.cursusApprenantId) {
+        return res.status(409).json({ message: 'Ce bulletin ne peut pas être régénéré pour un cursus étudiant' });
+      }
+
+      const classe = await Classe.findByPk(bulletin.classeId, { attributes: ['id', 'etablissementId'] });
+      if (!classe) return res.status(404).json({ message: 'Classe du bulletin introuvable' });
+      if (!await this.classeAccessible(req, Number(classe.id))) {
+        return res.status(404).json({ message: 'Bulletin non trouvé sur ce site' });
+      }
+
+      const transaction = await DatabaseConnection.getInstance().sequelize.transaction();
+      let committed = false;
+      try {
+        const resultats = await GenerationBulletinService.generer(
+          Number(bulletin.classeId),
+          bulletin.semestre,
+          Number(bulletin.anneeAcademiqueId),
+          transaction,
+          bulletin.salleId ? Number(bulletin.salleId) : undefined,
+          {
+            refreshExisting: true,
+            reissuePublished: true,
+            cursusApprenantId: Number(bulletin.cursusApprenantId)
+          }
+        );
+        if (resultats.length === 0) {
+          await transaction.rollback();
+          return res.status(409).json({ message: 'Les notes disponibles ne permettent pas de régénérer ce bulletin' });
+        }
+
+        await GenerationBulletinService.recalculerRangs(
+          Number(bulletin.classeId),
+          bulletin.semestre,
+          Number(bulletin.anneeAcademiqueId),
+          transaction
+        );
+        await transaction.commit();
+        committed = true;
+
+        const updatedBulletin = await Bulletin.findByPk(bulletinId, {
+          include: [{ association: Bulletin.associations.lignesBulletins }]
+        });
+        return res.status(200).json({
+          success: true,
+          message: 'Bulletin recalculé en brouillon. Une nouvelle publication est requise.',
+          data: updatedBulletin
+        });
+      } catch (error) {
+        if (!committed) await transaction.rollback();
+        throw error;
+      }
+    } catch (error) {
+      logger.error('Erreur régénération bulletin individuel:', error);
+      return res.status(500).json({ message: 'Impossible de régénérer ce bulletin' });
     }
   }
 
@@ -132,9 +169,14 @@ export default class BulletinController {
   async getAll(req: Request, res: Response) {
     try {
       const { classeId, semestre, anneeAcademiqueId, statut, page, limit } = req.query;
+      if (!req.etablissementId && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
+        return res.status(403).json({ message: 'Un site actif est requis pour consulter les bulletins' });
+      }
 
       const where: any = {};
       if (classeId) where.classeId = classeId;
+      if (req.query.niveauEtudeId) where.niveauEtudeId = req.query.niveauEtudeId;
+      if (req.query.parcoursId) where.parcoursId = req.query.parcoursId;
       if (semestre) where.semestre = semestre;
       if (anneeAcademiqueId) where.anneeAcademiqueId = anneeAcademiqueId;
       if (statut) where.statut = statut;
@@ -147,7 +189,11 @@ export default class BulletinController {
         where,
         include: [
           { association: Bulletin.associations.utilisateur },
-          { association: Bulletin.associations.classe },
+          {
+            association: Bulletin.associations.classe,
+            required: !!req.etablissementId,
+            ...(req.etablissementId ? { where: { etablissementId: req.etablissementId } } : {})
+          },
           { association: Bulletin.associations.anneeAcademique },
           { association: Bulletin.associations.lignesBulletins }
         ],
@@ -188,6 +234,9 @@ export default class BulletinController {
         ]
       });
       if (!bulletin) return res.status(404).json({ message: 'Bulletin non trouvé' });
+      if (!await this.classeAccessible(req, Number(bulletin.classeId))) {
+        return res.status(404).json({ message: 'Bulletin non trouvé' });
+      }
 
       const lignes = bulletin.get('lignesBulletins') as LigneBulletin[] | undefined;
       const uesBulletin: {
@@ -254,6 +303,9 @@ export default class BulletinController {
     try {
       const bulletin = await Bulletin.findByPk(Number(req.params.id));
       if (!bulletin) return res.status(404).json({ message: 'Bulletin non trouvé' });
+      if (!await this.classeAccessible(req, Number(bulletin.classeId))) {
+        return res.status(404).json({ message: 'Bulletin non trouvé' });
+      }
 
       if (bulletin.statut === 'publie') {
         return res.status(400).json({ message: 'Impossible de modifier un bulletin publié' });
@@ -276,6 +328,9 @@ export default class BulletinController {
     try {
       const bulletin = await Bulletin.findByPk(Number(req.params.id));
       if (!bulletin) return res.status(404).json({ message: 'Bulletin non trouvé' });
+      if (!await this.classeAccessible(req, Number(bulletin.classeId))) {
+        return res.status(404).json({ message: 'Bulletin non trouvé' });
+      }
       if (bulletin.statut === 'publie') return res.status(400).json({ message: 'Déjà publié' });
 
       await bulletin.update({
@@ -307,6 +362,9 @@ export default class BulletinController {
     try {
       const bulletin = await Bulletin.findByPk(Number(req.params.id));
       if (!bulletin) return res.status(404).json({ message: 'Bulletin non trouvé' });
+      if (!await this.classeAccessible(req, Number(bulletin.classeId))) {
+        return res.status(404).json({ message: 'Bulletin non trouvé' });
+      }
 
       const { signature } = req.body;
       if (!signature) return res.status(400).json({ message: 'Signature requise' });
@@ -328,6 +386,9 @@ export default class BulletinController {
     try {
       const bulletin = await Bulletin.findByPk(Number(req.params.id));
       if (!bulletin) return res.status(404).json({ message: 'Bulletin non trouvé' });
+      if (!await this.classeAccessible(req, Number(bulletin.classeId))) {
+        return res.status(404).json({ message: 'Bulletin non trouvé' });
+      }
 
       const { signature } = req.body;
       if (!signature) return res.status(400).json({ message: 'Signature requise' });
@@ -349,6 +410,9 @@ export default class BulletinController {
     try {
       const bulletin = await Bulletin.findByPk(Number(req.params.id));
       if (!bulletin) return res.status(404).json({ message: 'Bulletin non trouvé' });
+      if (!await this.classeAccessible(req, Number(bulletin.classeId))) {
+        return res.status(404).json({ message: 'Bulletin non trouvé' });
+      }
 
       await bulletin.destroy();
       return res.status(204).end();
@@ -362,6 +426,9 @@ export default class BulletinController {
   async getMoyennes(req: Request, res: Response) {
     try {
       const { anneeAcademiqueId, semestre, classeId } = req.query;
+      if (!req.etablissementId && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
+        return res.status(403).json({ message: 'Un site actif est requis pour consulter les moyennes' });
+      }
       const where: any = { statut: { [Op.ne]: 'brouillon' } };
       if (anneeAcademiqueId) where.anneeAcademiqueId = anneeAcademiqueId;
       if (semestre) where.semestre = semestre;
@@ -371,7 +438,11 @@ export default class BulletinController {
         where,
         include: [
           { association: Bulletin.associations.utilisateur },
-          { association: Bulletin.associations.classe }
+          {
+            association: Bulletin.associations.classe,
+            required: !!req.etablissementId,
+            ...(req.etablissementId ? { where: { etablissementId: req.etablissementId } } : {})
+          }
         ]
       });
 

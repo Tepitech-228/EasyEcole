@@ -71,6 +71,7 @@ export class SidebarNavComponent implements OnInit {
     'Gestion documentaire': '#0891B2',
     'Espace Parents': '#EC4899',
     'Qualite': '#84CC16',
+    'Santé': '#0F766E',
   };
 
   private hexToRgba(hex: string, alpha: number): string {

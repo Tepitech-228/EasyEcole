@@ -9,6 +9,7 @@ export class DossierEtudiant {
   declare codeQR?: string
   declare photo?: string
   declare statut?: 'actif' | 'suspendu' | 'archive'
+  declare modeFormation?: 'presentiel' | 'en_ligne'
   declare dateCreation?: Date
   declare fraisScolarite?: number
   declare fraisInscriptionSession?: number

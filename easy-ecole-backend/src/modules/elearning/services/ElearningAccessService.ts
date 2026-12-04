@@ -1,9 +1,20 @@
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
+import { DemandeInscription } from "../../inscription/models/DemandeInscription";
 import { CoursEnLigne } from "../models/CoursEnLigne";
 import { ModuleElearning } from "../models/ModuleElearning";
 import { SelectionCours } from "../models/SelectionCours";
 
 export default class ElearningAccessService {
+  static async estEtudiantEnLigne(utilisateurId: number): Promise<boolean> {
+    if (!Number.isSafeInteger(utilisateurId) || utilisateurId <= 0) return false;
+    const demande = await DemandeInscription.findOne({
+      where: { utilisateurId },
+      attributes: ["id", "modeFormation"],
+      order: [["updatedAt", "DESC"], ["id", "DESC"]],
+    });
+    return demande?.modeFormation === "en_ligne";
+  }
+
   static async canGradeCourse(utilisateurId: number, role: string, coursId: number): Promise<boolean> {
     if (role === RolesUtilisateur.ADMIN || role === RolesUtilisateur.INSTITUTION) return true;
     if (role !== RolesUtilisateur.ENSEIGNANT) return false;
@@ -26,8 +37,10 @@ export default class ElearningAccessService {
   }
 
   static async canAccessCourse(utilisateurId: number, role: string, coursId: number): Promise<boolean> {
-    if (await this.canManageCourse(utilisateurId, role, coursId)) return true;
-    if (role !== RolesUtilisateur.APPRENANT) return false;
+    if (role !== RolesUtilisateur.APPRENANT) {
+      return this.canManageCourse(utilisateurId, role, coursId);
+    }
+    if (!(await this.estEtudiantEnLigne(utilisateurId))) return false;
     return (await SelectionCours.count({
       where: { utilisateurId, coursId, statut: "acces_ouvert" },
     })) > 0;

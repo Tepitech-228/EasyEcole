@@ -14,6 +14,7 @@ jest.mock('../../../modules/inscription/models/Bordereau', () => {
   return {
     Bordereau,
     BORDEREAU_BANK_REFERENCES: ['ORABANK-TG116', 'IB BANK -TG024', 'ECOBANK TG055'],
+    banqueDepuisReferenceBancaire: jest.fn(() => 'orabank'),
   }
 })
 
@@ -30,7 +31,10 @@ jest.mock('../../../modules/inscription/models/DossierEtudiant', () => ({
 }))
 
 jest.mock('../../../modules/inscription/models/CursusApprenant', () => ({
-  CursusApprenant: {},
+  CursusApprenant: {
+    findOne: jest.fn(),
+    associations: { parcours: {}, niveauEtude: {} },
+  },
 }))
 
 jest.mock('../../../modules/auth/models/Utilisateur', () => ({

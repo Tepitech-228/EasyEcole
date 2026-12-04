@@ -15,6 +15,8 @@ export class ListeNoteEvaluation extends Model<InferAttributes<ListeNoteEvaluati
   declare dateLimiteSaisie: CreationOptional<Date | null>
   declare statutGestion: CreationOptional<'brouillon' | 'publie' | 'annulee'>
   declare saisieBloquee: CreationOptional<boolean>
+  declare saisieBloqueeJusqua: CreationOptional<Date | null>
+  declare fenetreCorrectionJusqua: CreationOptional<Date | null>
   declare verrouillageDefinitif: CreationOptional<boolean>
   declare motifBlocage: CreationOptional<string | null>
   declare bloqueePar: CreationOptional<number | null>
@@ -80,6 +82,14 @@ ListeNoteEvaluation.init({
     type: DataTypes.BOOLEAN,
     allowNull: false,
     defaultValue: false
+  },
+  saisieBloqueeJusqua: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  fenetreCorrectionJusqua: {
+    type: DataTypes.DATE,
+    allowNull: true
   },
   verrouillageDefinitif: {
     type: DataTypes.BOOLEAN,

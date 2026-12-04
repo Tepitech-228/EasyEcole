@@ -1,0 +1,250 @@
+<div class="p-4 md:p-6 space-y-6">
+  <header class="rounded-2xl bg-gradient-to-r from-teal-700 to-emerald-500 p-6 text-white shadow-sm">
+    <p class="text-sm font-semibold uppercase tracking-wide text-white/80">Pôle Santé · Infirmerie</p>
+    <div class="mt-2 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold">Suivi de santé des étudiants</h1>
+        <p class="mt-1 text-sm text-white/85">Dossiers de votre site, avec un historique conservé par année académique.</p>
+      </div>
+      <label class="text-sm font-medium">
+        Année académique
+        <select [(ngModel)]="anneeAcademiqueId" (ngModelChange)="loadYearData()"
+          class="mt-1 block min-w-48 rounded-lg border-0 bg-white px-3 py-2 text-gray-800">
+          <option *ngFor="let annee of annees" [ngValue]="annee.id">{{ annee.libelle }}</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <div *ngIf="error" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+    {{ error }}
+  </div>
+
+  <section class="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+      <p class="text-xs font-medium uppercase text-gray-500">Dossiers du site</p>
+      <p class="mt-2 text-2xl font-bold text-gray-900">{{ rapport?.dossiersSante ?? '—' }}</p>
+    </div>
+    <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+      <p class="text-xs font-medium uppercase text-gray-500">Consultations</p>
+      <p class="mt-2 text-2xl font-bold text-teal-700">{{ rapport?.consultations ?? '—' }}</p>
+    </div>
+    <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+      <p class="text-xs font-medium uppercase text-gray-500">Incidents suivis</p>
+      <p class="mt-2 text-2xl font-bold text-amber-600">{{ rapport?.incidents ?? '—' }}</p>
+    </div>
+    <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+      <p class="text-xs font-medium uppercase text-gray-500">Vaccinations</p>
+      <p class="mt-2 text-2xl font-bold text-emerald-700">{{ rapport?.vaccinations ?? '—' }}</p>
+    </div>
+  </section>
+
+  <div class="grid grid-cols-1 gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
+    <aside class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm">
+      <div class="flex gap-2">
+        <input [(ngModel)]="recherche" (keyup.enter)="loadEtudiants()" type="search"
+          placeholder="Nom, prénom ou matricule"
+          class="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none">
+        <button type="button" (click)="loadEtudiants()"
+          class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800">
+          Rechercher
+        </button>
+      </div>
+      <p class="mb-3 mt-4 text-xs text-gray-500">Étudiants inscrits sur le site pour l’année sélectionnée</p>
+      <div *ngIf="loading" class="py-8 text-center text-sm text-gray-500">Chargement…</div>
+      <div *ngIf="!loading && etudiants.length === 0" class="rounded-lg bg-gray-50 p-4 text-sm text-gray-600">
+        Aucun étudiant trouvé pour cette année et ce site.
+      </div>
+      <button *ngFor="let etudiant of etudiants" type="button" (click)="selectEtudiant(etudiant)"
+        class="mb-2 w-full rounded-lg border p-3 text-left transition hover:border-teal-400 hover:bg-teal-50"
+        [ngClass]="etudiantSelectionne?.id === etudiant.id ? 'border-teal-600 bg-teal-50' : 'border-gray-100 bg-white'">
+        <span class="block font-semibold text-gray-900">{{ etudiant.prenoms }} {{ etudiant.nom }}</span>
+        <span class="mt-1 block text-xs text-gray-500">{{ etudiant.matricule || etudiant.identifiant }}</span>
+        <span class="mt-2 inline-flex rounded-full px-2 py-1 text-xs"
+          [ngClass]="etudiant.dossierSanteId ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'">
+          {{ etudiant.dossierSanteId ? 'Dossier ouvert' : 'Créer le dossier' }}
+        </span>
+      </button>
+      <div *ngIf="totalPages > 1" class="mt-3 flex items-center justify-between border-t border-gray-100 pt-3">
+        <button type="button" (click)="loadEtudiants(page - 1)" [disabled]="loading || page <= 1"
+          class="rounded border border-gray-200 px-3 py-1 text-xs text-gray-700 disabled:opacity-40">Précédent</button>
+        <span class="text-xs text-gray-500">Page {{ page }} / {{ totalPages }}</span>
+        <button type="button" (click)="loadEtudiants(page + 1)" [disabled]="loading || page >= totalPages"
+          class="rounded border border-gray-200 px-3 py-1 text-xs text-gray-700 disabled:opacity-40">Suivant</button>
+      </div>
+    </aside>
+
+    <main class="min-w-0 space-y-6">
+      <div *ngIf="!etudiantSelectionne" class="rounded-xl border border-dashed border-gray-300 bg-white p-10 text-center text-gray-500">
+        Sélectionnez un étudiant pour consulter ou ouvrir son dossier de santé.
+      </div>
+
+      <div *ngIf="loadingDossier" class="rounded-xl bg-white p-10 text-center text-gray-500 shadow-sm">
+        Chargement du dossier…
+      </div>
+
+      <ng-container *ngIf="dossier && !loadingDossier">
+        <section class="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+          <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wide text-teal-700">Fiche sanitaire confidentielle</p>
+              <h2 class="mt-1 text-xl font-bold text-gray-900">{{ dossier.etudiant?.prenoms }} {{ dossier.etudiant?.nom }}</h2>
+              <p class="text-sm text-gray-500">{{ etudiantSelectionne?.matricule || dossier.etudiant?.identifiant }}</p>
+            </div>
+            <span class="rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
+              {{ dossier.anneeAcademique.libelle }}
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <label class="text-sm font-medium text-gray-700">Groupe sanguin
+              <select [(ngModel)]="profil.groupeSanguin" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+                <option [ngValue]="null">Non renseigné</option>
+                <option *ngFor="let group of ['A+','A-','B+','B-','AB+','AB-','O+','O-']" [ngValue]="group">{{ group }}</option>
+              </select>
+            </label>
+            <label class="text-sm font-medium text-gray-700">Médecin référent
+              <input [(ngModel)]="profil.medecinReferent" maxlength="160" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+            </label>
+            <label class="text-sm font-medium text-gray-700">Contact du médecin
+              <input [(ngModel)]="profil.contactMedecin" maxlength="80" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+            </label>
+            <label class="text-sm font-medium text-gray-700">Antécédents médicaux
+              <textarea [(ngModel)]="profil.antecedentsMedicaux" rows="2" maxlength="8000" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></textarea>
+            </label>
+            <label class="text-sm font-medium text-gray-700">Allergies
+              <textarea [(ngModel)]="profil.allergies" rows="2" maxlength="5000" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></textarea>
+            </label>
+            <label class="text-sm font-medium text-gray-700">Maladies chroniques
+              <textarea [(ngModel)]="profil.maladiesChroniques" rows="2" maxlength="5000" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></textarea>
+            </label>
+            <label class="text-sm font-medium text-gray-700">Contact d’urgence
+              <input [(ngModel)]="profil.contactUrgenceNom" maxlength="160" placeholder="Nom et prénom" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+            </label>
+            <label class="text-sm font-medium text-gray-700">Lien avec l’étudiant
+              <input [(ngModel)]="profil.contactUrgenceLien" maxlength="80" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+            </label>
+            <label class="text-sm font-medium text-gray-700">Téléphone d’urgence
+              <input [(ngModel)]="profil.contactUrgenceTelephone" maxlength="80" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+            </label>
+            <label class="text-sm font-medium text-gray-700 md:col-span-2">Consignes d’urgence
+              <textarea [(ngModel)]="profil.consignesUrgence" rows="2" maxlength="5000" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></textarea>
+            </label>
+          </div>
+          <div class="mt-4 flex justify-end">
+            <button type="button" (click)="saveProfil()" [disabled]="savingProfile"
+              class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50">
+              {{ savingProfile ? 'Enregistrement…' : 'Enregistrer la fiche' }}
+            </button>
+          </div>
+        </section>
+
+        <section class="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+          <div class="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+            <h3 class="text-lg font-bold text-gray-900">Consultation ou incident</h3>
+            <p class="mb-4 text-xs text-gray-500">Entrée ajoutée à l’historique de l’année sélectionnée.</p>
+            <div class="space-y-3">
+              <div class="grid grid-cols-2 gap-3">
+                <label class="text-xs font-medium text-gray-600">Date
+                  <input [(ngModel)]="consultation.dateConsultation" type="date" class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2">
+                </label>
+                <label class="text-xs font-medium text-gray-600">Type
+                  <select [(ngModel)]="consultation.type" class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2">
+                    <option value="consultation">Consultation</option>
+                    <option value="incident">Incident</option>
+                    <option value="visite">Visite</option>
+                  </select>
+                </label>
+              </div>
+              <label class="block text-xs font-medium text-gray-600">Motif
+                <input [(ngModel)]="consultation.motif" maxlength="500" required class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+              </label>
+              <label class="block text-xs font-medium text-gray-600">Symptômes
+                <textarea [(ngModel)]="consultation.symptomes" rows="2" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></textarea>
+              </label>
+              <label class="block text-xs font-medium text-gray-600">Constat / diagnostic
+                <textarea [(ngModel)]="consultation.diagnostic" rows="2" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></textarea>
+              </label>
+              <label class="block text-xs font-medium text-gray-600">Soins et traitement administrés
+                <textarea [(ngModel)]="consultation.soinsEffectues" rows="2" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></textarea>
+              </label>
+              <label class="block text-xs font-medium text-gray-600">Médicament administré
+                <textarea [(ngModel)]="consultation.medicamentAdministre" rows="2" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></textarea>
+              </label>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="text-xs font-medium text-gray-600">Prochain suivi
+                  <input [(ngModel)]="consultation.prochaineDate" type="date" class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2">
+                </label>
+                <label class="text-xs font-medium text-gray-600">Consignes de suivi
+                  <input [(ngModel)]="consultation.consignesSuivi" class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2">
+                </label>
+              </div>
+              <button type="button" (click)="addConsultation()" [disabled]="savingConsultation || !consultation.motif.trim()"
+                class="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50">
+                {{ savingConsultation ? 'Enregistrement…' : 'Ajouter à l’historique' }}
+              </button>
+            </div>
+            <div class="mt-5 border-t pt-4">
+              <h4 class="mb-3 text-sm font-semibold text-gray-800">Historique de l’année</h4>
+              <div *ngIf="dossier.consultations.length === 0" class="text-sm text-gray-500">Aucune consultation enregistrée.</div>
+              <article *ngFor="let item of dossier.consultations" class="mb-3 rounded-lg bg-gray-50 p-3 text-sm">
+                <div class="flex justify-between gap-2">
+                  <strong>{{ item.motif }}</strong><span class="text-gray-500">{{ item.dateConsultation | date:'dd/MM/yyyy' }}</span>
+                </div>
+                <p class="mt-1 text-xs text-teal-700">{{ item.type }}</p>
+                <p *ngIf="item.symptomes" class="mt-2 text-gray-700"><strong>Symptômes :</strong> {{ item.symptomes }}</p>
+                <p *ngIf="item.diagnostic" class="mt-2 text-gray-700"><strong>Constat / diagnostic :</strong> {{ item.diagnostic }}</p>
+                <p *ngIf="item.soinsEffectues" class="mt-2 text-gray-700"><strong>Soins :</strong> {{ item.soinsEffectues }}</p>
+                <p *ngIf="item.medicamentAdministre" class="mt-2 text-gray-700"><strong>Médicament :</strong> {{ item.medicamentAdministre }}</p>
+                <p *ngIf="item.consignesSuivi" class="mt-2 text-gray-700"><strong>Consignes :</strong> {{ item.consignesSuivi }}</p>
+                <p *ngIf="item.prochaineDate" class="mt-2 text-xs text-gray-600">
+                  Prochain suivi : {{ item.prochaineDate | date:'dd/MM/yyyy' }}
+                </p>
+              </article>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
+            <h3 class="text-lg font-bold text-gray-900">Vaccinations</h3>
+            <p class="mb-4 text-xs text-gray-500">Le carnet de vaccination est historisé par année académique.</p>
+            <div class="space-y-3">
+              <label class="block text-xs font-medium text-gray-600">Vaccin
+                <input [(ngModel)]="vaccination.vaccin" maxlength="180" required class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+              </label>
+              <div class="grid grid-cols-2 gap-3">
+                <label class="text-xs font-medium text-gray-600">Dose
+                  <input [(ngModel)]="vaccination.dose" maxlength="80" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+                </label>
+                <label class="text-xs font-medium text-gray-600">Date administrée
+                  <input [(ngModel)]="vaccination.dateAdministration" type="date" class="mt-1 w-full rounded-lg border border-gray-300 px-2 py-2">
+                </label>
+              </div>
+              <label class="block text-xs font-medium text-gray-600">Prochaine dose / rappel
+                <input [(ngModel)]="vaccination.prochaineDate" type="date" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+              </label>
+              <label class="block text-xs font-medium text-gray-600">Observations
+                <textarea [(ngModel)]="vaccination.observations" rows="2" class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"></textarea>
+              </label>
+              <button type="button" (click)="addVaccination()" [disabled]="savingVaccination || !vaccination.vaccin.trim()"
+                class="w-full rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+                {{ savingVaccination ? 'Enregistrement…' : 'Ajouter la vaccination' }}
+              </button>
+            </div>
+            <div class="mt-5 border-t pt-4">
+              <h4 class="mb-3 text-sm font-semibold text-gray-800">Vaccinations de l’année</h4>
+              <div *ngIf="dossier.vaccinations.length === 0" class="text-sm text-gray-500">Aucune vaccination enregistrée.</div>
+              <article *ngFor="let item of dossier.vaccinations" class="mb-3 rounded-lg bg-gray-50 p-3 text-sm">
+                <div class="flex justify-between gap-2">
+                  <strong>{{ item.vaccin }} <span *ngIf="item.dose" class="font-normal">· {{ item.dose }}</span></strong>
+                  <span class="text-gray-500">{{ item.dateAdministration | date:'dd/MM/yyyy' }}</span>
+                </div>
+                <p *ngIf="item.prochaineDate" class="mt-1 text-xs text-gray-600">Rappel : {{ item.prochaineDate | date:'dd/MM/yyyy' }}</p>
+                <p *ngIf="item.observations" class="mt-1 text-gray-700">{{ item.observations }}</p>
+              </article>
+            </div>
+          </div>
+        </section>
+      </ng-container>
+    </main>
+  </div>
+</div>

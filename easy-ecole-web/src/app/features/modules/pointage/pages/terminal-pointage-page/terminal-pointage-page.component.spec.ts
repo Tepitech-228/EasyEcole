@@ -88,7 +88,7 @@ describe('TerminalPointagePageComponent', () => {
     fixture = TestBed.createComponent(TerminalPointagePageComponent);
   });
 
-  it('uses a full red result background for overdue students and green for up-to-date or settled students', () => {
+  it('uses vivid red, green, and blue result backgrounds based on the financial status', () => {
     const component = fixture.componentInstance;
     component.scanSuccess = 'Passage enregistré.';
     component.lastAttendanceName = 'Jane Doe';
@@ -106,6 +106,8 @@ describe('TerminalPointagePageComponent', () => {
     };
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.pointage-attendance-result--warning')).not.toBeNull();
+    expect(window.getComputedStyle(fixture.nativeElement.querySelector('.pointage-attendance-result')).backgroundColor)
+      .toBe('rgb(255, 0, 0)');
     expect(fixture.nativeElement.querySelector('.pointage-state-card--financial-warning')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.pointage-finance--result-warning')).not.toBeNull();
 
@@ -116,6 +118,8 @@ describe('TerminalPointagePageComponent', () => {
     };
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.pointage-attendance-result--success')).not.toBeNull();
+    expect(window.getComputedStyle(fixture.nativeElement.querySelector('.pointage-attendance-result')).backgroundColor)
+      .toBe('rgb(0, 200, 83)');
     expect(fixture.nativeElement.querySelector('.pointage-state-card--success')).not.toBeNull();
 
     component.lastAttendanceSituationFinanciere = {
@@ -125,6 +129,8 @@ describe('TerminalPointagePageComponent', () => {
     };
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.pointage-attendance-result--settled')).not.toBeNull();
+    expect(window.getComputedStyle(fixture.nativeElement.querySelector('.pointage-attendance-result')).backgroundColor)
+      .toBe('rgb(0, 102, 255)');
     expect(fixture.nativeElement.querySelector('.pointage-state-card--solde')).not.toBeNull();
   });
 

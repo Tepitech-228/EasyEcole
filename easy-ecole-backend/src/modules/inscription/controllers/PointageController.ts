@@ -1963,6 +1963,9 @@ export default class PointageController {
                     const pointageScan = isStudent
                         ? await PointageScan.create({ pointageId: updated.id, heure: time }, { transaction })
                         : null;
+                    const numeroPassage = pointageScan
+                        ? await PointageScan.count({ where: { pointageId: updated.id }, transaction })
+                        : 0;
                     await transaction.commit();
                     let messageVocal: string | null = null;
                     let diffusionId: number | null = null;
@@ -1980,6 +1983,8 @@ export default class PointageController {
                                 source: "qr",
                                 referenceSource: String(pointageScan.id),
                                 date: now,
+                                numeroPassage,
+                                heurePassage: time,
                             });
                             messageVocal = resultatMessage.message
                                 ? ajouterMessageRetardCours(resultatMessage.message, estEnRetardCours)
@@ -1987,6 +1992,14 @@ export default class PointageController {
                             diffusionId = resultatMessage.diffusionId;
                             erreurDiffusion = resultatMessage.erreur || null;
                         } catch (error) {
+                            messageVocal = formaterMessagePointage(
+                                situationFinanciere,
+                                `${utilisateur.prenoms || ''} ${utilisateur.nom || ''}`.trim(),
+                                niveauEtude,
+                                time,
+                                false,
+                                numeroPassage,
+                            );
                             erreurDiffusion = error instanceof Error ? error.message : "Le message vocal n’a pas pu être sélectionné.";
                             console.error("[Pointage] échec de sélection du message vocal QR", error);
                         }

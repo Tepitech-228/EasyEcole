@@ -441,20 +441,6 @@ export default class BordereauController {
             return res.status(400).json({ success: false, message: "Type invalide (inscription, scolarite ou rattrapage)" });
         }
 
-        const echeanceId = type === 'scolarite' ? req.body.echeanceId : null
-        if (type === 'scolarite' && !echeanceId) {
-            nettoyerUpload()
-            return res.status(400).json({ success: false, message: "echeanceId requis pour un bordereau de scolarité" });
-        }
-
-        if (echeanceId) {
-            const echeance = await Echeance.findByPk(echeanceId)
-            if (echeance == null) {
-                nettoyerUpload()
-                return res.status(404).json({ success: false, message: "Échéance non trouvée" });
-            }
-        }
-
         let fichier: string | null = null
         if (fichierFile) {
             fichier = fichierFile.filename
@@ -510,7 +496,7 @@ export default class BordereauController {
 
             let bordereau: Bordereau = new Bordereau();
             bordereau.type = type || null
-            bordereau.echeanceId = echeanceId
+            bordereau.echeanceId = null
             bordereau.utilisateurId = (req as any).utilisateurId
             bordereau.etablissementId = etablissementId
             bordereau.fichier = fichier

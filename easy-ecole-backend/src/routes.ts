@@ -22,6 +22,7 @@ import DocGenRoutes from './modules/docgen/DocGenRoutes';
 import QualiteRoutes from './modules/qualite/QualiteRoutes';
 import BourseRoutes from './modules/bourse/BourseRoutes';
 import SurveillantRoutes from './modules/surveillance/routers/SurveillantRouter';
+import SanteRoutes from './modules/sante/SanteRoutes';
 import PublicationNoteRouter from './modules/inscription/routers/PublicationNoteRouter';
 import { DatabaseConnection } from './core/helpers/DatabaseConnection';
 import { RedisClient } from './core/cache/RedisClient';
@@ -108,6 +109,7 @@ router
     .use('/docgen', DocGenRoutes)
     .use('/bourses', BourseRoutes)
     .use('/surveillance', SurveillantRoutes)
+    .use('/sante', SanteRoutes)
     .get('/verification/document/:matricule/:reference', (req: Request, res: Response) => {
         res.status(404).json({ success: false, message: 'Non disponible' });
     })

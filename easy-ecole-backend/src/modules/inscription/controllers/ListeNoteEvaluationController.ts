@@ -21,27 +21,31 @@ import { PvDevoirService } from "../services/PvDevoirService";
 import { AuditEvaluation } from "../../bulletins/models/AuditEvaluation";
 import { AuditNote } from "../../bulletins/models/AuditNote";
 import { Notification } from "../../elearning/models/Notification";
+import { Ecue } from "../models/Ecue";
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { validateNoteValue, ValidationError as NoteValidationError } from "../../../core/validators/noteValidators";
+import { BulletinNoteRefreshService } from "../../bulletins/services/BulletinNoteRefreshService";
 
 const NOM_ETABLISSEMENT_DEFAUT = 'Université des Sciences et Technologies (UST)';
 const PV_SHEET_NAME = 'PV Notes';
 const PV_HEADER_ROW = 9; // Ligne d'en-tête du tableau — NE PAS CHANGER (utilisée par importPv)
 
 async function coursVisibles(req: Request): Promise<number[] | null> {
-    if (req.utilisateurRole === RolesUtilisateur.SUPERVISEUR_GENERAL) return null;
-    if (
-        !req.etablissementId
-        && [RolesUtilisateur.ADMIN, RolesUtilisateur.INSTITUTION, RolesUtilisateur.COMITE_ORIENTATION].includes(req.utilisateurRole!)
-    ) return null;
+    if (req.utilisateurRole === RolesUtilisateur.ADMIN && !req.etablissementId) return null;
     if (!req.etablissementId) return [];
 
     let coursIds: number[] | undefined;
     if (req.utilisateurRole === RolesUtilisateur.ENSEIGNANT) {
         const enseignant = await Enseignant.findOne({ where: { utilisateurId: req.utilisateurId! } });
         if (!enseignant) return [];
-        const cours = await Cours.findAll({ where: { enseignantId: enseignant.id }, attributes: ['id'] });
-        coursIds = cours.map(item => Number(item.id));
+        const [coursDirects, ecuesAffectes] = await Promise.all([
+            Cours.findAll({ where: { enseignantId: enseignant.id }, attributes: ['id'] }),
+            Ecue.findAll({ where: { enseignantId: enseignant.id }, attributes: ['coursId'] })
+        ]);
+        coursIds = [...new Set([
+            ...coursDirects.map(item => Number(item.id)),
+            ...ecuesAffectes.map(item => Number(item.coursId))
+        ])];
     }
     else if (req.utilisateurRole === RolesUtilisateur.APPRENANT) {
         const participants = await CoursParticipant.findAll({
@@ -85,6 +89,23 @@ function estSecretariatGeneral(req: Request): boolean {
     return req.utilisateurRole === RolesUtilisateur.INSTITUTION;
 }
 
+function evaluationOuvertePourSaisie(evaluation: ListeNoteEvaluation): boolean {
+    const blocageTemporaireExpire = evaluation.saisieBloquee
+        && evaluation.saisieBloqueeJusqua
+        && Date.now() >= new Date(evaluation.saisieBloqueeJusqua).getTime();
+    return evaluation.statutGestion === 'publie'
+        && (!evaluation.saisieBloquee || !!blocageTemporaireExpire)
+        && !evaluation.verrouillageDefinitif
+        && (!evaluation.dateLimiteSaisie || Date.now() <= new Date(evaluation.dateLimiteSaisie).getTime());
+}
+
+function fenetreCorrectionOuverte(evaluation: ListeNoteEvaluation): boolean {
+    return evaluation.statutGestion === 'publie'
+        && !evaluation.verrouillageDefinitif
+        && !!evaluation.fenetreCorrectionJusqua
+        && Date.now() <= new Date(evaluation.fenetreCorrectionJusqua).getTime();
+}
+
 export default class ListeNoteEvaluationController {
 
     constructor() { }
@@ -99,6 +120,7 @@ export default class ListeNoteEvaluationController {
             }
             const include: any[] = [
                 ListeNoteEvaluation.associations.typeNoteEvaluation,
+                ListeNoteEvaluation.associations.anneeAcademique,
                 {
                     association: ListeNoteEvaluation.associations.cours,
                     required: true,
@@ -121,6 +143,11 @@ export default class ListeNoteEvaluationController {
                         coursParticipantId: { [Op.in]: participantIds.map(item => item.id) },
                         statut: 'publie'
                     }
+                });
+            } else {
+                include.push({
+                    association: ListeNoteEvaluation.associations.notesEvaluation,
+                    required: false
                 });
             }
             const listesNoteEvaluation = await ListeNoteEvaluation.findAll({ where, include });
@@ -320,6 +347,7 @@ export default class ListeNoteEvaluationController {
                     evaluation.statutGestion = 'publie';
                     evaluation.datePublication = datePublication;
                     evaluation.dateLimiteSaisie = dateLimiteSaisie;
+                    evaluation.fenetreCorrectionJusqua = null;
                     await evaluation.save({ transaction });
                     await AuditEvaluation.create({
                         evaluationId: evaluation.id,
@@ -369,8 +397,22 @@ export default class ListeNoteEvaluationController {
                 if (evaluation.verrouillageDefinitif && !bloquer) {
                     return res.status(409).json({ success: false, message: "Une évaluation clôturée définitivement ne peut pas être rouverte" });
                 }
-                const oldValue = JSON.stringify({ saisieBloquee: evaluation.saisieBloquee, motifBlocage: evaluation.motifBlocage });
+                const oldValue = JSON.stringify({
+                    saisieBloquee: evaluation.saisieBloquee,
+                    saisieBloqueeJusqua: evaluation.saisieBloqueeJusqua,
+                    fenetreCorrectionJusqua: evaluation.fenetreCorrectionJusqua,
+                    motifBlocage: evaluation.motifBlocage
+                });
+                let saisieBloqueeJusqua: Date | null = null;
+                if (bloquer && req.body?.saisieBloqueeJusqua) {
+                    saisieBloqueeJusqua = new Date(req.body.saisieBloqueeJusqua);
+                    if (Number.isNaN(saisieBloqueeJusqua.getTime()) || saisieBloqueeJusqua.getTime() <= Date.now()) {
+                        return res.status(400).json({ success: false, message: "La date de réouverture doit être valide et future" });
+                    }
+                }
                 evaluation.saisieBloquee = bloquer;
+                evaluation.saisieBloqueeJusqua = saisieBloqueeJusqua;
+                if (bloquer) evaluation.fenetreCorrectionJusqua = null;
                 evaluation.motifBlocage = bloquer ? motif : null;
                 evaluation.bloqueePar = bloquer ? req.utilisateurId! : null;
                 await evaluation.save();
@@ -380,8 +422,28 @@ export default class ListeNoteEvaluationController {
                     action: bloquer ? 'blocage_evaluation' : 'deblocage_evaluation',
                     motif,
                     ancienneValeur: oldValue,
-                    nouvelleValeur: JSON.stringify({ saisieBloquee: evaluation.saisieBloquee, motifBlocage: evaluation.motifBlocage })
+                    nouvelleValeur: JSON.stringify({
+                        saisieBloquee: evaluation.saisieBloquee,
+                        saisieBloqueeJusqua: evaluation.saisieBloqueeJusqua,
+                        fenetreCorrectionJusqua: evaluation.fenetreCorrectionJusqua,
+                        motifBlocage: evaluation.motifBlocage
+                    })
                 });
+                const cours = await Cours.findByPk(evaluation.coursId);
+                const enseignant = cours?.enseignantId ? await Enseignant.findByPk(cours.enseignantId) : null;
+                if (enseignant?.utilisateurId) {
+                    await Notification.create({
+                        utilisateurId: Number(enseignant.utilisateurId),
+                        evaluationId: Number(evaluation.id),
+                        type: bloquer ? 'evaluation_saisie_bloquee' : 'evaluation_saisie_debloquee',
+                        titre: bloquer ? 'Saisie des notes suspendue' : 'Saisie des notes réouverte',
+                        message: bloquer
+                            ? `La saisie est suspendue. Motif : ${motif}${saisieBloqueeJusqua ? ` Réouverture prévue le ${saisieBloqueeJusqua.toISOString()}.` : ''}`
+                            : `La saisie des notes est réouverte. Motif : ${motif}`,
+                        lien: `/cours/notes/${evaluation.id}/saisie`,
+                        lu: false
+                    });
+                }
                 return res.status(200).json({ success: true, evaluation });
             } catch (error) {
                 console.error("Erreur blocage évaluation:", error);
@@ -408,8 +470,14 @@ export default class ListeNoteEvaluationController {
                 const evaluation = await exigerEvaluationVisible(req, res, Number(req.params.id));
                 if (!evaluation) return res;
                 if (evaluation.verrouillageDefinitif) return res.status(409).json({ success: false, message: "Cette évaluation est déjà clôturée définitivement" });
-                const ancienneValeur = JSON.stringify({ saisieBloquee: evaluation.saisieBloquee, verrouillageDefinitif: false });
+                const ancienneValeur = JSON.stringify({
+                    saisieBloquee: evaluation.saisieBloquee,
+                    saisieBloqueeJusqua: evaluation.saisieBloqueeJusqua,
+                    verrouillageDefinitif: false
+                });
                 evaluation.saisieBloquee = true;
+                evaluation.saisieBloqueeJusqua = null;
+                evaluation.fenetreCorrectionJusqua = null;
                 evaluation.verrouillageDefinitif = true;
                 evaluation.motifBlocage = motif;
                 evaluation.bloqueePar = req.utilisateurId!;
@@ -420,7 +488,12 @@ export default class ListeNoteEvaluationController {
                     action: 'cloture_definitive',
                     motif,
                     ancienneValeur,
-                    nouvelleValeur: JSON.stringify({ saisieBloquee: true, verrouillageDefinitif: true })
+                    nouvelleValeur: JSON.stringify({
+                        saisieBloquee: true,
+                        saisieBloqueeJusqua: null,
+                        fenetreCorrectionJusqua: null,
+                        verrouillageDefinitif: true
+                    })
                 });
                 return res.status(200).json({ success: true, evaluation });
             } catch (error) {
@@ -445,6 +518,9 @@ export default class ListeNoteEvaluationController {
                 if (evaluation.verrouillageDefinitif) return res.status(409).json({ success: false, message: "Une évaluation clôturée définitivement ne peut pas être prolongée" });
                 const ancienneValeur = evaluation.dateLimiteSaisie?.toISOString() || null;
                 evaluation.dateLimiteSaisie = dateLimite;
+                if (evaluation.fenetreCorrectionJusqua && new Date(evaluation.fenetreCorrectionJusqua).getTime() > Date.now()) {
+                    evaluation.fenetreCorrectionJusqua = dateLimite;
+                }
                 await evaluation.save();
                 await AuditEvaluation.create({
                     evaluationId: evaluation.id,
@@ -476,29 +552,116 @@ export default class ListeNoteEvaluationController {
             }
         }
 
+        static async ouvrirFenetreCorrection(req: Request, res: Response): Promise<Response> {
+            if (!estSuperviseur(req)) return res.status(403).json({ success: false, message: "Action réservée au Superviseur général" });
+            const motif = typeof req.body?.motif === 'string' ? req.body.motif.trim() : '';
+            const dateLimite = new Date(req.body?.dateLimiteSaisie);
+            if (!motif || Number.isNaN(dateLimite.getTime()) || dateLimite.getTime() <= Date.now()) {
+                return res.status(400).json({ success: false, message: "Un motif et une échéance future sont requis" });
+            }
+            try {
+                if (!Number.isSafeInteger(Number(req.params.id)) || Number(req.params.id) <= 0) {
+                    return res.status(400).json({ success: false, message: "Identifiant d’évaluation invalide" });
+                }
+                const evaluation = await exigerEvaluationVisible(req, res, Number(req.params.id));
+                if (!evaluation) return res;
+                if (evaluation.statutGestion !== 'publie') {
+                    return res.status(409).json({ success: false, message: "Seule une évaluation publiée peut être rouverte pour correction" });
+                }
+                if (evaluation.verrouillageDefinitif) {
+                    return res.status(409).json({ success: false, message: "Une évaluation clôturée définitivement ne peut pas être rouverte" });
+                }
+
+                const ancienneValeur = JSON.stringify({
+                    saisieBloquee: evaluation.saisieBloquee,
+                    saisieBloqueeJusqua: evaluation.saisieBloqueeJusqua,
+                    fenetreCorrectionJusqua: evaluation.fenetreCorrectionJusqua,
+                    dateLimiteSaisie: evaluation.dateLimiteSaisie
+                });
+                evaluation.saisieBloquee = false;
+                evaluation.saisieBloqueeJusqua = null;
+                evaluation.fenetreCorrectionJusqua = dateLimite;
+                evaluation.motifBlocage = null;
+                evaluation.bloqueePar = null;
+                evaluation.dateLimiteSaisie = dateLimite;
+                await evaluation.save();
+                await AuditEvaluation.create({
+                    evaluationId: evaluation.id,
+                    effectuePar: req.utilisateurId!,
+                    action: 'fenetre_correction_reclamation',
+                    motif,
+                    ancienneValeur,
+                    nouvelleValeur: JSON.stringify({
+                        saisieBloquee: false,
+                        fenetreCorrectionJusqua: dateLimite,
+                        dateLimiteSaisie: dateLimite
+                    })
+                });
+                const cours = await Cours.findByPk(evaluation.coursId);
+                const enseignant = cours?.enseignantId ? await Enseignant.findByPk(cours.enseignantId) : null;
+                if (enseignant?.utilisateurId) {
+                    await Notification.create({
+                        utilisateurId: Number(enseignant.utilisateurId),
+                        evaluationId: Number(evaluation.id),
+                        type: 'evaluation_correction_reclamation',
+                        titre: 'Correction de notes autorisée',
+                        message: `La saisie des notes de l’évaluation ${cours?.intitule || ''} est réouverte jusqu’au ${dateLimite.toISOString()} pour traiter une réclamation. Motif : ${motif}`,
+                        lien: `/cours/notes/${evaluation.id}/saisie`,
+                        lu: false
+                    });
+                }
+                return res.status(200).json({ success: true, evaluation });
+            } catch (error) {
+                console.error("Erreur ouverture fenêtre de correction:", error);
+                return res.status(500).json({ success: false, message: "La fenêtre de correction n’a pas pu être ouverte" });
+            }
+        }
+
         static async getSuivi(req: Request, res: Response): Promise<Response> {
             if (!estSuperviseur(req)) return res.status(403).json({ success: false, message: "Suivi réservé au Superviseur général" });
             try {
+                const visibleCourseIds = await coursVisibles(req);
+                if (visibleCourseIds !== null && visibleCourseIds.length === 0) return res.status(200).json([]);
                 const evaluations = await ListeNoteEvaluation.findAll({
+                    where: visibleCourseIds === null ? {} : { coursId: { [Op.in]: visibleCourseIds } },
                     include: [
-                        { association: ListeNoteEvaluation.associations.cours, include: [Cours.associations.classe] },
+                        ListeNoteEvaluation.associations.typeNoteEvaluation,
+                        ListeNoteEvaluation.associations.anneeAcademique,
+                        { association: ListeNoteEvaluation.associations.cours, include: [
+                            Cours.associations.classe,
+                            { association: Cours.associations.enseignant, include: [Enseignant.associations.utilisateur] }
+                        ] },
                         { association: ListeNoteEvaluation.associations.notesEvaluation }
                     ],
                     order: [['datePublication', 'DESC'], ['id', 'DESC']]
                 });
                 const data = await Promise.all(evaluations.map(async evaluation => {
-                    const participants = await CoursParticipant.count({ where: { coursId: evaluation.coursId } });
-                    const saisies = (evaluation.notesEvaluation || []).filter(item => item.note !== null).length;
+                    const participants = await CoursParticipant.findAll({
+                        where: { coursId: evaluation.coursId },
+                        include: [{
+                            association: CoursParticipant.associations.cursusApprenant,
+                            where: { anneeAcademiqueId: evaluation.anneeAcademiqueId },
+                            required: true,
+                            attributes: []
+                        }],
+                        attributes: ['id']
+                    });
+                    const participantIds = new Set(participants.map(item => Number(item.id)));
+                    const saisies = (evaluation.notesEvaluation || []).filter(item =>
+                        item.note !== null && participantIds.has(Number(item.coursParticipantId))
+                    ).length;
                     return {
                         id: evaluation.id,
                         statut: evaluation.statutGestion,
                         datePublication: evaluation.datePublication,
                         dateLimiteSaisie: evaluation.dateLimiteSaisie,
                         saisieBloquee: evaluation.saisieBloquee,
+                        saisieBloqueeJusqua: evaluation.saisieBloqueeJusqua,
+                        fenetreCorrectionJusqua: evaluation.fenetreCorrectionJusqua,
                         verrouillageDefinitif: evaluation.verrouillageDefinitif,
-                        participants,
+                        participants: participantIds.size,
                         notesSaisies: saisies,
-                        progression: participants ? Math.round(saisies * 100 / participants) : 100,
+                        progression: participantIds.size ? Math.round(saisies * 100 / participantIds.size) : 100,
                         cours: evaluation.cours,
                         typeNoteEvaluation: evaluation.typeNoteEvaluation
                     };
@@ -597,10 +760,7 @@ export default class ListeNoteEvaluationController {
                 return res.status(400).json({ success: false, message: "Aucun fichier fourni" })
             }
 
-            const evaluation = await ListeNoteEvaluation.findOne({
-                where: { id: req.params.id },
-                include: [{ association: ListeNoteEvaluation.associations.notesEvaluation }]
-            })
+            const evaluation = await ListeNoteEvaluation.findByPk(req.params.id)
 
             if (!evaluation) {
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" })
@@ -611,10 +771,7 @@ export default class ListeNoteEvaluationController {
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" })
             }
             if (
-                evaluation.statutGestion !== 'publie'
-                || evaluation.saisieBloquee
-                || evaluation.verrouillageDefinitif
-                || (evaluation.dateLimiteSaisie && Date.now() > new Date(evaluation.dateLimiteSaisie).getTime())
+                !evaluationOuvertePourSaisie(evaluation)
             ) {
                 if (req.file?.path) fs.unlink(req.file.path, () => {})
                 return res.status(409).json({ success: false, message: "Cette évaluation n’est pas ouverte à la saisie" })
@@ -630,6 +787,7 @@ export default class ListeNoteEvaluationController {
                     },
                     {
                         association: CoursParticipant.associations.cursusApprenant,
+                        where: { anneeAcademiqueId: evaluation.anneeAcademiqueId },
                         include: [{ association: CursusApprenant.associations.demandeInscription }],
                         required: true,
                     }
@@ -639,7 +797,7 @@ export default class ListeNoteEvaluationController {
             const results: { matricule: string, nom: string, note: number | null, status: string }[] = []
             const errors: string[] = []
 
-            const existingNotes = evaluation.notesEvaluation || []
+            const importedParticipantIds: number[] = []
 
             const enregistrerNote = async (participant: any, note: number): Promise<boolean> => {
                 let valeur: number | null
@@ -656,10 +814,7 @@ export default class ListeNoteEvaluationController {
                     })
                     if (
                         !currentEvaluation
-                        || currentEvaluation.statutGestion !== 'publie'
-                        || currentEvaluation.saisieBloquee
-                        || currentEvaluation.verrouillageDefinitif
-                        || (currentEvaluation.dateLimiteSaisie && Date.now() > new Date(currentEvaluation.dateLimiteSaisie).getTime())
+                        || !evaluationOuvertePourSaisie(currentEvaluation)
                     ) return false
                     const existingNote = await NoteEvaluation.findOne({
                         where: { listeNoteEvaluationId: evaluation.id, coursParticipantId: participant.id },
@@ -667,6 +822,7 @@ export default class ListeNoteEvaluationController {
                         lock: transaction.LOCK.UPDATE
                     })
                     if (existingNote?.verrouillee) return false
+                    if (existingNote?.statut === 'publie' && !fenetreCorrectionOuverte(currentEvaluation)) return false
                     if (existingNote) {
                         const ancienneNote = existingNote.note
                         existingNote.note = valeur
@@ -724,6 +880,7 @@ export default class ListeNoteEvaluationController {
                     }
 
                     const saved = await enregistrerNote(p, note)
+                    if (saved) importedParticipantIds.push(Number(p.id))
                     results.push({ matricule: ref, nom, note, status: saved ? '✓ Importée' : 'Non importée (note verrouillée ou saisie fermée)' })
                 }
             } else {
@@ -785,12 +942,29 @@ export default class ListeNoteEvaluationController {
                     }
 
                     const saved = await enregistrerNote(participant, note)
+                    if (saved) importedParticipantIds.push(Number(participant.id))
                     results.push({ matricule: identifiantRef, nom, note, status: saved ? '✓ Importée' : 'Non importée (note verrouillée ou saisie fermée)' })
                 }
             }
 
             const importedCount = results.filter(r => r.status === '✓ Importée').length
             const errorCount = errors.length
+            let actualisationBulletins = { brouillonsActualises: 0, bulletinsPubliesARegenerer: 0 }
+            let avertissement: string | undefined
+            if (importedParticipantIds.length > 0) {
+                try {
+                    actualisationBulletins = await BulletinNoteRefreshService.actualiserBulletinsBrouillon(
+                        evaluation,
+                        importedParticipantIds
+                    )
+                    if (actualisationBulletins.bulletinsPubliesARegenerer > 0) {
+                        avertissement = "Les notes sont importées. Un ou plusieurs bulletins publiés doivent être régénérés puis republiés par l’administration."
+                    }
+                } catch (error) {
+                    console.error("[PV] Mise à jour des bulletins brouillon impossible après import", error)
+                    avertissement = "Les notes sont importées, mais les bulletins brouillon n’ont pas pu être actualisés."
+                }
+            }
 
             if (req.file?.path) {
                 fs.unlink(req.file.path, () => {})
@@ -801,6 +975,8 @@ export default class ListeNoteEvaluationController {
                 importedCount,
                 errorCount,
                 details: results,
+                actualisationBulletins,
+                avertissement,
                 errors: errors.length > 0 ? errors : undefined
             })
         } catch (error) {

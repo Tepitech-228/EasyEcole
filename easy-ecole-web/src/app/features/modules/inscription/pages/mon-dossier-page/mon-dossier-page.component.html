@@ -262,6 +262,13 @@
           QR code indisponible pour le moment — utilisez votre matricule ci-dessous.
         </p>
         <p class="text-xs text-gray-400 mb-4">Scannez ce QR code pour le pointage</p>
+        <a *ngIf="qrImageUrl"
+           [href]="qrImageUrl"
+           download="code-qr-etudiant.png"
+           class="w-full inline-flex items-center justify-center gap-2 rounded-md bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500">
+          <span class="material-symbols-outlined text-base">download</span>
+          Télécharger mon QR code
+        </a>
         <div class="bg-gray-50 rounded p-3">
           <span class="block text-xs text-gray-500 mb-1">Matricule</span>
           <span class="block text-sm font-bold text-gray-800">{{ dossier.matricule }}</span>

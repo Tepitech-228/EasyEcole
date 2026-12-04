@@ -43,7 +43,11 @@
 
   <!-- Alerts -->
   <div *ngIf="error" class="mb-4 px-4 py-3 rounded-lg bg-red-50 text-red-700 text-sm ring-1 ring-red-200">Une erreur est survenue lors de l'enregistrement</div>
-  <div *ngIf="success" class="mb-4 px-4 py-3 rounded-lg bg-green-50 text-green-700 text-sm ring-1 ring-green-200">Notes enregistrées avec succès</div>
+  <div *ngIf="success" class="mb-4 px-4 py-3 rounded-lg bg-green-50 text-green-700 text-sm ring-1 ring-green-200">{{ saveMessage }}</div>
+  <div *ngIf="saveWarning" class="mb-4 px-4 py-3 rounded-lg bg-amber-50 text-amber-800 text-sm ring-1 ring-amber-200">{{ saveWarning }}</div>
+  <div *ngIf="evaluation?.fenetreCorrectionJusqua && canEditNotes()" class="mb-4 px-4 py-3 rounded-lg bg-blue-50 text-blue-800 text-sm ring-1 ring-blue-200">
+    Fenêtre de correction ouverte jusqu’au {{ evaluation?.fenetreCorrectionJusqua | date:'dd/MM/yyyy HH:mm' }} pour cette évaluation.
+  </div>
   <div *ngIf="publishSuccess" class="mb-4 px-4 py-3 rounded-lg bg-green-50 text-green-700 text-sm ring-1 ring-green-200">Notes publiées avec succès ! Les étudiants ont été notifiés par email.</div>
 
   <!-- Loading -->
@@ -84,6 +88,7 @@
             <td class="px-5 py-4 whitespace-nowrap">
               <div class="w-28">
                 <input type="number" [(ngModel)]="notesInput[p.id!]" min="0" max="20" step="0.5" placeholder="Note"
+                       [disabled]="!canEditNotes()"
                        [class.ring-red-400]="notesInput[p.id!] !== null && notesInput[p.id!] !== undefined && isInvalidNote(notesInput[p.id!])"
                        class="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white placeholder:text-gray-300">
                 <div *ngIf="notesInput[p.id!] !== null && notesInput[p.id!] !== undefined && isInvalidNote(notesInput[p.id!])" class="text-xs text-red-500 mt-1">
@@ -108,12 +113,12 @@
 
     <!-- Actions -->
     <div class="px-6 py-4 border-t border-gray-50 flex items-center justify-end gap-3">
-      <button (click)="save()" [disabled]="saving || isPublished()"
+      <button (click)="save()" [disabled]="saving || !canEditNotes()"
               class="px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
         <svg class="w-4 h-4 mr-1.5 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
         {{ saving ? 'Enregistrement...' : 'Enregistrer les notes' }}
       </button>
-      <button *ngIf="!isPublished() && participants.length > 0" (click)="openPublishModal()" [disabled]="publishing"
+      <button *ngIf="!isPublished() && participants.length > 0" (click)="openPublishModal()" [disabled]="publishing || !canEditNotes()"
               class="px-4 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
         <svg class="w-4 h-4 mr-1.5 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         {{ publishing ? 'Publication...' : 'Publier les notes' }}
@@ -184,8 +189,14 @@
           <div class="text-center">
             <div class="text-lg font-semibold text-gray-900">Import terminé</div>
             <div class="text-sm text-gray-500">{{ importResult.importedCount }} note(s) importée(s)</div>
+            <div *ngIf="importResult.actualisationBulletins?.brouillonsActualises" class="text-sm text-green-700">
+              {{ importResult.actualisationBulletins?.brouillonsActualises }} bulletin(s) brouillon actualisé(s)
+            </div>
             <div *ngIf="importResult.errorCount > 0" class="text-sm text-red-500">{{ importResult.errorCount }} erreur(s)</div>
           </div>
+        </div>
+        <div *ngIf="importResult.avertissement" class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          {{ importResult.avertissement }}
         </div>
         <div *ngIf="importResult.errors?.length" class="bg-red-50 border border-red-200 rounded-lg p-3 mb-4">
           <p class="text-xs font-medium text-red-700 mb-1">Détails des erreurs :</p>

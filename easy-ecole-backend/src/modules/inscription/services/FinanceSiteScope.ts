@@ -15,11 +15,18 @@ export function getFinanceSiteScopeId(
   bordereauEtablissementId?: unknown,
 ): number | undefined {
   const activeSiteId = normaliserSiteId(req.etablissementId);
-  if (activeSiteId) return activeSiteId;
   if (req.utilisateurRole === RolesUtilisateur.ADMIN) {
-    return normaliserSiteId(bordereauEtablissementId);
+    return normaliserSiteId(bordereauEtablissementId) ?? activeSiteId;
   }
-  return undefined;
+  return activeSiteId;
+}
+
+export function getFinanceBordereauAccessSiteScopeId(
+  req: FinanceSiteRequestContext,
+): number | undefined {
+  return req.utilisateurRole === RolesUtilisateur.ADMIN
+    ? undefined
+    : getFinanceSiteScopeId(req);
 }
 
 export function canAccessFinanceWithoutSite(req: FinanceSiteRequestContext): boolean {

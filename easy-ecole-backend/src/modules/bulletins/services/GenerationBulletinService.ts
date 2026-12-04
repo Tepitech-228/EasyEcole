@@ -11,6 +11,7 @@ import { SalleDeClasse } from "../../inscription/models/SalleDeClasse";
 import { RattrapageNote } from "../../inscription/models/RattrapageNote";
 import { RattrapageInscription } from "../../inscription/models/RattrapageInscription";
 import { validatedRattrapageNotesWhere } from "./validatedRattrapageNotesWhere";
+import { EchelleNote } from "../models/EchelleNote";
 
 export interface LigneBulletinCalcul {
   coursId: number
@@ -50,7 +51,12 @@ export class GenerationBulletinService {
     anneeAcademiqueId: number,
     transaction?: Transaction,
     salleId?: number | null,
-    options: { refreshExisting?: boolean; cursusApprenantId?: number } = {}
+    options: {
+      refreshExisting?: boolean;
+      onlyExisting?: boolean;
+      reissuePublished?: boolean;
+      cursusApprenantId?: number;
+    } = {}
   ): Promise<BulletinGenerationResult[]> {
     const results: BulletinGenerationResult[] = [];
 
@@ -154,7 +160,7 @@ export class GenerationBulletinService {
       }),
       Bulletin.findAll({
         where: { cursusApprenantId: { [Op.in]: cursusIds }, semestre, anneeAcademiqueId },
-        attributes: ['id', 'cursusApprenantId']
+        attributes: ['id', 'cursusApprenantId', 'statut']
       }),
       RattrapageNote.findAll({
         where: {
@@ -206,7 +212,7 @@ export class GenerationBulletinService {
       const coursIdNum = Number(String(liste.coursId));
       const notesParParticipant = new Map<number, number>();
       for (const n of (liste.notesEvaluation || [])) {
-        if (n.coursParticipantId == null) continue;
+        if (n.coursParticipantId == null || n.note == null) continue;
         const pid = Number(n.coursParticipantId);
         if (!notesParParticipant.has(pid)) {
           notesParParticipant.set(pid, Number(n.note));
@@ -222,7 +228,12 @@ export class GenerationBulletinService {
 
     for (const cursus of cursusList) {
       const bulletinExistant = bulletinExistantParCursus.get(Number(cursus.id));
-      if (bulletinExistant && !options.refreshExisting) continue;
+      if (bulletinExistant) {
+        if (!options.refreshExisting) continue;
+        if (bulletinExistant.statut === 'publie' && !options.reissuePublished) continue;
+      } else if (options.onlyExisting) {
+        continue;
+      }
 
       const coursParticipantMap = coursParticipantParCursus.get(Number(cursus.id)) || new Map<string, number>();
 
@@ -357,6 +368,44 @@ export class GenerationBulletinService {
     }
 
     return results;
+  }
+
+  static async recalculerRangs(
+    classeId: number,
+    semestre: string,
+    anneeAcademiqueId: number,
+    transaction?: Transaction
+  ): Promise<void> {
+    const [bulletins, echelles] = await Promise.all([
+      Bulletin.findAll({
+        where: { classeId, semestre, anneeAcademiqueId, statut: 'brouillon' },
+        order: [['moyenneGenerale', 'DESC']],
+        transaction
+      }),
+      EchelleNote.findAll({
+        where: { estActive: true },
+        order: [['noteMin', 'DESC']],
+        attributes: ['noteMin', 'mention'],
+        raw: true,
+        transaction
+      })
+    ]);
+
+    for (let index = 0; index < bulletins.length; index++) {
+      const moyenne = bulletins[index].moyenneGenerale;
+      let mention = 'Insuffisant';
+      for (const echelle of echelles) {
+        if (moyenne != null && moyenne >= echelle.noteMin) {
+          mention = echelle.mention;
+          break;
+        }
+      }
+      await bulletins[index].update({
+        rang: index + 1,
+        effectifClasse: bulletins.length,
+        mention: moyenne != null ? mention : null
+      }, { transaction });
+    }
   }
 
   private static calculerMoyenneCours(

@@ -29,11 +29,15 @@ import { FeuillePresencePageComponent } from './pages/feuille-presence-page/feui
 import { AbsencesCoursPageComponent } from './pages/absences-cours-page/absences-cours-page.component';
 import { DettesAcademiquesPageComponent } from './pages/dettes-academiques-page/dettes-academiques-page.component';
 import { ApprenantGuard } from 'src/app/core/guards/apprenant.guard';
+import { PvNotesPageComponent } from './pages/pv-notes-page/pv-notes-page.component';
+import { SuiviSaisieNotesPageComponent } from './pages/suivi-saisie-notes-page/suivi-saisie-notes-page.component';
 
 const routes: Routes = [
   { path: '', component: ListeBulletinsPageComponent },
   { path: 'mon-releve', component: MonRelevePageComponent },
   { path: 'generer', component: GenererBulletinsPageComponent },
+  { path: 'pv-notes', component: PvNotesPageComponent },
+  { path: 'suivi-saisie', component: SuiviSaisieNotesPageComponent },
   { path: 'parametres-notation', component: ParametresNotationPageComponent },
   { path: 'echelles/nouveau', component: EchelleFormPageComponent },
   { path: 'echelles/:id', component: EchelleFormPageComponent },

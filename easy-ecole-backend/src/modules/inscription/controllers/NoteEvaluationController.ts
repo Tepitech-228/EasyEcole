@@ -12,6 +12,8 @@ import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { Cours } from "../models/Cours";
 import { Op } from "sequelize";
 import { Transaction } from "sequelize";
+import { BulletinNoteRefreshService } from "../../bulletins/services/BulletinNoteRefreshService";
+import { Ecue } from "../models/Ecue";
 
 async function creerAudit(
     noteEvaluationId: number,
@@ -50,20 +52,45 @@ async function enseignantAutorise(req: Request, evaluation: ListeNoteEvaluation)
         include: [{
             association: Cours.associations.classe,
             where: { etablissementId: req.etablissementId },
-            required: true
+            required: false
         }]
     });
-    return !!enseignant && !!cours && Number(cours.enseignantId) === Number(enseignant.id);
+    if (
+        !enseignant
+        || !cours
+        || (
+            Number(cours.etablissementId) !== Number(req.etablissementId)
+            && Number(cours.classe?.etablissementId) !== Number(req.etablissementId)
+        )
+    ) return false;
+    if (Number(cours.enseignantId) === Number(enseignant.id)) return true;
+    const affectationEcue = await Ecue.findOne({
+        where: { coursId: evaluation.coursId, enseignantId: enseignant.id },
+        attributes: ['id']
+    });
+    return !!affectationEcue;
 }
 
 function evaluationOuvertePourSaisie(evaluation: ListeNoteEvaluation): { autorisee: boolean; message?: string } {
     if (evaluation.statutGestion !== 'publie') return { autorisee: false, message: "L’évaluation n’est pas publiée" };
-    if (evaluation.saisieBloquee) return { autorisee: false, message: evaluation.motifBlocage || "La saisie de cette évaluation est bloquée" };
+    const blocageTemporaireExpire = evaluation.saisieBloquee
+      && evaluation.saisieBloqueeJusqua
+      && Date.now() >= new Date(evaluation.saisieBloqueeJusqua).getTime();
+    if (evaluation.saisieBloquee && !blocageTemporaireExpire) {
+        return { autorisee: false, message: evaluation.motifBlocage || "La saisie de cette évaluation est bloquée" };
+    }
     if (evaluation.verrouillageDefinitif) return { autorisee: false, message: "Cette évaluation est clôturée définitivement" };
     if (evaluation.dateLimiteSaisie && Date.now() > new Date(evaluation.dateLimiteSaisie).getTime()) {
         return { autorisee: false, message: "Le délai de saisie des notes est expiré" };
     }
     return { autorisee: true };
+}
+
+function fenetreCorrectionOuverte(evaluation: ListeNoteEvaluation): boolean {
+    return evaluation.statutGestion === 'publie'
+        && !evaluation.verrouillageDefinitif
+        && !!evaluation.fenetreCorrectionJusqua
+        && Date.now() <= new Date(evaluation.fenetreCorrectionJusqua).getTime();
 }
 
 export default class NoteEvaluationController {
@@ -264,7 +291,10 @@ export default class NoteEvaluationController {
                 return res.status(409).json({ success: false, message: evaluationCheck.message });
             }
 
-            const semesterCheck = await NoteEvaluationController.getSemesterLockState(evaluation as any);
+            const correctionOuverte = fenetreCorrectionOuverte(evaluation);
+            const semesterCheck: { allowed: boolean; reason?: string } = correctionOuverte
+                ? { allowed: true }
+                : await NoteEvaluationController.getSemesterLockState(evaluation as any);
             if (!semesterCheck.allowed) {
                 return res.status(409).json({ success: false, message: semesterCheck.reason });
             }
@@ -293,6 +323,9 @@ export default class NoteEvaluationController {
                     lock: transaction.LOCK.UPDATE
                 });
                 if (existing?.verrouillee) throw new NoteLockedError();
+                if (existing?.statut === 'publie' && !fenetreCorrectionOuverte(currentEvaluation)) {
+                    throw new PublishedNoteError();
+                }
 
                 if (existing) {
                     const ancienneNote = existing.note;
@@ -310,8 +343,29 @@ export default class NoteEvaluationController {
                 await creerAudit(newNote.id as number, null, newNote.note, req.utilisateurId!, motif, transaction, 'saisie_initiale');
                 return { note: newNote, created: true };
             });
-            return res.status(result.created ? 201 : 200).json(result.note);
+            let actualisation = { brouillonsActualises: 0, bulletinsPubliesARegenerer: 0 };
+            let avertissement: string | undefined;
+            try {
+                actualisation = await BulletinNoteRefreshService.actualiserBulletinsBrouillon(
+                    evaluation,
+                    [Number(coursParticipantId)]
+                );
+                if (actualisation.bulletinsPubliesARegenerer > 0) {
+                    avertissement = "La note est enregistrée. Un bulletin publié doit être régénéré puis republié par l’administration.";
+                }
+            } catch (error) {
+                console.error("[Notes] Mise à jour des bulletins brouillon impossible après saisie", error);
+                avertissement = "La note est enregistrée, mais les bulletins brouillon n’ont pas pu être actualisés.";
+            }
+            return res.status(result.created ? 201 : 200).json({
+                ...result.note.toJSON(),
+                actualisationBulletins: actualisation,
+                avertissement
+            });
         } catch (error) {
+            if (error instanceof PublishedNoteError) {
+                return res.status(409).json({ success: false, message: "Une note publiée ne peut être modifiée que pendant une fenêtre de correction autorisée" });
+            }
             if (error instanceof NoteLockedError) {
                 return res.status(409).json({ success: false, message: "Cette note est verrouillée" });
             }
@@ -365,7 +419,10 @@ export default class NoteEvaluationController {
                 return res.status(403).json({ success: false, message: "Vous n'êtes pas l'enseignant de ce cours" });
             }
 
-            const semesterCheck = await NoteEvaluationController.getSemesterLockState(evaluation as any);
+            const correctionOuverte = fenetreCorrectionOuverte(evaluation);
+            const semesterCheck: { allowed: boolean; reason?: string } = correctionOuverte
+                ? { allowed: true }
+                : await NoteEvaluationController.getSemesterLockState(evaluation as any);
             if (!semesterCheck.allowed) {
                 return res.status(409).json({ success: false, message: semesterCheck.reason });
             }
@@ -391,6 +448,9 @@ export default class NoteEvaluationController {
                     lock: transaction.LOCK.UPDATE
                 });
                 if (existing.some(note => note.verrouillee)) throw new NoteLockedError();
+                if (existing.some(note => note.statut === 'publie') && !fenetreCorrectionOuverte(currentEvaluation)) {
+                    throw new PublishedNoteError();
+                }
                 const existingByParticipant = new Map(existing.map(note => [Number(note.coursParticipantId), note]));
                 const saved: NoteEvaluation[] = [];
 
@@ -416,9 +476,31 @@ export default class NoteEvaluationController {
 
                 return saved;
             });
-
-            return res.status(200).json({ success: true, count: result.length, data: result });
+            let actualisation = { brouillonsActualises: 0, bulletinsPubliesARegenerer: 0 };
+            let avertissement: string | undefined;
+            try {
+                actualisation = await BulletinNoteRefreshService.actualiserBulletinsBrouillon(
+                    evaluation,
+                    ids
+                );
+                if (actualisation.bulletinsPubliesARegenerer > 0) {
+                    avertissement = "Les notes sont enregistrées. Un ou plusieurs bulletins publiés doivent être régénérés puis republiés par l’administration.";
+                }
+            } catch (error) {
+                console.error("[Notes] Mise à jour des bulletins brouillon impossible après saisie groupée", error);
+                avertissement = "Les notes sont enregistrées, mais les bulletins brouillon n’ont pas pu être actualisés.";
+            }
+            return res.status(200).json({
+                success: true,
+                count: result.length,
+                data: result,
+                actualisationBulletins: actualisation,
+                avertissement
+            });
         } catch (error) {
+            if (error instanceof PublishedNoteError) {
+                return res.status(409).json({ success: false, message: "Des notes publiées ne peuvent être modifiées que pendant une fenêtre de correction autorisée" });
+            }
             if (error instanceof NoteLockedError) {
                 return res.status(409).json({ success: false, message: "Une ou plusieurs notes sont verrouillées" });
             }

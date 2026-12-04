@@ -49,9 +49,10 @@ describe("SituationFinanciereService", () => {
     expect(situation.echeances.map(echeance => echeance.type)).toEqual(["scolarite"]);
   });
 
-  it("keeps the due installment green until 17:00 and exposes it as the next échéance", () => {
+  it("makes an installment due on the 4th and exposes it as the next échéance", () => {
     const dossier = {
       statut: "actif",
+      dateCreation: "2026-09-26",
       demarrageParcours: "2026-09-26",
       fraisScolarite: 449999,
       fraisScolariteSnapshot: null,
@@ -72,15 +73,16 @@ describe("SituationFinanciereService", () => {
           numeroEcheance: 1,
           montant: 45000,
           montantPaye: 0,
-          dateLimite: "2026-10-05",
+          dateLimite: "2026-11-04",
+          moisConcerne: "2026-10",
           devise: "XAF",
           statut: "impaye"
         }
       ]
     } as any;
 
-    const beforeDeadline = SituationFinanciereService.calculer(dossier, new Date(2026, 10, 5, 16, 59));
-    const atDeadline = SituationFinanciereService.calculer(dossier, new Date(2026, 10, 5, 17, 0));
+    const beforeDeadline = SituationFinanciereService.calculer(dossier, new Date(2026, 10, 3, 23, 59));
+    const atDeadline = SituationFinanciereService.calculer(dossier, new Date(2026, 10, 4, 0, 0));
 
     expect(beforeDeadline.statutPointage).toBe("vert");
     expect(beforeDeadline.prochaineEcheance).toEqual(expect.objectContaining({
@@ -90,8 +92,8 @@ describe("SituationFinanciereService", () => {
     }));
     expect(atDeadline.statutPointage).toBe("rouge");
     expect(atDeadline.montantRetard).toBe(45000);
-    expect(formaterMessagePointage(atDeadline, "Ada Dupont", "1ère année", "17:00", true))
-      .not.toContain("Passage :");
+    expect(formaterMessagePointage(atDeadline, "Ada Dupont", "1ère année", "00:00", true, 2))
+      .toBe("Ada Dupont. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.");
   });
 
   it("formats the blue sold status with the registered passage time", () => {
@@ -107,11 +109,11 @@ describe("SituationFinanciereService", () => {
     } as any, new Date(2026, 10, 5, 17, 0));
 
     expect(situation.statutPointage).toBe("bleu");
-    expect(formaterMessagePointage(situation, "Ada Dupont", "1ère année", "17:05"))
-      .toContain("Passage : 17h05");
+    expect(formaterMessagePointage(situation, "Ada Dupont", "1ère année", "07:45", false, 1))
+      .toBe("Ada Dupont, Passage N°1, il est 07 heures 45. Vous êtes soldé, merci, il ne vous reste plus rien à payer.");
   });
 
-  it("keeps total debt separate from the configured schedule and recognizes partial payments", () => {
+  it("uses the assigned schedule total and recognizes partial payments", () => {
     const situation = SituationFinanciereService.calculer({
       statut: "actif",
       demarrageParcours: "2026-09-01",
@@ -145,9 +147,9 @@ describe("SituationFinanciereService", () => {
       ]
     } as any, new Date(2026, 8, 20, 12));
 
-    expect(situation.sommeGlobale).toBe(300000);
+    expect(situation.sommeGlobale).toBe(130000);
     expect(situation.montantProgramme).toBe(130000);
-    expect(situation.montantNonProgramme).toBe(170000);
+    expect(situation.montantNonProgramme).toBe(0);
     expect(situation.montantPaye).toBe(70000);
     expect(situation.montantRetard).toBe(0);
     expect(situation.estAJour).toBe(true);
@@ -177,6 +179,44 @@ describe("SituationFinanciereService", () => {
     expect(situation.montantExigibleImpayé).toBe(0);
     expect(situation.montantRetard).toBe(0);
     expect(situation.estAJour).toBe(true);
+    expect(situation.statutPointage).toBe("vert");
+  });
+
+  it("compares all payments with the total due, including payments allocated to future months", () => {
+    const situation = SituationFinanciereService.calculer({
+      statut: "actif",
+      demarrageParcours: "2026-09-01",
+      fraisScolarite: 90000,
+      fraisScolariteSnapshot: null,
+      echeances: [
+        {
+          type: "scolarite",
+          numeroEcheance: 1,
+          montant: 45000,
+          montantPaye: 0,
+          dateLimite: "2026-10-04",
+          moisConcerne: "2026-09",
+          devise: "XAF",
+          statut: "impaye",
+          echeancierAffectationId: 7,
+        },
+        {
+          type: "scolarite",
+          numeroEcheance: 2,
+          montant: 45000,
+          montantPaye: 45000,
+          dateLimite: "2026-11-04",
+          moisConcerne: "2026-10",
+          devise: "XAF",
+          statut: "paye",
+          echeancierAffectationId: 7,
+        },
+      ],
+    } as any, new Date(2026, 9, 4, 12));
+
+    expect(situation.montantAttenduDate).toBe(45000);
+    expect(situation.montantPaye).toBe(45000);
+    expect(situation.montantExigibleImpayé).toBe(0);
     expect(situation.statutPointage).toBe("vert");
   });
 });

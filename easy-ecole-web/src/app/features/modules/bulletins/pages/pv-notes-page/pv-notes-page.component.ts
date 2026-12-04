@@ -68,20 +68,24 @@ export class PvNotesPageComponent extends BaseComponentClass implements OnInit {
       result = result.filter(l => String(l.cours?.niveauEtudeId) === String(this.selectedNiveauId));
     }
     if (this.selectedType === 'vides') {
-      result = result.filter(l => !l.notes || l.notes.length === 0);
+      result = result.filter(l => this.getNotesSaisies(l).length === 0);
     } else if (this.selectedType === 'saisis') {
-      result = result.filter(l => l.notes && l.notes.length > 0);
+      result = result.filter(l => this.getNotesSaisies(l).length > 0);
     }
 
     return result;
   }
 
   get pvVides(): any[] {
-    return this.listeFiltres.filter(l => !l.notes || l.notes.length === 0);
+    return this.listeFiltres.filter(l => this.getNotesSaisies(l).length === 0);
   }
 
   get pvSaisis(): any[] {
-    return this.listeFiltres.filter(l => l.notes && l.notes.length > 0);
+    return this.listeFiltres.filter(l => this.getNotesSaisies(l).length > 0);
+  }
+
+  getNotesSaisies(liste: any): any[] {
+    return (liste?.notesEvaluation || []).filter((note: any) => note.note !== null && note.note !== undefined);
   }
 
   onFilterChange(): void {

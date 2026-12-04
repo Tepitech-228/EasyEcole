@@ -11,8 +11,7 @@ import { Utilisateur } from "../models/Utilisateur";
 import { DossierEtudiant } from "../../inscription/models/DossierEtudiant";
 import * as path from "path";
 import * as fs from "fs";
-import QRCode from "qrcode";
-import { QrTokenService } from "../../../core/services/QrTokenService";
+import { ApprenantQrCodeService } from "../services/ApprenantQrCodeService";
 
 export default class ApprenantController {
 
@@ -474,11 +473,6 @@ export default class ApprenantController {
     }
 
     static async generateQrCodes(req: Request, res: Response): Promise<Response | null> {
-        const dir: string = path.resolve(process.cwd(), 'storage', 'qr-codes', 'apprenants')
-        if (!fs.existsSync(dir)) {
-            fs.mkdirSync(dir, { recursive: true })
-        }
-
         try {
             let whereClause: any = {}
             if (req.body.apprenantId) {
@@ -496,22 +490,10 @@ export default class ApprenantController {
                 if (!apprenant.utilisateur) continue
 
                 const userId = String(apprenant.utilisateur.id)
-                const qrData = QrTokenService.signer(Number(apprenant.utilisateur.id))
-                const fileName = `${userId}.png`
-                const filePath = path.join(dir, fileName)
-
-                await QRCode.toFile(filePath, qrData, {
-                    type: 'png',
-                    width: 600,
-                    margin: 4,
-                    errorCorrectionLevel: 'M',
-                    color: {
-                        dark: '#000000',
-                        light: '#ffffff'
-                    }
-                })
-
-                await apprenant.update({ qrCode: fileName })
+                const { fileName } = await ApprenantQrCodeService.genererPourApprenant(
+                    apprenant,
+                    Number(apprenant.utilisateur.id),
+                )
 
                 results.push({
                     apprenantId: apprenant.id,
@@ -540,6 +522,37 @@ export default class ApprenantController {
             })
 
         return null
+    }
+
+    static async getMonQrCode(req: Request, res: Response): Promise<Response | null> {
+        const userId = Number((req as any).utilisateurId)
+        if (!Number.isSafeInteger(userId) || userId <= 0) {
+            return res.status(401).json({ success: false, message: 'Non authentifié' })
+        }
+        if ((req as any).utilisateurRole !== RolesUtilisateur.APPRENANT) {
+            return res.status(403).json({ success: false, message: 'Accès réservé à l’étudiant' })
+        }
+
+        try {
+            const apprenant = await Apprenant.findOne({ where: { utilisateurId: userId } })
+            if (!apprenant) {
+                return res.status(404).json({ success: false, message: 'Profil étudiant non trouvé' })
+            }
+
+            const fileName = `${userId}.png`
+            const filePath = path.resolve(process.cwd(), 'storage', 'qr-codes', 'apprenants', fileName)
+            if (apprenant.qrCode !== fileName || !fs.existsSync(filePath)) {
+                await ApprenantQrCodeService.genererPourApprenant(apprenant, userId)
+            }
+
+            res.setHeader('Content-Type', 'image/png')
+            res.setHeader('Content-Disposition', 'attachment; filename="code-qr-etudiant.png"')
+            res.sendFile(filePath)
+            return null
+        } catch (error) {
+            console.error('Erreur téléchargement QR étudiant:', error)
+            return res.status(500).json({ success: false, message: 'Impossible de récupérer le QR étudiant' })
+        }
     }
 
     static async getQrCode(req: Request, res: Response): Promise<Response | null> {

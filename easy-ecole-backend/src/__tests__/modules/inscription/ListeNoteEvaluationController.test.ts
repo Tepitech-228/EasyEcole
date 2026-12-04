@@ -12,6 +12,14 @@ jest.mock('../../../modules/inscription/models/TypeNoteEvaluation', () => ({
   TypeNoteEvaluation: { findByPk: jest.fn() },
 }));
 
+jest.mock('../../../modules/inscription/models/Ecue', () => ({
+  Ecue: { findAll: jest.fn(), findOne: jest.fn() },
+}));
+
+jest.mock('../../../modules/bulletins/services/BulletinNoteRefreshService', () => ({
+  BulletinNoteRefreshService: { actualiserBulletinsBrouillon: jest.fn() }
+}));
+
 const { ListeNoteEvaluation } = require('../../../modules/inscription/models/ListeNoteEvaluation');
 const { TypeNoteEvaluation } = require('../../../modules/inscription/models/TypeNoteEvaluation');
 

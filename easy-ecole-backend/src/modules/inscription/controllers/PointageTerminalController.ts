@@ -579,12 +579,6 @@ export default class PointageTerminalController {
             niveauEtude = cursus?.niveauEtude?.libelle
                 || cursus?.intituleParcours
                 || "Niveau non renseigné";
-            messagePointage = formaterMessagePointage(
-                situationFinanciere,
-                `${utilisateur.prenoms || ""} ${utilisateur.nom || ""}`.trim(),
-                niveauEtude,
-                log.time.slice(0, 5)
-            );
         }
 
         const fingerprint = createHash("sha256")
@@ -663,6 +657,7 @@ export default class PointageTerminalController {
                 }
 
                 const estApprenant = utilisateur.role === RolesUtilisateur.APPRENANT;
+                let numeroPassage = 0;
                 let mode: "arrivee" | "depart" | "passage";
                 let pointage = await Pointage.findOne({
                     where: { utilisateurId: utilisateur.id, date: log.date },
@@ -729,6 +724,17 @@ export default class PointageTerminalController {
 
                 if (estApprenant) {
                     await PointageScan.create({ pointageId: pointage.id, heure: log.time }, { transaction });
+                    numeroPassage = await PointageScan.count({ where: { pointageId: pointage.id }, transaction });
+                    if (situationFinanciere) {
+                        messagePointage = formaterMessagePointage(
+                            situationFinanciere,
+                            `${utilisateur.prenoms || ""} ${utilisateur.nom || ""}`.trim(),
+                            niveauEtude,
+                            log.time.slice(0, 5),
+                            false,
+                            numeroPassage,
+                        );
+                    }
                 }
                 if (messagePointage) {
                     messagePointage = ajouterMessageRetardCours(messagePointage, estEnRetardCours);
@@ -753,10 +759,12 @@ export default class PointageTerminalController {
                             source: "hikvision",
                             referenceSource: String(event.id),
                             date: new Date(`${log.date}T${log.time}`),
+                            numeroPassage,
+                            heurePassage: log.time,
                         });
                         messagePointage = resultatMessage.message
                             ? ajouterMessageRetardCours(resultatMessage.message, estEnRetardCours)
-                            : null;
+                            : messagePointage;
                         diffusionId = resultatMessage.diffusionId;
                         erreurDiffusion = resultatMessage.erreur || null;
                     } catch (error) {

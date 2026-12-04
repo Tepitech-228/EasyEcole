@@ -77,24 +77,6 @@ function dateLocale(value: Date | string | null | undefined): Date | null {
         : new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
-function dateHeureLocale(value: Date | string | null | undefined): Date | null {
-    if (!value) return null
-    const dateOnly = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null
-    const date = dateOnly
-        ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
-        : value instanceof Date ? value : new Date(value)
-    if (Number.isNaN(date.getTime())) return null
-    return new Date(
-        date.getFullYear(),
-        date.getMonth(),
-        date.getDate(),
-        date.getHours(),
-        date.getMinutes(),
-        date.getSeconds(),
-        date.getMilliseconds(),
-    )
-}
-
 function montantPayeEcheance(echeance: Echeance): number {
     const montant = Math.max(0, Number(echeance.montant) || 0)
     if (echeance.statut === "paye") return montant
@@ -103,38 +85,51 @@ function montantPayeEcheance(echeance: Echeance): number {
 }
 
 function dateLimiteEffective(echeance: Echeance, dossier: DossierEtudiant): Date | null {
-    if (echeance.echeancierAffectationId) {
-        const date = dateLocale(echeance.dateLimite)
-        return date ? new Date(date.getFullYear(), date.getMonth(), date.getDate(), 17) : null
+    if (echeance.type === "inscription") {
+        return dateLocale(dossier.dateCreation) || dateLocale(echeance.dateLimite)
     }
+
     const debutSession = dateLocale(dossier.demarrageParcours)
     const numero = Number(echeance.numeroEcheance)
-    if (debutSession && Number.isSafeInteger(numero) && numero > 0) {
-        const moisApresDebut = echeance.type === "inscription" ? 1 : numero + 1
-        return new Date(debutSession.getFullYear(), debutSession.getMonth() + moisApresDebut, 5, 17)
+    const moisConcerne = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(echeance.moisConcerne || ""))
+    if (echeance.echeancierAffectationId && moisConcerne) {
+        return new Date(Number(moisConcerne[1]), Number(moisConcerne[2]), 4)
     }
 
     const dateStockee = dateLocale(echeance.dateLimite)
-    if (!dateStockee) return null
-    if (echeance.type === "scolarite") {
-        return new Date(dateStockee.getFullYear(), dateStockee.getMonth() + 1, 5, 17)
+    if (dateStockee) {
+        return new Date(dateStockee.getFullYear(), dateStockee.getMonth(), 4)
     }
-    return new Date(dateStockee.getFullYear(), dateStockee.getMonth(), 5, 17)
+
+    if (moisConcerne) {
+        return new Date(Number(moisConcerne[1]), Number(moisConcerne[2]), 4)
+    }
+
+    if (debutSession && Number.isSafeInteger(numero) && numero > 0 && echeance.type === "scolarite") {
+        return new Date(debutSession.getFullYear(), debutSession.getMonth() + numero, 4)
+    }
+
+    return null
 }
 
 export default class SituationFinanciereService {
     static calculer(dossier: DossierEtudiant, referenceDate: Date = new Date()): SituationFinanciere {
         const echeances = dossier.echeances || []
-        const now = dateHeureLocale(referenceDate) || dateHeureLocale(new Date())!
+        const now = dateLocale(referenceDate) || dateLocale(new Date())!
 
         const echeancesInscription = echeances.filter(echeance => echeance.type === "inscription")
         const echeancesScolarite = echeances.filter(echeance => echeance.type === "scolarite")
         const snapshot = SnapshotService.deserialiser(dossier.fraisScolariteSnapshot)
-        const fraisInscriptionSession = snapshot
-            ? snapshot.montantInscription
+        const echeancierAffecte = echeances.some(echeance => Boolean(echeance.echeancierAffectationId))
+        const fraisInscriptionSession = echeancierAffecte && echeancesInscription.length > 0
+            ? echeancesInscription.reduce((sum, echeance) => sum + (Number(echeance.montant) || 0), 0)
+            : snapshot
+                ? snapshot.montantInscription
             : echeancesInscription.reduce((sum, echeance) => sum + (echeance.montant || 0), 0)
-        const fraisScolariteSession = snapshot
-            ? snapshot.montantScolarite
+        const fraisScolariteSession = echeancierAffecte && echeancesScolarite.length > 0
+            ? echeancesScolarite.reduce((sum, echeance) => sum + (Number(echeance.montant) || 0), 0)
+            : snapshot
+                ? snapshot.montantScolarite
             : dossier.fraisScolarite || echeancesScolarite.reduce((sum, echeance) => sum + (echeance.montant || 0), 0)
         const montantInscriptionPaye = echeancesInscription.reduce((sum, echeance) => sum + montantPayeEcheance(echeance), 0)
         const montantScolaritePaye = echeancesScolarite.reduce((sum, echeance) => sum + montantPayeEcheance(echeance), 0)
@@ -145,9 +140,7 @@ export default class SituationFinanciereService {
             ? fraisScolariteSession
             : echeancesScolarite.reduce((sum, echeance) => sum + (echeance.montant || 0), 0)
         const montantProgramme = echeances.reduce((sum, echeance) => sum + (Number(echeance.montant) || 0), 0)
-        const sommeGlobale = snapshot
-            ? Number(snapshot.total) || sommeInscription + sommeScolarite
-            : sommeInscription + sommeScolarite
+        const sommeGlobale = sommeInscription + sommeScolarite
         const montantPaye = echeances.reduce((sum, echeance) => sum + montantPayeEcheance(echeance), 0)
         const resteAPayer = Math.max(0, sommeGlobale - montantPaye)
 
@@ -187,9 +180,7 @@ export default class SituationFinanciereService {
         const lignesScolarite = toutesLesLignes.filter(ligne => ligne.type === "scolarite")
         const echeancesEnRetard = toutesLesLignes.filter(ligne => ligne.enRetard)
         const debutSession = dateLocale(dossier.demarrageParcours)
-        const dateInscriptionSansLigne = debutSession
-            ? new Date(debutSession.getFullYear(), debutSession.getMonth() + 1, 5, 17)
-            : null
+        const dateInscriptionSansLigne = dateLocale(dossier.dateCreation) || debutSession
         const montantInscriptionExigibleSansLigne =
             echeancesInscription.length === 0 &&
             fraisInscriptionSession > 0 &&
@@ -205,9 +196,8 @@ export default class SituationFinanciereService {
                 return Array.from({ length: nombre }, (_, index) => {
                     const dateLimite = new Date(
                         debutSession.getFullYear(),
-                        debutSession.getMonth() + index + 2,
-                        5,
-                        17,
+                        debutSession.getMonth() + index + 1,
+                        4,
                     )
                     return dateLimite.getTime() <= now.getTime()
                         ? (index === nombre - 1
@@ -217,38 +207,18 @@ export default class SituationFinanciereService {
                 }).reduce((sum, montant) => sum + montant, 0)
             })()
             : 0
-        const montantScolariteEnRetardSansLignes = echeancesScolarite.length === 0 && fraisScolariteSession > 0 && debutSession
-            ? (() => {
-                const nombre = Math.max(1, Number(snapshot?.nbMensualites || dossier.nbMensualites) || 10)
-                const montantStandard = Math.round(fraisScolariteSession / nombre)
-                return Array.from({ length: nombre }, (_, index) => {
-                    const dateLimite = new Date(debutSession.getFullYear(), debutSession.getMonth() + index + 2, 5)
-                    return dateLimite.getTime() <= now.getTime()
-                        ? (index === nombre - 1
-                            ? fraisScolariteSession - montantStandard * (nombre - 1)
-                            : montantStandard)
-                        : 0
-                }).reduce((sum, montant) => sum + montant, 0)
-            })()
-            : 0
-        const montantExigibleImpayé = toutesLesLignes
-            .filter(ligne => ligne.dateLimite.getTime() <= now.getTime())
-            .reduce((sum, ligne) => sum + ligne.resteAPayer, 0)
-            + Math.max(0, montantInscriptionExigibleSansLigne - montantInscriptionPaye)
-            + Math.max(0, montantScolariteExigibleSansLignes - montantScolaritePaye)
         const montantAttenduDate = toutesLesLignes
             .filter(ligne => ligne.dateLimite.getTime() <= now.getTime())
             .reduce((sum, ligne) => sum + ligne.montant, 0)
             + montantInscriptionExigibleSansLigne
             + montantScolariteExigibleSansLignes
-        const montantRetard = echeancesEnRetard.reduce((sum, echeance) => sum + echeance.resteAPayer, 0)
-            + Math.max(0, montantInscriptionExigibleSansLigne - montantInscriptionPaye)
-            + Math.max(0, montantScolariteEnRetardSansLignes - montantScolaritePaye)
+        const montantExigibleImpayé = Math.max(0, montantAttenduDate - montantPaye)
+        const montantRetard = montantExigibleImpayé
         const estAJour = montantExigibleImpayé <= 0
         const statutPointage: StatutFinancierPointage = sommeGlobale > 0 && resteAPayer <= 0
             ? "bleu"
             : estAJour ? "vert" : "rouge"
-        const estTresEnRetard = echeances.some(echeance => {
+        const estTresEnRetard = montantExigibleImpayé > 0 && echeances.some(echeance => {
             const ligne = toutesLesLignes.find(item => item.id === echeance.id)
             if (!ligne?.enRetard) return false
             const retardEnJours = Math.floor((now.getTime() - ligne.dateLimite.getTime()) / 86400000)
@@ -258,7 +228,7 @@ export default class SituationFinanciereService {
         const paiementPartiel = toutesLesLignes.some(ligne => ligne.montantPaye > 0 && ligne.resteAPayer > 0)
         const statutDetail: StatutDetailFinancier = estTresEnRetard
                 ? "tres_en_retard"
-                : echeancesEnRetard.length > 0
+                : montantExigibleImpayé > 0 && echeancesEnRetard.length > 0
                     ? "en_retard"
                     : Math.max(0, fraisInscriptionSession - montantInscriptionPaye) > 0
                         ? "frais_inscription_impayes"
@@ -295,7 +265,7 @@ export default class SituationFinanciereService {
                             montant: index === nombre - 1
                                 ? fraisScolariteSession - montantStandard * (nombre - 1)
                                 : montantStandard,
-                            dateLimite: new Date(debutSession.getFullYear(), debutSession.getMonth() + index + 2, 5, 17),
+                            dateLimite: new Date(debutSession.getFullYear(), debutSession.getMonth() + index + 1, 4),
                         })).find(echeance => echeance.dateLimite.getTime() > now.getTime())
                         return prochaine || null
                     })()
@@ -349,51 +319,27 @@ export default class SituationFinanciereService {
 export function formaterMessagePointage(
     situation: SituationFinanciere,
     nomComplet: string,
-    niveau: string,
+    _niveau: string,
     heurePassage?: string,
     tentativeRefusee = false,
+    numeroPassage?: number,
 ): string {
-    const identite = `${nomComplet.trim() || "Étudiant"} - ${niveau.trim() || "Niveau non renseigné"}`
+    const nom = nomComplet.trim() || "Étudiant"
     const heure = heurePassage && !tentativeRefusee
-        ? `\nPassage : ${heurePassage.replace(/^(\d{2}):(\d{2})(?::\d{2})?$/, "$1h$2")}`
+        ? heurePassage.replace(/^(\d{1,2}):(\d{2})(?::\d{2})?$/, (_match, heureLocale: string, minute: string) =>
+            `${heureLocale.padStart(2, "0")} heures ${minute}`)
         : ""
-
-    if (situation.statutDetail === "tres_en_retard") {
-        return `🔴 ${identite}, votre retard dépasse le seuil autorisé. ${new Intl.NumberFormat("fr-FR").format(situation.montantRetard)} FCFA restent dus.${heure}`
-    }
-    if (situation.statutDetail === "en_retard") {
-        return `🔴 ${identite}, vous avez des échéances en retard. ${new Intl.NumberFormat("fr-FR").format(situation.montantRetard)} FCFA restent dus.${heure}`
-    }
-    if (situation.statutDetail === "frais_inscription_impayes") {
-        return `🟠 ${identite}, vos frais d’inscription restent dus : ${new Intl.NumberFormat("fr-FR").format(situation.resteInscriptionSession)} FCFA.${heure}`
-    }
-    if (situation.statutDetail === "paiement_partiel") {
-        return `🟠 ${identite}, un paiement partiel est enregistré. Solde total : ${new Intl.NumberFormat("fr-FR").format(situation.resteAPayer)} FCFA.${heure}`
-    }
-    if (situation.statutDetail === "aucun_paiement") {
-        return `🔴 ${identite}, aucun paiement n’a été enregistré. Montant exigible : ${new Intl.NumberFormat("fr-FR").format(situation.montantExigibleImpayé)} FCFA.${heure}`
-    }
-
-    if (situation.statutPointage === "bleu") {
-        return `🔵 Félicitations ${identite}, vous avez tout soldé. Merci. Pour info, passer à la comptabilité pour récupérer votre quitus.${heure}`
-    }
-
-    if (situation.statutPointage === "vert") {
-        const prochaine = situation.prochaineEcheance
-        const moisFormate = prochaine
-            ? new Intl.DateTimeFormat("fr-FR", { month: "long" }).format(prochaine.dateLimite)
-            : ""
-        const mois = moisFormate
-            ? moisFormate.charAt(0).toLocaleUpperCase("fr-FR") + moisFormate.slice(1)
-            : ""
-        const libelle = prochaine?.type === "inscription"
-            ? "Inscription"
-            : prochaine ? `Échéance ${prochaine.numeroEcheance}` : ""
-        const prochaineMessage = prochaine
-            ? `\nProchaine échéance : ${libelle} - ${new Intl.NumberFormat("fr-FR").format(prochaine.montant)} F avant le 5 ${mois} à 17h.`
-            : " Aucune prochaine échéance n'est prévue."
-        return `🟢 Bravo ${identite}, vous êtes à jour.${prochaineMessage}${heure}`
-    }
-
-    return `🔴 ${identite}, vous n'êtes pas à jour, veuillez passer à la banque régularisez votre situation financière.\nPour info, passer à la surveillance.${heure}`
+    const entete = [
+        nom,
+        !tentativeRefusee && Number.isSafeInteger(numeroPassage) && Number(numeroPassage) > 0
+            ? `Passage N°${numeroPassage}`
+            : "",
+        heure ? `il est ${heure}` : "",
+    ].filter(Boolean).join(", ")
+    const corps = situation.statutPointage === "bleu"
+        ? "Vous êtes soldé, merci, il ne vous reste plus rien à payer."
+        : situation.statutPointage === "vert"
+            ? "Vous êtes à jour, merci pour votre paiement."
+            : "Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation."
+    return `${entete}. ${corps}`
 }

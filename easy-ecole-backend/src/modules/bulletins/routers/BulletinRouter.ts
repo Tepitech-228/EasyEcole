@@ -38,6 +38,7 @@ const controller = new BulletinController();
  *         description: Non autorisé
  */
 router.post('/bulletins/generer', [AuthInstitution, CheckPermission('action.evaluation.bulletin.generer'), validerGeneration], controller.generer.bind(controller));
+router.post('/bulletins/:id/regenerer', [AuthInstitution, CheckPermission('action.evaluation.bulletin.regenerer')], controller.regenererUn.bind(controller));
 /**
  * @openapi
  * /inscription/bulletins:

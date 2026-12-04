@@ -15,8 +15,11 @@ import FinanceController from "./controllers/FinanceController"
 import ExamenRouter from "./routers/ExamenRouter"
 import Authenticate from "../../core/middlewares/Authenticate"
 import { InscriptionComplete } from "../../core/middlewares/InscriptionComplete"
+import RequireOnlineStudent from "./middlewares/RequireOnlineStudent"
 
 const router = express.Router()
+
+router.use(Authenticate, RequireOnlineStudent)
 
 router
     .get('/annees', [Authenticate], FinanceController.listAnnees)

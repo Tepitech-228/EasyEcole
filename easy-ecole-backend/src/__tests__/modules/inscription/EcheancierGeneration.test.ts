@@ -70,10 +70,10 @@ describe('échéanciers d\'inscription et de scolarité', () => {
     )
 
     expect(echeances).toHaveLength(13)
-    expect(echeances[0].moisConcerne).toBe('2025-09')
-    expect(new Date(echeances[0].dateLimite)).toEqual(new Date(2025, 8, 5))
-    expect(echeances[12].moisConcerne).toBe('2026-09')
-    expect(new Date(echeances[12].dateLimite)).toEqual(new Date(2026, 8, 5))
+    expect(echeances[0].moisConcerne).toBe('2025-08')
+    expect(new Date(echeances[0].dateLimite)).toEqual(new Date(2025, 8, 4))
+    expect(echeances[12].moisConcerne).toBe('2026-08')
+    expect(new Date(echeances[12].dateLimite)).toEqual(new Date(2026, 8, 4))
     expect(echeances.reduce((total, echeance) => total + echeance.montant, 0)).toBeCloseTo(1200, 2)
   })
 

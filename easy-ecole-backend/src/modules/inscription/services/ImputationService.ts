@@ -394,17 +394,15 @@ export class ImputationService {
      * @param utilisateurId - propriétaire des dossiers
      * @param montantConstate - montant constaté par le comptable
      * @param transaction - transaction active
-     * @param type - Restriction à une nature de frais (bordereau de type simple).
-     *               Si fourni, seules les échéances de ce type sont imputées (FIFO).
-     *               L'excédent qui ne trouve pas d'échéance de ce type part au
-     *               portefeuille de crédit (consommé ensuite sur les autres natures).
+     * @param type - Type comptable du paiement; l'imputation reste toujours FIFO
+     *               sur inscription puis scolarité, sans saut d'échéance.
      */
     static async imputerPourUtilisateur(
         bordereauId: number,
         utilisateurId: number,
         montantConstate: number,
         transaction: Transaction,
-        type?: 'inscription' | 'scolarite',
+        _type?: 'inscription' | 'scolarite',
         etablissementId?: number,
         dossierId?: number,
     ): Promise<ResultatImputation> {
@@ -432,11 +430,8 @@ export class ImputationService {
 
         const dossierIds = dossiers.map(d => d.id)
 
-        // Bordereau de type SIMPLE → restriction à une seule nature de frais.
-        // On ne charge que les échéances de ce type. Sans restriction, on charge
-        // inscription PUIS scolarité (FIFO trans-natures historique).
         const statutFilter = ['impaye', 'partiel', 'en_retard', 'paye'] as const
-        const typeBases: ('inscription' | 'scolarite')[] = type ? [type] : ['inscription', 'scolarite']
+        const typeBases: ('inscription' | 'scolarite')[] = ['inscription', 'scolarite']
 
         const echeances: Echeance[] = []
         for (const t of typeBases) {
@@ -497,12 +492,8 @@ export class ImputationService {
     /**
      * Imputation par COMPOSITION (bordereau de type 'mixte').
      *
-     * Chaque composante déclarée par ESA-COMPTA est imputée séparément :
-     *  - date limite croissante, restreint aux échéances du TYPE déclaré ;
-     *  - plafonnée au montant DE la composante (pas de débordement d'une nature
-     *    de frais vers l'autre) ;
-     *  - une composante dont les échéances sont déjà soldées (ou inexistantes)
-     *    alimente le portefeuille de crédit, comme un surplus.
+     * La composition détermine uniquement le montant total encaissé. L'imputation
+     * suit toujours l'ordre obligatoire inscription puis échéances de scolarité.
      *
      * @param bordereauId - ID du bordereau mixte
      * @param utilisateurId - propriétaire des dossiers
@@ -520,6 +511,13 @@ export class ImputationService {
         const montantTotal = ImputationService.arrondirFcfa(
             composition.reduce((s, c) => s + Number(c.montant || 0), 0)
         )
+        if (composition.some(composante =>
+            !['inscription', 'scolarite'].includes(composante.type) ||
+            !Number.isFinite(Number(composante.montant)) ||
+            Number(composante.montant) <= 0
+        )) {
+            throw new MontantConstateInvalideError(montantTotal)
+        }
         if (!composition.length || !Number.isFinite(montantTotal) || montantTotal <= 0) {
             throw new MontantConstateInvalideError(montantTotal)
         }
@@ -533,44 +531,35 @@ export class ImputationService {
             transaction,
         })
 
-        const lignes: LigneLettrage[] = []
-        let reste = 0
-        const registre = new Map<number, Echeance>()
-
-        for (const composante of composition) {
-            if (!Number.isFinite(Number(composante.montant)) || Number(composante.montant) <= 0) continue
-
-            if (dossiers.length === 0) {
-                reste = ImputationService.arrondirFcfa(reste + Number(composante.montant))
-                continue
+        if (dossiers.length === 0) {
+            return {
+                bordereauId,
+                montantDisponible: montantTotal,
+                lignes: [],
+                surplus: montantTotal,
             }
+        }
 
-            const dossierIds = dossiers.map(d => d.id)
-            const echeancesDuType = await Echeance.findAll({
+        const dossierIds = dossiers.map(d => d.id)
+        const echeances: Echeance[] = []
+        for (const type of ['inscription', 'scolarite'] as const) {
+            echeances.push(...await Echeance.findAll({
                 where: {
                     dossierEtudiantId: { [Op.in]: dossierIds },
-                    type: composante.type,
+                    type,
                     statut: ['impaye', 'partiel', 'en_retard', 'paye'],
                 },
                 order: [['numeroEcheance', 'ASC'], ['dateLimite', 'ASC'], ['id', 'ASC']],
                 transaction,
                 lock: transaction.LOCK.UPDATE,
-            })
-            for (const e of echeancesDuType) registre.set(e.id, e)
-
-            const { lignes: lignesComposante, reste: resteComposante } =
-                await ImputationService.calculerImputation(
-                    echeancesDuType,
-                    ImputationService.arrondirFcfa(Number(composante.montant))
-                )
-
-            lignes.push(...lignesComposante)
-            reste = ImputationService.arrondirFcfa(reste + resteComposante)
+            }))
         }
+        const echeancesParId = new Map(echeances.map(echeance => [Number(echeance.id), echeance]))
+        const { lignes, reste } = await ImputationService.calculerImputation(echeances, montantTotal)
 
         // Sauvegardes effectives + lettrages
         for (const ligne of lignes) {
-            const echeance = registre.get(ligne.echeanceId)
+            const echeance = echeancesParId.get(ligne.echeanceId)
             if (echeance) {
                 echeance.montantPaye = ImputationService.arrondirFcfa(
                     Number(echeance.montantPaye || 0) + ligne.montantImpute
@@ -626,14 +615,14 @@ export class ImputationService {
      * @param utilisateurId - propriétaire des dossiers
      * @param montant - montant du paiement direct
      * @param transaction - transaction active
-     * @param type - restriction éventuelle à une nature de frais (bordereau simple)
+     * @param _type - nature comptable indiquée; sans effet sur l'ordre FIFO obligatoire
      * @returns ResultatImputation (bordereauId = 0 : aucun bordereau associé)
      */
     static async imputerPaiementDirect(
         utilisateurId: number,
         montant: number,
         transaction: Transaction,
-        type?: 'inscription' | 'scolarite',
+        _type?: 'inscription' | 'scolarite',
     ): Promise<ResultatImputation> {
         if (!Number.isFinite(montant) || montant <= 0) {
             throw new MontantConstateInvalideError(montant)
@@ -655,7 +644,7 @@ export class ImputationService {
 
         const dossierIds = dossiers.map(d => d.id)
         const statutFilter = ['impaye', 'partiel', 'en_retard', 'paye'] as const
-        const typeBases: ('inscription' | 'scolarite')[] = type ? [type] : ['inscription', 'scolarite']
+        const typeBases: ('inscription' | 'scolarite')[] = ['inscription', 'scolarite']
 
         const echeances: Echeance[] = []
         for (const t of typeBases) {
@@ -720,7 +709,7 @@ export class ImputationService {
         utilisateurId: number,
         montantConstate: number,
         transaction?: Transaction,
-        type?: 'inscription' | 'scolarite',
+        _type?: 'inscription' | 'scolarite',
         etablissementId?: number,
         dossierId?: number,
     ): Promise<ResultatImputation> {
@@ -748,7 +737,7 @@ export class ImputationService {
 
         const dossierIds = dossiers.map(d => d.id)
         const statutFilter = ['impaye', 'partiel', 'en_retard', 'paye'] as const
-        const typeBases: ('inscription' | 'scolarite')[] = type ? [type] : ['inscription', 'scolarite']
+        const typeBases: ('inscription' | 'scolarite')[] = ['inscription', 'scolarite']
 
         const echeances: Echeance[] = []
         for (const t of typeBases) {

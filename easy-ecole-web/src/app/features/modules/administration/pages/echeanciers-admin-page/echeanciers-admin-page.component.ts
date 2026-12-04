@@ -23,16 +23,14 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
   messagesVocaux: MessageVocalAdmin[] = [];
   annees: AnneeAcademique[] = [];
   niveaux: NiveauEtude[] = [];
-  months: string[] = [];
-  montants: Record<string, Record<string, string>> = {};
-  datesLimites: Record<string, string> = {};
+  moisDebutParNiveau: Record<string, string> = {};
+  totauxScolarite: Record<string, string> = {};
   datesRecouvrement: Record<string, string> = {};
   selectedId: number | null = null;
   loading = false;
   saving = false;
   errorMessage = '';
   successMessage = '';
-  monthControl = new FormControl('');
   messageId: number | null = null;
   messageCategorie: 'normal' | 'recouvrement' = 'normal';
   messageSituation = 'a_jour';
@@ -55,7 +53,7 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
     { value: 'paye_partiellement', label: 'A payé partiellement' },
     { value: 'deja_paye_avant', label: 'Avait déjà payé avant' },
   ];
-  readonly variablesVocales = '{nom_etudiant}, {prenom_etudiant}, {niveau}, {matricule}, {montant_total}, {montant_attendu}, {montant_paye}, {montant_restant}, {mois_concernes}, {date_limite}, {frais_inscription}';
+  readonly variablesVocales = '{nom_etudiant}, {prenom_etudiant}, {niveau}, {matricule}, {numero_passage}, {heure_passage}, {montant_total}, {montant_attendu}, {montant_paye}, {montant_restant}, {mois_concernes}, {date_limite}, {frais_inscription}';
 
   readonly form = new FormGroup({
     nom: new FormControl('', [Validators.required, Validators.maxLength(160)]),
@@ -105,42 +103,48 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
     });
   }
 
-  ajouterMois(): void {
-    const mois = String(this.monthControl.value || '');
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mois)) {
-      this.errorMessage = 'Sélectionnez un mois valide.';
-      return;
-    }
-    if (this.months.includes(mois)) {
-      this.errorMessage = 'Ce mois est déjà configuré.';
-      return;
-    }
-    this.months = [...this.months, mois].sort();
-    this.datesLimites[mois] = `${mois}-05`;
-    this.datesRecouvrement[mois] = '';
-    this.niveaux.forEach(niveau => {
-      this.montants[String(niveau.id)] = {
-        ...(this.montants[String(niveau.id)] || {}),
-        [mois]: '0',
-      };
+  moisPourNiveau(niveauId: string | number): string[] {
+    const debut = this.moisDebutParNiveau[String(niveauId)] || '';
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(debut)) return [];
+    const [year, month] = debut.split('-').map(Number);
+    return Array.from({ length: 10 }, (_, index) => {
+      const date = new Date(year, month - 1 + index, 1);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
     });
-    this.monthControl.setValue('');
+  }
+
+  changerMoisDebut(niveauId: string, value: string): void {
+    this.moisDebutParNiveau = { ...this.moisDebutParNiveau, [niveauId]: value };
     this.errorMessage = '';
   }
 
-  retirerMois(mois: string): void {
-    this.months = this.months.filter(item => item !== mois);
-    delete this.datesLimites[mois];
-    delete this.datesRecouvrement[mois];
-    Object.keys(this.montants).forEach(niveauId => delete this.montants[niveauId][mois]);
+  dateLimitePourMois(mois: string): string {
+    const [year, month] = mois.split('-').map(Number);
+    const date = new Date(year, month, 4);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-04`;
   }
 
-  montantChange(niveauId: string, mois: string, value: string): void {
-    this.montants[niveauId] = { ...(this.montants[niveauId] || {}), [mois]: value };
+  cleRecouvrement(niveauId: string | number, mois: string): string {
+    return `${niveauId}:${mois}`;
+  }
+
+  changerDateRecouvrement(niveauId: string | number, mois: string, value: string): void {
+    const cle = this.cleRecouvrement(niveauId, mois);
+    this.datesRecouvrement = { ...this.datesRecouvrement, [cle]: value };
+  }
+
+  totalScolariteChange(niveauId: string, value: string): void {
+    this.totauxScolarite = { ...this.totauxScolarite, [niveauId]: value };
   }
 
   totalNiveau(niveauId: string): number {
-    return this.months.reduce((sum, month) => sum + (Number(this.montants[niveauId]?.[month]) || 0), 0);
+    return Number(this.totauxScolarite[niveauId]) || 0;
+  }
+
+  montantMensuelNiveau(niveauId: string, index: number): number {
+    const total = this.totalNiveau(niveauId);
+    const mensuelNormal = Math.round(total / 10);
+    return index === 9 ? total - mensuelNormal * 9 : mensuelNormal;
   }
 
   creer(): void {
@@ -153,9 +157,8 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
       seuilTresEnRetardJours: 30,
       statut: 'inactif',
     });
-    this.months = [];
-    this.montants = {};
-    this.datesLimites = {};
+    this.moisDebutParNiveau = {};
+    this.totauxScolarite = {};
     this.datesRecouvrement = {};
     this.errorMessage = '';
     this.successMessage = '';
@@ -171,15 +174,17 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
       seuilTresEnRetardJours: Number(echeancier.seuilTresEnRetardJours),
       statut: echeancier.statut === 'actif' ? 'actif' : 'inactif',
     });
-    this.months = Array.from(new Set(echeancier.lignes.map(line => line.moisConcerne))).sort();
-    this.montants = {};
-    this.datesLimites = {};
+    this.moisDebutParNiveau = {};
+    this.totauxScolarite = {};
     this.datesRecouvrement = {};
     echeancier.lignes.forEach(line => {
       const niveauId = String(line.niveauEtudeId);
-      this.montants[niveauId] = { ...(this.montants[niveauId] || {}), [line.moisConcerne]: String(line.montant) };
-      this.datesLimites[line.moisConcerne] = String(line.dateLimite).slice(0, 10);
-      this.datesRecouvrement[line.moisConcerne] = line.dateRecouvrement
+      const moisDebutActuel = this.moisDebutParNiveau[niveauId];
+      if (!moisDebutActuel || line.moisConcerne < moisDebutActuel) {
+        this.moisDebutParNiveau[niveauId] = line.moisConcerne;
+      }
+      this.totauxScolarite[niveauId] = String((Number(this.totauxScolarite[niveauId]) || 0) + Number(line.montant));
+      this.datesRecouvrement[this.cleRecouvrement(niveauId, line.moisConcerne)] = line.dateRecouvrement
         ? String(line.dateRecouvrement).slice(0, 10)
         : '';
     });
@@ -194,10 +199,6 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
       this.errorMessage = 'Renseignez le nom, l’année académique et les autres champs obligatoires avec des valeurs valides.';
       return;
     }
-    if (!this.months.length) {
-      this.errorMessage = 'Ajoutez au moins un mois au programme.';
-      return;
-    }
     if (!this.niveaux.length) {
       this.errorMessage = 'Aucun niveau académique n’est disponible pour configurer les montants.';
       return;
@@ -205,20 +206,25 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
 
     const lines: EcheancierLigne[] = [];
     for (const niveau of this.niveaux) {
-      for (const month of this.months) {
-        const montant = Number(this.montants[String(niveau.id)]?.[month]);
-        if (!Number.isSafeInteger(montant) || montant < 0) {
-          this.errorMessage = `Le montant de ${niveau.libelle} pour ${month} doit être un nombre entier positif ou nul.`;
-          return;
-        }
+      const months = this.moisPourNiveau(niveau.id);
+      if (months.length !== 10) {
+        this.errorMessage = `Sélectionnez un mois de début pour ${niveau.libelle}.`;
+        return;
+      }
+      const totalScolarite = this.totalNiveau(String(niveau.id));
+      if (!Number.isSafeInteger(totalScolarite) || totalScolarite < 0) {
+        this.errorMessage = `Le total de scolarité de ${niveau.libelle} doit être un nombre entier positif ou nul.`;
+        return;
+      }
+      months.forEach((month, index) => {
         lines.push({
           niveauEtudeId: Number(niveau.id),
           moisConcerne: month,
-          montant,
-          dateLimite: this.datesLimites[month] || '',
-          dateRecouvrement: this.datesRecouvrement[month] || null,
+          montant: this.montantMensuelNiveau(String(niveau.id), index),
+          dateLimite: this.dateLimitePourMois(month),
+          dateRecouvrement: this.datesRecouvrement[this.cleRecouvrement(niveau.id, month)] || null,
         });
-      }
+      });
     }
 
     const value = this.form.getRawValue();
@@ -371,6 +377,8 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
       prenom_etudiant: 'Test',
       niveau: niveau?.libelle || 'Licence 1',
       matricule: 'TEST-001',
+      numero_passage: '1',
+      heure_passage: '07 heures 45',
       montant_total: '300 000 FCFA',
       montant_attendu: '130 000 FCFA',
       montant_paye: '70 000 FCFA',

@@ -21,6 +21,26 @@ export class ListeNoteEvaluationService {
     return this.httpClient.get<ListeNoteEvaluation>(`${this.SERVICE_URL}/${id}`)
   }
 
+  getSuivi(): Observable<any[]> {
+    return this.httpClient.get<any[]>(`${this.SERVICE_URL}/suivi`)
+  }
+
+  bloquerSaisie(id: number, motif: string, saisieBloqueeJusqua?: string): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/${id}/bloquer`, { motif, saisieBloqueeJusqua })
+  }
+
+  debloquerSaisie(id: number, motif: string): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/${id}/debloquer`, { motif })
+  }
+
+  cloturerSaisie(id: number, motif: string): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/${id}/cloturer`, { motif })
+  }
+
+  ouvrirFenetreCorrection(id: number, motif: string, dateLimiteSaisie: string): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/${id}/ouvrir-correction`, { motif, dateLimiteSaisie })
+  }
+
   create(liste: ListeNoteEvaluation): Observable<ListeNoteEvaluation> {
     return this.httpClient.post<ListeNoteEvaluation>(`${this.SERVICE_URL}`, liste)
   }

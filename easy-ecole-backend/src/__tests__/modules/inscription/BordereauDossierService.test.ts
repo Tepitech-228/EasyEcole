@@ -48,6 +48,10 @@ jest.mock('../../../modules/inscription/models/NiveauEtude', () => ({
   NiveauEtude: { findByPk: jest.fn() },
 }))
 
+jest.mock('../../../modules/etablissement/models/Etablissement', () => ({
+  Etablissement: { findByPk: jest.fn() },
+}))
+
 jest.mock('../../../modules/inscription/models/Session', () => ({
   Session: { associations: { anneeAcademique: {} } },
 }))
@@ -82,6 +86,7 @@ const { CoursParticipant } = require('../../../modules/inscription/models/CoursP
 const { DossierEtudiant } = require('../../../modules/inscription/models/DossierEtudiant')
 const { CursusApprenant } = require('../../../modules/inscription/models/CursusApprenant')
 const { NiveauEtude } = require('../../../modules/inscription/models/NiveauEtude')
+const { Etablissement } = require('../../../modules/etablissement/models/Etablissement')
 const { TypeDocument } = require('../../../modules/scolarite/models/TypeDocument')
 const { EtatsCoursChoisi } = require('../../../core/enums/EtatsCoursChoisi')
 const { GenerateurCarteService } = require('../../../modules/inscription/services/GenerateurCarteService')
@@ -121,6 +126,85 @@ describe('BordereauDossierService.finaliserAffectationPedagogique', () => {
     Cours.findAll.mockResolvedValue([])
     NiveauEtude.findByPk.mockResolvedValue({ id: 44, libelle: 'Licence 1' })
     CursusApprenant.findOrCreate.mockRejectedValue(new Error('Arrêt du test après la création du cursus'))
+  })
+
+  describe('BordereauDossierService.creerDossierEtudiantDepuisBordereau', () => {
+    beforeEach(() => {
+      jest.clearAllMocks()
+      DemandeInscriptionCours.findAll.mockResolvedValue([])
+      Cours.findAll.mockResolvedValue([{ id: 1 }, { id: 2 }])
+      DossierEtudiant.findOne.mockImplementation(({ where }: { where: Record<string, unknown> }) => {
+        if (where.utilisateurId) return Promise.resolve(null)
+        return Promise.reject(new Error('Arrêt après le rattachement anticipé des UE'))
+      })
+      NiveauEtude.findByPk.mockResolvedValue({ id: 44, libelle: 'Licence 1' })
+      Etablissement.findByPk.mockResolvedValue(null)
+      CursusApprenant.findOrCreate.mockResolvedValue([
+        { id: 77, etablissementId: null, update: jest.fn().mockResolvedValue(undefined) },
+        true,
+      ])
+    })
+
+    it('crée le cursus présentiel et rattache les UE dès le premier recouvrement sans finaliser l’admission', async () => {
+      const demande = {
+        id: 12,
+        utilisateurId: 90,
+        typeDemande: 'inscription',
+        modeFormation: 'presentiel',
+        matricule: 'TMP-12',
+        matriculeEtudiant: 'TMP-12',
+        createdAt: new Date('2026-01-01'),
+        utilisateur: { apprenant: { periode: 'matin' } },
+        preInscription: { statut: 'valide' },
+        dossiersDemande: [],
+        parcoursChoisis: [{
+          parcoursId: 3,
+          choixFinal: true,
+          parcours: { id: 3, type: 'LICENCE', titre: 'Informatique', niveauEtudeId: 44 },
+        }],
+        coursChoisis: [],
+        paiementsInscription: [],
+        session: {
+          niveauEtudeId: 44,
+          anneeAcademiqueId: 22,
+          anneeAcademique: { libelle: '2026-2027' },
+          dossiersInscription: [],
+          fraisInscription: [],
+          fraisScolarite: [],
+        },
+      }
+      DemandeInscription.findOne.mockResolvedValue(demande)
+
+      await expect(BordereauDossierService.creerDossierEtudiantDepuisBordereau(
+        { utilisateurId: 90, etablissementId: null, id: 34, modalite: '1x' } as any,
+        { utilisateurId: 5 },
+        {} as any,
+        { ignorerVerifFrais: true, pedagogieDifferee: true, creerCursusAnticipe: true },
+      )).rejects.toThrow('Arrêt après le rattachement anticipé des UE')
+
+      expect(CursusApprenant.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({
+        where: { demandeInscriptionId: 12 },
+        defaults: expect.objectContaining({
+          utilisateurId: 90,
+          parcoursId: 3,
+          niveauEtudeId: 44,
+          demandeInscriptionId: 12,
+        }),
+      }))
+      expect(DemandeInscriptionCours.bulkCreate).toHaveBeenCalledWith(
+        [
+          { coursId: 1, demandeInscriptionId: 12, etat: EtatsCoursChoisi.VALIDE },
+          { coursId: 2, demandeInscriptionId: 12, etat: EtatsCoursChoisi.VALIDE },
+        ],
+        { transaction: expect.anything() },
+      )
+      expect(CoursParticipant.findOrCreate).toHaveBeenCalledTimes(2)
+      expect(CoursParticipant.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({
+        where: { utilisateurId: 90, coursId: 2 },
+        defaults: { utilisateurId: 90, coursId: 2, cursusApprenantId: 77 },
+        transaction: expect.anything(),
+      }))
+    })
   })
 
   it('refuse la validation si le parcours final ne contient aucune UE active', async () => {

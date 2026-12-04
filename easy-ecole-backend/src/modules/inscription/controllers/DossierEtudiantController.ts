@@ -435,12 +435,23 @@ export default class DossierEtudiantController {
                 where: { utilisateurId: (req as any).utilisateurId },
                 include: [
                     { association: DossierEtudiant.associations.utilisateur, include: [{ model: Apprenant, as: 'apprenant' }] },
-                    DossierEtudiant.associations.echeances
+                    DossierEtudiant.associations.echeances,
+                    {
+                        association: DossierEtudiant.associations.coursParticipants,
+                        include: [{ association: CoursParticipant.associations.cours }],
+                    },
                 ]
             });
 
             if (dossier == null)
                 return res.status(404).json({ success: false, message: "Dossier étudiant non trouvé" });
+
+            const demandeActive = await DemandeInscription.findOne({
+                where: { utilisateurId: (req as any).utilisateurId },
+                attributes: ['id', 'modeFormation'],
+                order: [['updatedAt', 'DESC'], ['id', 'DESC']],
+            });
+            (dossier as any).setDataValue('modeFormation', demandeActive?.modeFormation ?? 'presentiel');
 
             const echeances = dossier.echeances || [];
             const echeancesInscription = echeances.filter(echeance => echeance.type === 'inscription');

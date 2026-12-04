@@ -183,7 +183,8 @@ app-root {
 }
 
 .pointage-attendance-result--warning,
-.pointage-attendance-result--success {
+.pointage-attendance-result--success,
+.pointage-attendance-result--settled {
   border-radius: 22px;
   padding: 0.75rem;
   box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16);
@@ -216,7 +217,7 @@ app-root {
 }
 
 .pointage-attendance-result--warning {
-  background: #dc2626;
+  background: #FF0000;
 }
 
 .pointage-attendance-result--warning .pointage-state-card--financial-warning .state-icon {
@@ -225,7 +226,11 @@ app-root {
 }
 
 .pointage-attendance-result--success {
-  background: #16a34a;
+  background: #00C853;
+}
+
+.pointage-attendance-result--settled {
+  background: #0066FF;
 }
 
 .pointage-state-card--financial-warning {

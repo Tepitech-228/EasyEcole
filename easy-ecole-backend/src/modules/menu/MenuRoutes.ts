@@ -11,6 +11,7 @@ import { UserPermission } from "../auth/models/UserPermission";
 import { UserRole } from "../auth/models/UserRole";
 import { ComiteOrientation } from "../auth/models/ComiteOrientation";
 import { VerificationPaiementService } from "../inscription/services/VerificationPaiementService";
+import ElearningAccessService from "../elearning/services/ElearningAccessService";
 
 const router = Router();
 
@@ -26,7 +27,8 @@ function filterMenuByPermissions(
     userRole: RolesUtilisateur,
     userPermissionKeys: Set<string>,
     hasAssignedProfiles: boolean,
-    grantedKeys: Set<string> = new Set()
+    grantedKeys: Set<string> = new Set(),
+    etudiantEnLigne = false,
 ): MenuPoleConfig[] {
     return menu.reduce<MenuPoleConfig[]>((poles, pole) => {
         const filteredGroups = pole.groups.reduce<MenuGroupConfig[]>((groups, group) => {
@@ -35,6 +37,18 @@ function filterMenuByPermissions(
             }
 
             const filteredItems = group.items.filter(item => {
+                if (
+                    userRole === RolesUtilisateur.APPRENANT
+                    && !etudiantEnLigne
+                    && (
+                        item.route?.startsWith('/elearning/')
+                        || item.route === '/elearning'
+                        || item.route?.startsWith('/pole-elearning')
+                    )
+                ) {
+                    return false;
+                }
+
                 // Ajout additif par profil : un pôle/menu accordé à un profil
                 // rend ses entrées visibles même si allowedRoles ne contient
                 // pas l'énumération du rôle (profils personnalisés).
@@ -169,6 +183,9 @@ router    /**
 
         const userPermissionKeys = new Set<string>();
         let grantedKeys = new Set<string>();
+        const etudiantEnLigne = userRole === RolesUtilisateur.APPRENANT
+            ? await ElearningAccessService.estEtudiantEnLigne(Number(utilisateurId))
+            : false;
 
         const userRoles = await UserRole.findAll({ where: { utilisateurId } });
         const roleIds = new Set(userRoles.map(userRole => Number(userRole.roleId)));
@@ -230,7 +247,14 @@ router    /**
             }
         }
 
-        let filteredMenu = filterMenuByPermissions(MENU_CONFIG, userRole, userPermissionKeys, userRoles.length > 0, grantedKeys);
+        let filteredMenu = filterMenuByPermissions(
+            MENU_CONFIG,
+            userRole,
+            userPermissionKeys,
+            userRoles.length > 0,
+            grantedKeys,
+            etudiantEnLigne,
+        );
         if (userRole === RolesUtilisateur.COMITE_ORIENTATION) {
             const profilComite = await ComiteOrientation.findOne({
                 where: { utilisateurId },

@@ -23,14 +23,14 @@ export class InscriptionCompleteGuard implements CanActivate, CanLoad {
   ) { }
 
   canActivate(route: ActivatedRouteSnapshot, state: RouterStateSnapshot): Observable<boolean | UrlTree> | Promise<boolean | UrlTree> | boolean | UrlTree {
-    return this.check();
+    return this.check(state.url);
   }
 
   canLoad(route: Route, segments: UrlSegment[]): Observable<boolean | UrlTree> | Promise<boolean | UrlTree> | boolean | UrlTree {
-    return this.check();
+    return this.check(route.path || '');
   }
 
-  private check(): Observable<boolean | UrlTree> | Promise<boolean | UrlTree> | boolean | UrlTree {
+  private check(routePath: string): Observable<boolean | UrlTree> | Promise<boolean | UrlTree> | boolean | UrlTree {
     const token = this.localStorageService.get(LocalStorageService.AUTH_TOKEN);
     if (!token) {
       return this.router.navigate(['/auth/connexion']);
@@ -46,12 +46,24 @@ export class InscriptionCompleteGuard implements CanActivate, CanLoad {
     return this.http.get<any>(`${this.API_URL}/dossiers/mon-dossier`).pipe(
       map(response => {
         if (response?.statut === 'actif') {
+          if (this.isElearningRoute(routePath) && response.modeFormation !== 'en_ligne') {
+            this.toastService.error('Le pôle E-learning est réservé aux étudiants inscrits en ligne.');
+            return false;
+          }
           return true;
         }
         this.toastService.error('Vous devez finaliser votre inscription pour accéder à cette page.');
         return false;
       })
     );
+  }
+
+  private isElearningRoute(routePath: string): boolean {
+    const path = routePath.split('?')[0].replace(/^\/+/, '');
+    return path === 'elearning'
+      || path.startsWith('elearning/')
+      || path === 'pole-elearning'
+      || path.startsWith('pole-elearning/');
   }
 
   private decodeToken(token: string): any {

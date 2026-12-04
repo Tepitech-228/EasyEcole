@@ -27,6 +27,8 @@ export class SaisieNotesPageComponent extends BaseComponentClass implements OnIn
   saving: boolean = false
   success: boolean = false
   error: boolean = false
+  saveMessage = 'Notes enregistrées avec succès'
+  saveWarning: string | null = null
 
   publishing: boolean = false
   publishSuccess: boolean = false
@@ -112,13 +114,14 @@ export class SaisieNotesPageComponent extends BaseComponentClass implements OnIn
 
   save(): void {
     if (!this.evaluation) return
-    if (this.isPublished()) {
+    if (!this.canEditNotes()) {
       this.error = true
       return
     }
     this.saving = true
     this.error = false
     this.success = false
+    this.saveWarning = null
 
     const notes = this.participants.map(p => ({
       coursParticipantId: p.id,
@@ -131,9 +134,14 @@ export class SaisieNotesPageComponent extends BaseComponentClass implements OnIn
       listeNoteEvaluationId: this.evaluation.id,
       notes
     }).subscribe({
-      next: () => {
+      next: (res: any) => {
         this.saving = false
         this.success = true
+        this.saveWarning = res?.avertissement || null
+        const brouillons = Number(res?.actualisationBulletins?.brouillonsActualises || 0)
+        this.saveMessage = brouillons > 0
+          ? `Notes enregistrées et ${brouillons} bulletin(s) brouillon actualisé(s)`
+          : 'Notes enregistrées avec succès'
         setTimeout(() => this.success = false, 3000)
       },
       error: (err) => {
@@ -189,6 +197,25 @@ export class SaisieNotesPageComponent extends BaseComponentClass implements OnIn
   isPublished(): boolean {
     if (!this.evaluation?.notesEvaluation?.length) return false
     return this.evaluation.notesEvaluation.some(n => n.statut === 'publie')
+  }
+
+  canEditNotes(): boolean {
+    if (!this.evaluation || this.evaluation.statutGestion !== 'publie' || this.evaluation.verrouillageDefinitif) {
+      return false
+    }
+
+    const now = Date.now()
+    const correctionJusqua = this.evaluation.fenetreCorrectionJusqua
+      ? new Date(this.evaluation.fenetreCorrectionJusqua).getTime()
+      : 0
+    if (this.isPublished()) return correctionJusqua >= now
+
+    const blocageJusqua = this.evaluation.saisieBloqueeJusqua
+      ? new Date(this.evaluation.saisieBloqueeJusqua).getTime()
+      : 0
+    if (this.evaluation.saisieBloquee && (!blocageJusqua || now < blocageJusqua)) return false
+    return !this.evaluation.dateLimiteSaisie
+      || now <= new Date(this.evaluation.dateLimiteSaisie).getTime()
   }
 
   exportPv(): void {

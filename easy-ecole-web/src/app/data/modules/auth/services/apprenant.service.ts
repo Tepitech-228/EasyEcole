@@ -39,6 +39,12 @@ export class ApprenantService {
     });
   }
 
+  getMonQrCodeBlob(): Observable<Blob> {
+    return this.httpClient.get(`${this.SERVICE_URL}/qr-codes/mon-qr`, {
+      responseType: 'blob'
+    });
+  }
+
   updatePhoto(photo: File, apprenantId?: number): Observable<any> {
     let formData: FormData = new FormData()
     formData.append('photo', photo, photo.name)

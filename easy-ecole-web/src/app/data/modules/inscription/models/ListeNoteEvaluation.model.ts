@@ -20,6 +20,12 @@ export class ListeNoteEvaluation {
   declare enseignant?: Enseignant
   declare anneeAcademiqueId?: number
   declare anneeAcademique?: AnneeAcademique
+  declare statutGestion?: 'brouillon' | 'publie' | 'annulee'
+  declare dateLimiteSaisie?: Date | null
+  declare saisieBloquee?: boolean
+  declare saisieBloqueeJusqua?: Date | null
+  declare fenetreCorrectionJusqua?: Date | null
+  declare verrouillageDefinitif?: boolean
   declare notesEvaluation?: NoteEvaluation[]
 
   declare readonly createdAt?: Date

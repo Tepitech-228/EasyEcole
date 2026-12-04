@@ -33,6 +33,7 @@ import { AbsencesCoursPageComponent } from './pages/absences-cours-page/absences
 import { DettesAcademiquesPageComponent } from './pages/dettes-academiques-page/dettes-academiques-page.component';
 import { PvNotesPageComponent } from './pages/pv-notes-page/pv-notes-page.component';
 import { FormsModule } from '@angular/forms';
+import { SuiviSaisieNotesPageComponent } from './pages/suivi-saisie-notes-page/suivi-saisie-notes-page.component';
 
 @NgModule({
   declarations: [
@@ -65,6 +66,7 @@ import { FormsModule } from '@angular/forms';
     AbsencesCoursPageComponent,
     DettesAcademiquesPageComponent,
     PvNotesPageComponent,
+    SuiviSaisieNotesPageComponent,
   ],
   imports: [
     CommonModule,

@@ -212,6 +212,11 @@ const routes: Routes = [
         loadChildren: () => import('./features/modules/surveillance/surveillance.module').then(m => m.SurveillanceModule),
         canLoad: [AuthGuard]
       },
+      {
+        path: 'sante',
+        loadChildren: () => import('./features/modules/sante/sante.module').then(m => m.SanteModule),
+        canLoad: [AuthGuard]
+      },
     ]
   },
 
