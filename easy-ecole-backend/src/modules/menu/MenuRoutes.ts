@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import { Op } from "sequelize";
 import Authenticate from "../../core/middlewares/Authenticate";
 import { MENU_CONFIG, MenuPoleConfig, MenuGroupConfig, MenuItemConfig } from "./menu.config";
+import { getInstitutionAdministrativeMenuGrants } from "./administrativeMenuGrants";
 import { RolesUtilisateur } from "../../core/enums/RolesUtilisateur";
 import { Permission } from "../auth/models/Permission";
 import { Role } from "../auth/models/Role";
@@ -220,6 +221,12 @@ router    /**
             const perm = (up as any).permission;
             if (perm?.key) {
                 userPermissionKeys.add(perm.key);
+            }
+        }
+
+        if (userRole === RolesUtilisateur.INSTITUTION) {
+            for (const key of getInstitutionAdministrativeMenuGrants(MENU_CONFIG)) {
+                grantedKeys.add(key);
             }
         }
 

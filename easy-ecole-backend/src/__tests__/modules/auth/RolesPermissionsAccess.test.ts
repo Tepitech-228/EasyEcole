@@ -2,6 +2,7 @@ import { ROLE_PERMISSIONS } from '../../../modules/auth/seed/RoleSeed'
 import { REF_ROLE_PERMISSIONS } from '../../../core/data/reference-data'
 import { MENU_CONFIG } from '../../../modules/menu/menu.config'
 import { RolesUtilisateur } from '../../../core/enums/RolesUtilisateur'
+import { getInstitutionAdministrativeMenuGrants } from '../../../modules/menu/administrativeMenuGrants'
 
 describe('ROLE_PERMISSIONS d’administration', () => {
   it('ne propose pas le pôle Stockage des fichiers dans le menu des profils', () => {
@@ -23,6 +24,19 @@ describe('ROLE_PERMISSIONS d’administration', () => {
       'menu.administration.roles',
       'menu.administration.permissions',
     ]))
+  })
+
+  it('donne au rôle Institution accès aux pôles Évaluation et Santé sans outrepasser les restrictions', () => {
+    const grants = getInstitutionAdministrativeMenuGrants(MENU_CONFIG)
+
+    expect(Array.from(grants)).toEqual(expect.arrayContaining([
+      'menu.sante.infirmerie',
+      'menu.evaluations.bulletins',
+      'menu.evaluations.pv-notes',
+      'menu.evaluations.moyennes',
+    ]))
+    expect(grants.has('menu.evaluations.suivi-saisie')).toBe(false)
+    expect(grants.has('menu.evaluations.audit')).toBe(false)
   })
 
   it('donne au surveillant l’accès en lecture aux présences, cahiers de texte, emplois du temps et pointages', () => {
