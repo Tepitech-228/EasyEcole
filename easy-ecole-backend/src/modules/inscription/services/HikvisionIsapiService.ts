@@ -294,6 +294,35 @@ export async function readEnrollmentPhoto(
     return { photo: await fs.readFile(legacyPhotoPath), photoPath: legacyPhotoPath };
 }
 
+export const HIKVISION_PHOTO_UPLOAD_LIMIT_BYTES = 200 * 1024;
+const HIKVISION_PHOTO_TARGET_BYTES = HIKVISION_PHOTO_UPLOAD_LIMIT_BYTES - 10 * 1024;
+
+export async function compressHikvisionPhoto(photo: Buffer): Promise<Buffer> {
+    const sharp = (await import("sharp")).default;
+    const dimensions = [640, 512, 400, 320, 256];
+    const qualities = [80, 60, 40];
+
+    for (const dimension of dimensions) {
+        for (const quality of qualities) {
+            const compressed = await sharp(photo)
+                .rotate()
+                .resize({
+                    width: dimension,
+                    height: dimension,
+                    fit: "inside",
+                    withoutEnlargement: true
+                })
+                .jpeg({ quality })
+                .toBuffer();
+            if (compressed.length <= HIKVISION_PHOTO_TARGET_BYTES) {
+                return compressed;
+            }
+        }
+    }
+
+    throw new Error("Profile photo could not be compressed below the Hikvision 200 KB upload limit.");
+}
+
 export default class HikvisionIsapiService {
     static encryptCredential(password: string): string {
         return encryptPassword(password);
@@ -454,12 +483,11 @@ export default class HikvisionIsapiService {
         const extension = path.extname(photoPath).toLowerCase();
         let uploadImage = photo;
         let uploadExtension = extension || ".jpg";
-        if (extension === ".webp") {
-            const sharp = (await import("sharp")).default;
-            uploadImage = await sharp(photo).jpeg({ quality: 92 }).toBuffer();
+        if (extension === ".webp" || photo.length > HIKVISION_PHOTO_UPLOAD_LIMIT_BYTES) {
+            uploadImage = await compressHikvisionPhoto(photo);
             uploadExtension = ".jpg";
         }
-        const contentType = uploadExtension === ".png" ? "image/png" : uploadExtension === ".jpg" || uploadExtension === ".jpeg" ? "image/jpeg" : "image/jpeg";
+        const contentType = uploadExtension === ".png" ? "image/png" : "image/jpeg";
         const controller = new AbortController();
         // La reprise d'un visage existant supprime puis recree l'utilisateur :
         // elle peut depasser le delai d'un simple appel ISAPI.

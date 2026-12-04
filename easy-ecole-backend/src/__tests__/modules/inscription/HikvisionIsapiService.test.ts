@@ -14,8 +14,10 @@ jest.mock("../../../core/services/EncryptionService", () => ({
 import HikvisionIsapiService, {
   buildFaceUploadMultipartArgs,
   buildTerminalUrl,
+  compressHikvisionPhoto,
   getCurlExecutable,
   getTunnelAccessHeaders,
+  HIKVISION_PHOTO_UPLOAD_LIMIT_BYTES,
   prepareHikvisionEnrollmentEmployeeNo,
   parseHikvisionAccessEvents,
   readEnrollmentPhoto
@@ -101,6 +103,31 @@ describe("HikvisionIsapiService", () => {
       fs.rmSync(directory, { recursive: true, force: true });
     }
   });
+
+  it("compresses large face photos to a JPEG below the Hikvision upload limit", async () => {
+    const sharp = (await import("sharp")).default;
+    const width = 800;
+    const noise = Buffer.alloc(width * width * 3);
+    let state = 0x12345678;
+    for (let index = 0; index < noise.length; index++) {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      noise[index] = state & 0xff;
+    }
+    const source = await sharp(noise, {
+      raw: { width, height: width, channels: 3 }
+    }).jpeg({ quality: 100 }).toBuffer();
+    expect(source.length).toBeGreaterThan(HIKVISION_PHOTO_UPLOAD_LIMIT_BYTES);
+
+    const compressed = await compressHikvisionPhoto(source);
+    const metadata = await sharp(compressed).metadata();
+
+    expect(compressed.length).toBeLessThan(HIKVISION_PHOTO_UPLOAD_LIMIT_BYTES);
+    expect(metadata.format).toBe("jpeg");
+    expect(metadata.width).toBeLessThanOrEqual(640);
+    expect(metadata.height).toBeLessThanOrEqual(640);
+  }, 30000);
 
   it("encrypts terminal credentials instead of retaining clear text", () => {
     const clearTextPassword = "local-device-secret";
