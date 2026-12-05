@@ -8,7 +8,12 @@ import {
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { MODULE_MODEL_PREFIX, MODULE_TABLE_PREFIX } from "../SanteModule";
 
-export type SanteConsultationType = "consultation" | "incident" | "visite";
+export type SanteConsultationType =
+  | "consultation"
+  | "incident"
+  | "visite"
+  | "traitement_preventif"
+  | "traitement_curatif";
 
 export class SanteConsultation extends Model<
   InferAttributes<SanteConsultation>,
@@ -55,7 +60,7 @@ SanteConsultation.init({
   },
   dateConsultation: { type: DataTypes.DATEONLY, allowNull: false },
   type: {
-    type: DataTypes.ENUM("consultation", "incident", "visite"),
+    type: DataTypes.ENUM("consultation", "incident", "visite", "traitement_preventif", "traitement_curatif"),
     allowNull: false,
     defaultValue: "consultation"
   },

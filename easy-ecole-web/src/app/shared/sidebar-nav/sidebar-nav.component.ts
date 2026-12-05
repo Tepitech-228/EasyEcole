@@ -158,8 +158,13 @@ export class SidebarNavComponent implements OnInit {
   }
 
   changerSite(event: Event): void {
-    const etablissementId = Number((event.target as HTMLSelectElement).value);
-    if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0 || etablissementId === this.siteActifId) return;
+    const select = event.target as HTMLSelectElement;
+    const etablissementId = Number(select.value);
+    if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) {
+      select.value = this.siteActifId ? String(this.siteActifId) : '';
+      return;
+    }
+    if (etablissementId === this.siteActifId) return;
     this.activerSite(etablissementId);
   }
 

@@ -16,7 +16,7 @@ export interface SanteEtudiant {
 export interface SanteConsultation {
   id: number;
   dateConsultation: string;
-  type: 'consultation' | 'incident' | 'visite';
+  type: 'consultation' | 'incident' | 'visite' | 'traitement_preventif' | 'traitement_curatif';
   motif: string;
   symptomes: string | null;
   diagnostic: string | null;

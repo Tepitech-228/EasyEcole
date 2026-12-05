@@ -1,4 +1,6 @@
 import { Component, OnInit } from '@angular/core';
+import { LocalStorageService } from 'src/app/core/services/local-storage.service';
+import { JwtTokenService } from 'src/app/core/services/jwt-token.service';
 import { ToastService } from 'src/app/core/services/toast.service';
 import {
   SanteAnneeAcademique,
@@ -10,6 +12,8 @@ import {
   SanteVaccination
 } from 'src/app/data/modules/sante/models/sante.model';
 import { SanteService } from 'src/app/data/modules/sante/services/sante.service';
+
+type SanteTraitementType = Extract<SanteConsultation['type'], 'traitement_preventif' | 'traitement_curatif'>;
 
 @Component({
   selector: 'app-sante-infirmier-page',
@@ -30,19 +34,53 @@ export class SanteInfirmierPageComponent implements OnInit {
   loadingDossier = false;
   savingProfile = false;
   savingConsultation = false;
+  savingTreatment = false;
   savingVaccination = false;
   error = '';
+  activeTreatmentTab: SanteTraitementType = 'traitement_preventif';
 
   profil: Partial<SanteDossier> = {};
   consultation: Omit<SanteConsultation, 'id'> = this.nouvelleConsultation();
+  traitementPreventif: Omit<SanteConsultation, 'id'> = this.nouveauTraitement('traitement_preventif');
+  traitementCuratif: Omit<SanteConsultation, 'id'> = this.nouveauTraitement('traitement_curatif');
   vaccination: Omit<SanteVaccination, 'id'> = this.nouvelleVaccination();
 
   constructor(
     private santeService: SanteService,
-    private toastService: ToastService
+    private toastService: ToastService,
+    private localStorage: LocalStorageService,
+    private jwtTokenService: JwtTokenService
   ) {}
 
+  get traitementActif(): Omit<SanteConsultation, 'id'> {
+    return this.activeTreatmentTab === 'traitement_preventif'
+      ? this.traitementPreventif
+      : this.traitementCuratif;
+  }
+
+  get consultationsAnnee(): SanteConsultation[] {
+    return (this.dossier?.consultations || []).filter(item =>
+      item.type !== 'traitement_preventif' && item.type !== 'traitement_curatif'
+    );
+  }
+
+  get traitementsAnnee(): SanteConsultation[] {
+    return (this.dossier?.consultations || []).filter(item => item.type === this.activeTreatmentTab);
+  }
+
   ngOnInit(): void {
+    const token = this.localStorage.get(LocalStorageService.AUTH_TOKEN);
+    if (!token) {
+      this.error = 'Votre session a expiré. Veuillez vous reconnecter.';
+      return;
+    }
+    this.jwtTokenService.setToken(token);
+    const tokenData = this.jwtTokenService.getDecodeToken() as { etablissementId?: string | number | null };
+    const siteActifId = Number(tokenData?.etablissementId);
+    if (!Number.isSafeInteger(siteActifId) || siteActifId <= 0) {
+      this.error = 'Sélectionnez un site actif pour accéder à l’infirmerie.';
+      return;
+    }
     this.loadAnnees();
   }
 
@@ -57,7 +95,7 @@ export class SanteInfirmierPageComponent implements OnInit {
       },
       error: error => {
         this.loading = false;
-        this.showError(error, 'Impossible de charger les années académiques.');
+        this.showError(error, 'Impossible de charger les années académiques. Vérifiez le site actif ou réessayez.');
       }
     });
   }
@@ -183,6 +221,34 @@ export class SanteInfirmierPageComponent implements OnInit {
     });
   }
 
+  addTraitement(): void {
+    const dossierId = this.dossier?.dossier.id;
+    if (!dossierId || !this.anneeAcademiqueId || !this.traitementActif.motif.trim()) return;
+
+    this.savingTreatment = true;
+    this.error = '';
+    this.santeService.addConsultation(dossierId, {
+      ...this.traitementActif,
+      type: this.activeTreatmentTab,
+      anneeAcademiqueId: this.anneeAcademiqueId
+    }).subscribe({
+      next: () => {
+        this.savingTreatment = false;
+        if (this.activeTreatmentTab === 'traitement_preventif') {
+          this.traitementPreventif = this.nouveauTraitement('traitement_preventif');
+        } else {
+          this.traitementCuratif = this.nouveauTraitement('traitement_curatif');
+        }
+        this.toastService.success('Traitement ajouté à l’historique de cette année académique.');
+        this.loadDossier();
+      },
+      error: error => {
+        this.savingTreatment = false;
+        this.showError(error, 'Impossible d’enregistrer le traitement.');
+      }
+    });
+  }
+
   addVaccination(): void {
     if (!this.dossier?.dossier.id || !this.anneeAcademiqueId) return;
     this.savingVaccination = true;
@@ -208,6 +274,20 @@ export class SanteInfirmierPageComponent implements OnInit {
     return {
       dateConsultation: new Date().toISOString().slice(0, 10),
       type: 'consultation',
+      motif: '',
+      symptomes: null,
+      diagnostic: null,
+      soinsEffectues: null,
+      medicamentAdministre: null,
+      consignesSuivi: null,
+      prochaineDate: null
+    };
+  }
+
+  private nouveauTraitement(type: SanteTraitementType): Omit<SanteConsultation, 'id'> {
+    return {
+      dateConsultation: new Date().toISOString().slice(0, 10),
+      type,
       motif: '',
       symptomes: null,
       diagnostic: null,

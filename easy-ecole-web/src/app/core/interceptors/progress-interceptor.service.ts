@@ -81,7 +81,7 @@ export class ProgressInterceptorService implements HttpInterceptor {
           this.toastService.error(message, error.status)
         }
 
-        return throwError(() => error)
+        return throwError(error)
       }),
       finalize(() => {
         this.httpLoaderService.hide()

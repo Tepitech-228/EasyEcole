@@ -424,7 +424,7 @@ export default class SanteController {
         await transaction.rollback();
         return sendInvalid(res, "motif");
       }
-      if (!["consultation", "incident", "visite"].includes(type)) {
+      if (!["consultation", "incident", "visite", "traitement_preventif", "traitement_curatif"].includes(type)) {
         await transaction.rollback();
         return sendInvalid(res, "type");
       }
@@ -560,7 +560,13 @@ export default class SanteController {
       const [year, profiles, consultations, incidents, vaccinations] = await Promise.all([
         AnneeAcademique.findByPk(anneeAcademiqueId, { attributes: ["id", "libelle"] }),
         SanteDossier.count({ where: { etablissementId } }),
-        SanteConsultation.count({ where: { etablissementId, anneeAcademiqueId } }),
+        SanteConsultation.count({
+          where: {
+            etablissementId,
+            anneeAcademiqueId,
+            type: { [Op.in]: ["consultation", "incident", "visite"] }
+          }
+        }),
         SanteConsultation.count({ where: { etablissementId, anneeAcademiqueId, type: "incident" } }),
         SanteVaccination.count({ where: { etablissementId, anneeAcademiqueId } })
       ]);
