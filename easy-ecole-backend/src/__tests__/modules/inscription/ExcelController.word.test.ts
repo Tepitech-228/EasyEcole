@@ -287,6 +287,17 @@ describe('ExcelController UE maquette extraction', () => {
     });
   });
 
+  it('keeps the UE title separate when the second header row omits the code label', () => {
+    const columns = findFormatBColumns([
+      ["CODE DE L'UE", 'UE Intitulés des enseignements', '', 'TYPE', 'VH', 'CREDIT'],
+      ['UE', '', 'ECUE', 'TYPE', 'VH', 'CREDIT'],
+    ]);
+
+    expect(columns.code).toBe(0);
+    expect(columns.intitule).toBe(1);
+    expect(columns.ecue).toBe(2);
+  });
+
   it('recognizes ECUE labels with or without a printed code and ignores numeric-only cells', () => {
     expect(parseMatiereCell('1. EEC1102 : Economie et organisation', 'UE1-1')).toEqual({
       ecueCode: 'EEC1102',

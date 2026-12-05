@@ -331,13 +331,13 @@ function detectFormat(matrix: string[][]): 'A' | 'B' {
   const hasMatiere = row0.some(h => h.toUpperCase().includes('MATIERE'));
   const hasUnite = row0.some(h => h.toUpperCase().includes('UNITE D\'ENSEIGNEMENT'));
 
-  // Maquettes ESA à 2 lignes d'en-tête : ligne 2 contient UE + ECUE (robuste aux espaces)
+  // Maquettes ESA à 2 lignes d'en-tête : ligne 2 peut nommer l'ECUE « Matière ».
   const norm = (s: string) => s.toUpperCase().replace(/\s+/g, '').trim();
-  const hasUeEcueSplit = (() => {
+  const hasUeComponentSplit = (() => {
     for (let r = 1; r < Math.min(4, matrix.length); r++) {
       const row = matrix[r] || [];
       const hasUe = row.some(h => norm(h) === 'UE');
-      const hasEcue = row.some(h => norm(h) === 'ECUE');
+      const hasEcue = row.some(h => ['ECUE', 'MATIERE'].includes(norm(h)));
       if (hasUe && hasEcue) return true;
     }
     return false;
@@ -347,7 +347,7 @@ function detectFormat(matrix: string[][]): 'A' | 'B' {
   const hasTypeVariant = row0.some(h => norm(h).includes('TYPE'));
   const hasTotalPresentiel = row0.some(h => norm(h).includes('TOTALPRESENTIEL'));
 
-  if (hasUeEcueSplit || (hasTypeVariant && hasTotalPresentiel)) return 'B';
+  if (hasUeComponentSplit || (hasTypeVariant && hasTotalPresentiel)) return 'B';
 
   // Tests existants pour Format A (template simple Code/Intitulé)
   if (hasCodeDeL && hasContenus) return 'A';
@@ -431,10 +431,15 @@ export function findFormatBColumns(matrix: string[][]): FormatBColumns {
   };
   const isCodeHeader = (label: string): boolean =>
     label.includes('CODEDEL') || label.includes('CODEDESUE') || label === 'CODEUE';
+  const code = findColumn(isCodeHeader, 0);
+  const detectedIntitule = findColumn(
+    label => label === 'UE' || label.startsWith('UNITEDENSEIGNEMENT') || label.startsWith('INTITULE'),
+    code + 1,
+  );
 
   return {
-    code: findColumn(isCodeHeader, 0),
-    intitule: findColumn(label => label === 'UE' || label.startsWith('UNITEDENSEIGNEMENT') || label.startsWith('INTITULE'), 1),
+    code,
+    intitule: detectedIntitule > code ? detectedIntitule : code + 1,
     ecue: findColumn(label => label === 'ECUE' || label === 'MATIERE' || label.includes('CONTENUSDESENSEIGNEMENTS'), 2),
     type: findColumn(label => label.startsWith('TYPE'), -1),
     cm: findColumn(label => label === 'CM', -1),
