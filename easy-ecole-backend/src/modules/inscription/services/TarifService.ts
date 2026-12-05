@@ -1,7 +1,7 @@
 import { Transaction } from "sequelize";
 import { FraisParcours } from "../models/FraisParcours";
 import { FraisScolarite } from "../models/FraisScolarite";
-import { ModalitePaiement, nombreEcheances } from "./GenerateurEcheancierSessionService";
+import { NOMBRE_ECHEANCES_SCOLARITE } from "./GenerateurEcheancierSessionService";
 
 /**
  * Erreur métier levée lorsque la grille tarifaire est introuvable.
@@ -55,16 +55,15 @@ export class TarifService {
         })
 
         if (fp) {
-            const modalite = fp.nbMensualites === 1 ? '1x' : fp.nbMensualites === 3 ? '3x' : '10x'
             return {
                 montantInscription: fp.montantInscription ?? 0,
                 montantScolarite: fp.montantScolarite ?? 0,
-                nbMensualites: fp.nbMensualites ?? 10,
+                nbMensualites: NOMBRE_ECHEANCES_SCOLARITE,
                 fraisBibliotheque: fp.fraisBibliotheque ?? 0,
                 fraisAssurance: fp.fraisAssurance ?? 0,
                 fraisLogement: fp.fraisLogement ?? 0,
                 autresFrais: (fp.autresFrais as Record<string, unknown> | null) ?? null,
-                modaliteScolarite: modalite,
+                modaliteScolarite: '10x',
                 source: 'frais_parcours',
             }
         }
@@ -96,12 +95,12 @@ export class TarifService {
         return {
             montantInscription: 0,
             montantScolarite: fs.montant,
-            nbMensualites: fs.modalite === '1x' ? 1 : fs.modalite === '3x' ? 3 : 10,
+            nbMensualites: NOMBRE_ECHEANCES_SCOLARITE,
             fraisBibliotheque: 0,
             fraisAssurance: 0,
             fraisLogement: 0,
             autresFrais: null,
-            modaliteScolarite: fs.modalite,
+            modaliteScolarite: '10x',
             source: 'frais_scolarite',
         }
     }

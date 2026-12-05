@@ -9,10 +9,11 @@ import { Echeance } from "../models/Echeance";
 import { MessageVocal } from "../models/MessageVocal";
 import { MessageVocalVersion } from "../models/MessageVocalVersion";
 import { NiveauEtude } from "../models/NiveauEtude";
-import { SituationFinanciere } from "./SituationFinanciereService";
+import { formaterMessagePointage, SituationFinanciere } from "./SituationFinanciereService";
 import { rendreMessageVocal } from "./MessageVocalTemplate";
 
 export const SITUATIONS_MESSAGE_NORMAL = [
+  "situation_non_configuree",
   "a_jour",
   "aucun_paiement",
   "paiement_partiel",
@@ -99,18 +100,14 @@ function fallbackNormal(
   numeroPassage?: number,
   heurePassage?: string,
 ): string {
-  const corps = situationFinanciere.statutPointage === "bleu"
-    ? "Vous êtes soldé, merci, il ne vous reste plus rien à payer."
-    : situationFinanciere.statutPointage === "vert"
-      ? "Vous êtes à jour, merci pour votre paiement."
-      : "Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.";
-  const heure = formatHeureVocale(heurePassage);
-  const entete = [
-    nom.trim(),
-    Number.isSafeInteger(numeroPassage) && Number(numeroPassage) > 0 ? `Passage N°${numeroPassage}` : "",
-    heure ? `il est ${heure}` : "",
-  ].filter(Boolean).join(", ");
-  return entete ? `${entete}. ${corps}` : corps;
+  return formaterMessagePointage(
+    situationFinanciere,
+    nom,
+    "",
+    heurePassage,
+    false,
+    numeroPassage,
+  );
 }
 
 export class ErreurMessageVocal extends Error {

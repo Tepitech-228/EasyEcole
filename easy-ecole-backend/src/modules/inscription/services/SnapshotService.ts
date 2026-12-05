@@ -1,6 +1,7 @@
 import { Transaction } from "sequelize";
 import { DossierEtudiant } from "../models/DossierEtudiant";
 import { GrilleTarifaire } from "./TarifService";
+import { NOMBRE_ECHEANCES_SCOLARITE } from "./GenerateurEcheancierSessionService";
 
 /**
  * Snapshot figé de la grille tarifaire au moment de la 1ʳᵉ validation du dossier.
@@ -47,8 +48,8 @@ export class SnapshotService {
             figureA: 'A',
             montantInscription: grille.montantInscription || 0,
             montantScolarite: grille.montantScolarite || 0,
-            nbMensualites: grille.nbMensualites,
-            modaliteScolarite: grille.modaliteScolarite,
+            nbMensualites: NOMBRE_ECHEANCES_SCOLARITE,
+            modaliteScolarite: '10x',
             fraisBibliotheque: grille.fraisBibliotheque || 0,
             fraisAssurance: grille.fraisAssurance || 0,
             fraisLogement: grille.fraisLogement || 0,

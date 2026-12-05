@@ -30,34 +30,34 @@ describe('échéanciers d\'inscription et de scolarité', () => {
     Echeance.prototype.save = originalSave
   })
 
-  it('décale la première échéance d\'inscription au mois suivant la validation', async () => {
+  it('rend les frais d’inscription dus le jour du début du calendrier', async () => {
     const dossier = { id: 42, montant: 3000 } as any
-    const echeances = await GenerateurEcheancierService.generer(dossier, '3x', undefined, 3000)
+    const dateInscription = new Date(2026, 8, 15)
+    const echeances = await GenerateurEcheancierService.generer(dossier, '3x', undefined, 3000, dateInscription)
 
-    expect(echeances).toHaveLength(3)
-    const base = new Date()
-    const first = new Date(echeances[0].dateLimite)
-    const monthDelta = (first.getFullYear() - base.getFullYear()) * 12 + (first.getMonth() - base.getMonth())
-
-    expect(monthDelta).toBe(1)
-    expect(new Date(echeances[1].dateLimite).getMonth()).toBe((base.getMonth() + 1 + 1) % 12)
+    expect(echeances).toHaveLength(1)
+    expect(echeances[0].montant).toBe(3000)
+    expect(new Date(echeances[0].dateLimite)).toEqual(dateInscription)
   })
 
-  it('décale la première échéance de scolarité au mois suivant le mois courant', async () => {
+  it('génère toujours dix mensualités entières et ajuste la dixième au reliquat', async () => {
     const dossier = { id: 84 } as any
-    const frais = { montant: 1200, modalite: '3x' } as any
+    const frais = { montant: 449999, modalite: '3x' } as any
+    const debutSession = new Date(2026, 8, 15)
 
-    const echeances = await GenerateurEcheancierScolariteService.generer(dossier, frais)
+    const echeances = await GenerateurEcheancierScolariteService.generer(dossier, frais, undefined, debutSession)
 
-    expect(echeances).toHaveLength(3)
-    const base = new Date()
-    const first = new Date(echeances[0].dateLimite)
-    const monthDelta = (first.getFullYear() - base.getFullYear()) * 12 + (first.getMonth() - base.getMonth())
-
-    expect(monthDelta).toBe(1)
+    expect(echeances).toHaveLength(10)
+    expect(echeances.slice(0, 9).map(echeance => echeance.montant)).toEqual(Array(9).fill(45000))
+    expect(echeances[9].montant).toBe(44999)
+    expect(echeances[0].moisConcerne).toBe('2026-09')
+    expect(new Date(echeances[0].dateLimite)).toEqual(new Date(2026, 9, 4))
+    expect(echeances[9].moisConcerne).toBe('2027-06')
+    expect(new Date(echeances[9].dateLimite)).toEqual(new Date(2027, 6, 4))
+    expect(echeances.reduce((total, echeance) => total + echeance.montant, 0)).toBe(449999)
   })
 
-  it('génère une échéance mensuelle du mois suivant le début jusqu’à la fin de session', async () => {
+  it('génère dix mois consécutifs à partir du mois de début', async () => {
     const dossier = { id: 85, demarrageParcours: new Date(2025, 7, 22) } as any
     const frais = { montant: 1200, modalite: '10x' } as any
 
@@ -65,15 +65,14 @@ describe('échéanciers d\'inscription et de scolarité', () => {
       dossier,
       frais,
       undefined,
-      new Date(2025, 7, 22),
-      new Date(2026, 8, 22)
+      new Date(2025, 7, 22)
     )
 
-    expect(echeances).toHaveLength(13)
+    expect(echeances).toHaveLength(10)
     expect(echeances[0].moisConcerne).toBe('2025-08')
     expect(new Date(echeances[0].dateLimite)).toEqual(new Date(2025, 8, 4))
-    expect(echeances[12].moisConcerne).toBe('2026-08')
-    expect(new Date(echeances[12].dateLimite)).toEqual(new Date(2026, 8, 4))
+    expect(echeances[9].moisConcerne).toBe('2026-05')
+    expect(new Date(echeances[9].dateLimite)).toEqual(new Date(2026, 5, 4))
     expect(echeances.reduce((total, echeance) => total + echeance.montant, 0)).toBeCloseTo(1200, 2)
   })
 

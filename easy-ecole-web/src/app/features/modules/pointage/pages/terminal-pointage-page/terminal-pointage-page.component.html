@@ -455,14 +455,17 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                     </tr>
                   </thead>
                   <tbody>
-                    <tr *ngFor="let ligne of lignesSituationFinanciere(scannedUser.situationFinanciere); let i = index"
+                    <tr *ngFor="let ligne of lignesSituationFinanciere(scannedUser.situationFinanciere)"
                         [ngClass]="classeLigneSituation(ligne)"
                         style="border-top:1px solid #E2E8F0;"
-                        [ngStyle]="{ backgroundColor: i % 2 === 0 ? '#FFFFFF' : '#F8FAFC' }">
+                        [ngStyle]="styleLigneSituation(ligne)">
                       <td class="px-3 py-3" style="color:#0F172A;">{{ libelleLigneSituation(ligne) }}</td>
-                      <td class="px-3 py-3 text-right font-bold" style="color:#0F172A;">{{ formatCurrency(ligne.montantPaye) }}</td>
                       <td class="px-3 py-3 text-right font-bold"
-                          [ngStyle]="{ color: (ligne.resteAPayer || 0) > 0 ? '#DC2626' : '#0F172A' }">
+                          [ngStyle]="{ color: (ligne.montantPaye || 0) > 0 ? '#008F3D' : '#64748B' }">
+                        {{ formatCurrency(ligne.montantPaye) }}
+                      </td>
+                      <td class="px-3 py-3 text-right font-bold"
+                          [ngStyle]="{ color: (ligne.resteAPayer || 0) > 0 ? '#D50000' : '#0F172A' }">
                         {{ formatCurrency(ligne.resteAPayer) }}
                       </td>
                       <td class="px-3 py-3 text-center">
@@ -833,14 +836,17 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                   </tr>
                 </thead>
                 <tbody>
-                  <tr *ngFor="let ligne of lignesSituationFinanciere(situation); let i = index"
+                  <tr *ngFor="let ligne of lignesSituationFinanciere(situation)"
                       [ngClass]="classeLigneSituation(ligne)"
                       style="border-top:1px solid #E2E8F0;"
-                      [ngStyle]="{ backgroundColor: i % 2 === 0 ? '#FFFFFF' : '#F8FAFC' }">
+                      [ngStyle]="styleLigneSituation(ligne)">
                     <td class="px-3 py-3" style="color:#0F172A;">{{ libelleLigneSituation(ligne) }}</td>
-                    <td class="px-3 py-3 text-right font-bold" style="color:#0F172A;">{{ formatCurrency(ligne.montantPaye) }}</td>
                     <td class="px-3 py-3 text-right font-bold"
-                        [ngStyle]="{ color: (ligne.resteAPayer || 0) > 0 ? '#DC2626' : '#0F172A' }">
+                        [ngStyle]="{ color: (ligne.montantPaye || 0) > 0 ? '#008F3D' : '#64748B' }">
+                      {{ formatCurrency(ligne.montantPaye) }}
+                    </td>
+                    <td class="px-3 py-3 text-right font-bold"
+                        [ngStyle]="{ color: (ligne.resteAPayer || 0) > 0 ? '#D50000' : '#0F172A' }">
                       {{ formatCurrency(ligne.resteAPayer) }}
                     </td>
                     <td class="px-3 py-3 text-center">

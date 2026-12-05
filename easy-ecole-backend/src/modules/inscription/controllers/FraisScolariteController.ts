@@ -72,7 +72,7 @@ export default class FraisScolariteController {
             if (fraisScolarite != null) {
                 // ── Remplacer : mise à jour du paramétrage existant ──
                 fraisScolarite.montant = montant;
-                fraisScolarite.modalite = estModaliteScolarite(modalite) ? modalite : fraisScolarite.modalite;
+                fraisScolarite.modalite = '10x';
                 if (typeof actif === 'boolean') fraisScolarite.actif = actif;
 
                 await fraisScolarite.save()
@@ -88,7 +88,7 @@ export default class FraisScolariteController {
                 fraisScolarite = new FraisScolarite();
                 fraisScolarite.sessionId = Number(sessionId);
                 fraisScolarite.montant = montant;
-                fraisScolarite.modalite = estModaliteScolarite(modalite) ? modalite : '10x';
+                fraisScolarite.modalite = '10x';
                 fraisScolarite.actif = typeof actif === 'boolean' ? actif : true;
 
                 await fraisScolarite.save()

@@ -9,6 +9,7 @@ import SituationFinanciereService, {
 import { VerificationPaiementService } from "../../../modules/inscription/services/VerificationPaiementService";
 
 const referenceDate = new Date(2026, 9, 29);
+const formatMontant = (montant: number) => `${new Intl.NumberFormat("fr-FR").format(montant)} FCFA`;
 
 function dossierPointage(montantScolarite: number, montantEcheance: number, montantPayeScolarite: number) {
   const echeances = [
@@ -136,7 +137,7 @@ describe("statut financier au pointage", () => {
     expect(situation.statutPointage).toBe("bleu");
     const message = formaterMessagePointage(situation, "Kossi AGBEKO", "2ème année", "08:15", false, 1);
     expect(message).toBe(
-      "Kossi AGBEKO, Passage N°1, il est 08 heures 15. Vous êtes soldé, merci, il ne vous reste plus rien à payer."
+      `Kossi AGBEKO, Passage N°1, il est 08 heures 15. Vous avez payé au total ${formatMontant(489999)}, vous êtes soldé, merci, il ne vous reste plus rien à payer.`
     );
   });
 
@@ -153,7 +154,7 @@ describe("statut financier au pointage", () => {
       dateLimite: new Date(2026, 10, 4)
     }));
     expect(formaterMessagePointage(situation, "Ama MENSAH", "1ère année", "08:15", false, 1))
-      .toBe("Ama MENSAH, Passage N°1, il est 08 heures 15. Vous êtes à jour, merci pour votre paiement.");
+      .toBe(`Ama MENSAH, Passage N°1, il est 08 heures 15. Vous avez payé au total ${formatMontant(105000)}, vous êtes à jour, merci pour votre paiement.`);
   });
 
   it("TEST 3: marks Yao red on December 10 when the first three installments remain unpaid", () => {
@@ -167,7 +168,7 @@ describe("statut financier au pointage", () => {
     expect(situation.messagePointage)
       .toBe("Très en retard : 165 000 FCFA restent dus.");
     expect(formaterMessagePointage(situation, "Yao KOFFI", "3ème année"))
-      .toBe("Yao KOFFI. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.");
+      .toBe(`Yao KOFFI. Vous devez avoir payé au total ${formatMontant(205000)} pour être à jour. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.`);
   });
 
   it("TEST 4: keeps Aïcha green before installment 2 is due on November 4", () => {
@@ -180,7 +181,7 @@ describe("statut financier au pointage", () => {
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(2);
     expect(situation.prochaineEcheance?.dateLimite).toEqual(new Date(2026, 10, 4));
     expect(formaterMessagePointage(situation, "Aïcha DIALLO", "1ère année"))
-      .toBe("Aïcha DIALLO. Vous êtes à jour, merci pour votre paiement.");
+      .toBe(`Aïcha DIALLO. Vous avez payé au total ${formatMontant(85000)}, vous êtes à jour, merci pour votre paiement.`);
   });
 
   it("TEST 5: makes Aïcha red on installment 2's deadline", () => {
@@ -192,7 +193,7 @@ describe("statut financier au pointage", () => {
     expect(situation.statutPointage).toBe("rouge");
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(2);
     expect(formaterMessagePointage(situation, "Aïcha DIALLO", "1ère année"))
-      .toBe("Aïcha DIALLO. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.");
+      .toBe(`Aïcha DIALLO. Vous devez avoir payé au total ${formatMontant(130000)} pour être à jour. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.`);
   });
 
   it("TEST 6: keeps Jean green at 09:00 before installment 2's deadline", () => {
@@ -204,7 +205,7 @@ describe("statut financier au pointage", () => {
     expect(situation.statutPointage).toBe("vert");
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(2);
     expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "09:00", false, 1))
-      .toBe("Jean KOUASSI, Passage N°1, il est 09 heures 00. Vous êtes à jour, merci pour votre paiement.");
+      .toBe(`Jean KOUASSI, Passage N°1, il est 09 heures 00. Vous avez payé au total ${formatMontant(85000)}, vous êtes à jour, merci pour votre paiement.`);
   });
 
   it("TEST 7: marks Jean red at 18:00 on installment 2's deadline", () => {
@@ -216,7 +217,7 @@ describe("statut financier au pointage", () => {
     expect(situation.statutPointage).toBe("rouge");
     expect(situation.montantRetard).toBe(45000);
     expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "18:00", false, 2))
-      .toBe("Jean KOUASSI, Passage N°2, il est 18 heures 00. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.");
+      .toBe(`Jean KOUASSI, Passage N°2, il est 18 heures 00. Vous devez avoir payé au total ${formatMontant(130000)} pour être à jour. Vous n'êtes pas à jour, veuillez passer à la banque pour régulariser votre situation.`);
   });
 
   it("TEST 8: marks Marie red on December 8 when installment 2 remains unpaid", () => {
@@ -229,7 +230,7 @@ describe("statut financier au pointage", () => {
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(2);
     expect(situation.montantRetard).toBe(45000);
     expect(formaterMessagePointage(situation, "Marie ADJO", "1ère année"))
-      .toContain("Marie ADJO. Vous n'êtes pas à jour");
+      .toContain(`Marie ADJO. Vous devez avoir payé au total ${formatMontant(130000)} pour être à jour.`);
   });
 
   it("TEST 9: returns Jean to green after installment 2 is paid at 14:32 on December 5", () => {
@@ -242,7 +243,7 @@ describe("statut financier au pointage", () => {
     expect(situation.prochaineEcheance?.numeroEcheance).toBe(3);
     expect(situation.prochaineEcheance?.dateLimite).toEqual(new Date(2026, 11, 4));
     expect(formaterMessagePointage(situation, "Jean KOUASSI", "2ème année", "14:32", false, 2))
-      .toBe("Jean KOUASSI, Passage N°2, il est 14 heures 32. Vous êtes à jour, merci pour votre paiement.");
+      .toBe(`Jean KOUASSI, Passage N°2, il est 14 heures 32. Vous avez payé au total ${formatMontant(130000)}, vous êtes à jour, merci pour votre paiement.`);
   });
 
   it("TEST 10: reports installment 3 due in December for Paul on November 20", () => {
@@ -258,6 +259,6 @@ describe("statut financier au pointage", () => {
       dateLimite: new Date(2026, 11, 4)
     }));
     expect(formaterMessagePointage(situation, "Paul AYITE", "1ère année"))
-      .toBe("Paul AYITE. Vous êtes à jour, merci pour votre paiement.");
+      .toBe(`Paul AYITE. Vous avez payé au total ${formatMontant(130000)}, vous êtes à jour, merci pour votre paiement.`);
   });
 });

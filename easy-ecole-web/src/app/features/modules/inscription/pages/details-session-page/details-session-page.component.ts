@@ -38,12 +38,6 @@ export class DetailsSessionPageComponent extends BaseComponentClass implements O
   fraisScolariteLoading: boolean = false
   fraisScolariteError: boolean = false
 
-  readonly modaliteOptions: { value: ModaliteFraisScolarite; label: string }[] = [
-    { value: '1x', label: 'Paiement en 1 fois' },
-    { value: '3x', label: '3 mensualités' },
-    { value: '10x', label: '10 mensualités' },
-  ]
-
   id: string
   session?: Session
   readonly etatsSession = EtatsSession
@@ -67,7 +61,6 @@ export class DetailsSessionPageComponent extends BaseComponentClass implements O
 
   fraisScolariteForm: FormGroup = new FormGroup({
     montant: new FormControl(null, [Validators.required]),
-    modalite: new FormControl('10x', [Validators.required]),
     fraisInscription: new FormControl(null, []),
   })
 
@@ -122,38 +115,19 @@ export class DetailsSessionPageComponent extends BaseComponentClass implements O
     })
   }
 
-  get selectedModalite(): ModaliteFraisScolarite {
-    return (this.fraisScolariteForm.get('modalite')?.value as ModaliteFraisScolarite) || '10x'
-  }
-
-  getModaliteDescription(modalite: ModaliteFraisScolarite): string {
-    switch (modalite) {
-      case '1x':
-        return 'Paiement unique de la totalité des frais de scolarité.'
-      case '3x':
-        return 'Paiement réparti sur 3 mensualités.'
-      case '10x':
-        return 'Paiement réparti sur 10 mensualités.'
-    }
-  }
-
-  getModaliteLabel(modalite?: ModaliteFraisScolarite): string {
-    return this.modaliteOptions.find(option => option.value === modalite)?.label ?? '---'
-  }
-
-  getNombreEcheances(modalite: ModaliteFraisScolarite): number {
-    return parseInt(modalite, 10)
+  getModaliteLabel(_modalite?: ModaliteFraisScolarite): string {
+    return '10 mensualités'
   }
 
   getDetailEcheances(frais: FraisScolarite): string {
-    const nombreEcheances: number = this.getNombreEcheances(frais.modalite)
-    const montantEcheance: number = Math.round(frais.montant / nombreEcheances)
-    return `${nombreEcheances} x ${montantEcheance.toLocaleString('fr-FR')} FCFA`
+    const montantTotal = Number(frais.montant)
+    const montantMensuel = Math.round(montantTotal / 10)
+    const derniereEcheance = montantTotal - montantMensuel * 9
+    return `9 x ${montantMensuel.toLocaleString('fr-FR')} FCFA, puis 1 x ${derniereEcheance.toLocaleString('fr-FR')} FCFA`
   }
 
   openParametrerFraisScolariteModal(): void {
     this.fraisScolariteForm.get('montant')!.setValue(this.fraisScolarite?.montant ?? null)
-    this.fraisScolariteForm.get('modalite')!.setValue(this.fraisScolarite?.modalite ?? '10x')
     const fraisInscriptionExistant = this.getFraisInscriptionStandard()
     this.fraisScolariteForm.get('fraisInscription')!.setValue(fraisInscriptionExistant?.montant ?? null)
     this.fraisScolariteError = false
@@ -220,7 +194,7 @@ export class DetailsSessionPageComponent extends BaseComponentClass implements O
       let fraisScolarite: FraisScolarite = new FraisScolarite()
       fraisScolarite.sessionId = this.session.id
       fraisScolarite.montant = this.fraisScolariteForm.get('montant')!.value
-      fraisScolarite.modalite = this.fraisScolariteForm.get('modalite')!.value
+      fraisScolarite.modalite = '10x'
 
       const montantFraisInscription = this.fraisScolariteForm.get('fraisInscription')!.value
 

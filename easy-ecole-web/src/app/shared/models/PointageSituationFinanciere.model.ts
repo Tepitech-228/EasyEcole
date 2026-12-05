@@ -22,7 +22,7 @@ export interface PointageSituationFinanciere {
   montantAttenduDate?: number;
   montantExigibleImpayé?: number;
   montantRetard?: number;
-  statutDetail?: 'a_jour' | 'aucun_paiement' | 'paiement_partiel' | 'en_retard' | 'tres_en_retard' | 'frais_inscription_impayes';
+  statutDetail?: 'situation_non_configuree' | 'a_jour' | 'aucun_paiement' | 'paiement_partiel' | 'en_retard' | 'tres_en_retard' | 'frais_inscription_impayes';
   statutPointage?: 'rouge' | 'vert' | 'bleu';
   messagePointage?: string;
   fraisInscriptionSession?: number;

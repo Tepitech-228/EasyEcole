@@ -1442,7 +1442,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
       prenoms: res.prenoms || '',
       role: res.role || 'apprenant',
       statut,
-      message: res.message || res.situationFinanciere?.messagePointage || (autorise ? 'Accès autorisé' : 'Accès refusé'),
+      message: res.messagePointage || res.message || res.situationFinanciere?.messagePointage || (autorise ? 'Accès autorisé' : 'Accès refusé'),
       avertissementPaiement: res.avertissementPaiement || '',
       photo: res.photo || '',
       photoUrl: this.buildPhotoUrl(res.photo, res.photoType),
@@ -2111,11 +2111,18 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     return 'is-unpaid'
   }
 
+  styleLigneSituation(ligne: PointageEcheanceFinanciere): { [key: string]: string } {
+    const statut = this.statutLigneSituation(ligne)
+    if (statut === 'paye') return { backgroundColor: '#E8F5E9' }
+    if (statut === 'partiel') return { backgroundColor: '#FFF3E0' }
+    return { backgroundColor: '#FFEBEE' }
+  }
+
   styleStatutLigneSituation(ligne: PointageEcheanceFinanciere): { [key: string]: string } {
     const statut = this.statutLigneSituation(ligne)
-    if (statut === 'paye') return { backgroundColor: '#DCFCE7', color: '#166534' }
-    if (statut === 'partiel') return { backgroundColor: '#FFEDD5', color: '#9A3412' }
-    return { backgroundColor: '#F1F5F9', color: '#475569' }
+    if (statut === 'paye') return { backgroundColor: '#00FF00', color: '#FFFFFF' }
+    if (statut === 'partiel') return { backgroundColor: '#FFC107', color: '#1F2937' }
+    return { backgroundColor: '#FF0000', color: '#FFFFFF' }
   }
 
   totalPayeLignesSituation(situation: PointageSituationFinanciere | null | undefined): number {

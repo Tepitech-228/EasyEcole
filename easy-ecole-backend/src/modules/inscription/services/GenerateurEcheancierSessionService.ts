@@ -1,5 +1,6 @@
 export type ModalitePaiement = '1x' | '3x' | '10x';
 export type TypeFraisPaiement = 'inscription' | 'scolarite';
+export const NOMBRE_ECHEANCES_SCOLARITE = 10;
 
 export interface BordereauPaiement {
   type: TypeFraisPaiement;
@@ -24,7 +25,7 @@ export interface SessionPaiementConfig {
   type: TypeFraisPaiement;
 }
 
-const arrondir = (valeur: number): number => Math.round(valeur * 100) / 100;
+const arrondir = (valeur: number): number => Math.round(valeur);
 
 export const nombreEcheances = (modalite: ModalitePaiement): number => {
   if (modalite === '3x') return 3;
@@ -63,7 +64,9 @@ export function genererEcheancesSession(config: SessionPaiementConfig): Echeance
   }
 
   let nb = nombreEcheances(modalite);
-  if (config.dateFin !== undefined) {
+  if (type === 'scolarite') {
+    nb = NOMBRE_ECHEANCES_SCOLARITE;
+  } else if (config.dateFin !== undefined) {
     const dateFin = new Date(config.dateFin);
     if (Number.isNaN(dateFin.getTime()) || dateFin < dateReference) {
       throw new Error('Date de fin de session invalide pour la génération de l’échéancier');

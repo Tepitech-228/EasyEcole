@@ -624,7 +624,7 @@
     </div>
 </app-custom-modal>
 
-<app-custom-modal title="Paramétrer les frais" subtitle="Définir les frais d'inscription ainsi que le montant global et la modalité de paiement des frais de scolarité de cette session d'inscription" (onCloseModal)="closeParametrerFraisScolariteModal()" [center]="true" [showModal]="showParametrerFraisScolariteModal">
+<app-custom-modal title="Paramétrer les frais" subtitle="Définir les frais d'inscription et le montant global de scolarité, réparti en 10 mensualités" (onCloseModal)="closeParametrerFraisScolariteModal()" [center]="true" [showModal]="showParametrerFraisScolariteModal">
     <form [formGroup]="fraisScolariteForm" class="">
         <div class="grid grid-cols-6 md:gap-x-24 gap-x-0 gap-y-10 mb-8">
             <div class="col-span-full">
@@ -645,12 +645,8 @@
                 </div>
             </div>
             <div class="col-span-full">
-                <span class="mb-2 block text-sm text-gray-400">Modalité de paiement</span>
-                <select id="modalite" formControlName="modalite"
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-                    <option *ngFor="let option of modaliteOptions" [value]="option.value">{{ option.label }}</option>
-                </select>
-                <p class="mt-2 text-xs text-gray-500">{{ getModaliteDescription(selectedModalite) }}</p>
+                <span class="mb-2 block text-sm text-gray-400">Échéancier</span>
+                <p class="text-sm text-gray-700">10 mensualités consécutives à partir du mois de début de session. Les 9 premières sont arrondies au FCFA et la 10e ajuste le reste.</p>
             </div>
         </div>
         <div *ngIf="fraisScolariteError" class="mb-4">

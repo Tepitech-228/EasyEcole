@@ -37,7 +37,6 @@ export class ListeFraisParcoursPageComponent extends BaseComponentClass implemen
       anneeAcademiqueId: ['', Validators.required],
       montantInscription: [null],
       montantScolarite: [null],
-      nbMensualites: [10],
       fraisBibliotheque: [null],
       fraisAssurance: [null],
       fraisLogement: [null],
@@ -66,7 +65,7 @@ export class ListeFraisParcoursPageComponent extends BaseComponentClass implemen
   openCreate(): void {
     this.isEditing = false;
     this.selectedId = null;
-    this.form.reset({ nbMensualites: 10 });
+    this.form.reset();
     this.showModal = true;
   }
 
@@ -83,7 +82,7 @@ export class ListeFraisParcoursPageComponent extends BaseComponentClass implemen
 
   onSubmit(): void {
     if (this.form.invalid) return;
-    const data = this.form.value;
+    const data = { ...this.form.value, nbMensualites: 10 };
     if (this.isEditing && this.selectedId) {
       this.fraisService.update(this.selectedId, data).subscribe({
         next: () => { this.closeModal(); this.loadData(); }

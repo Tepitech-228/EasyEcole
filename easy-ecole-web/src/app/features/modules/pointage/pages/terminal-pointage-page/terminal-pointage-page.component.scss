@@ -911,9 +911,9 @@
   border-radius: 22px;
   padding: 1rem;
 
-  &--warning { border-color: #dc2626; background: #fee2e2; }
-  &--success { border-color: #047857; background: #d1fae5; }
-  &--settled { border-color: #2563eb; background: #dbeafe; }
+  &--warning { border-color: #FF0000; background: #FF0000; color: #fff; }
+  &--success { border-color: #00FF00; background: #00FF00; color: #fff; }
+  &--settled { border-color: #0000FF; background: #0000FF; color: #fff; }
 }
 
 .pointage-attendance-message { white-space: pre-line; }
@@ -925,9 +925,62 @@
   background: #fff;
   animation: scaleIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 
-  &--vert { border: 2px solid #047857; background: #d1fae5; box-shadow: 0 0 0 4px rgba(4, 120, 87, 0.18); }
-  &--rouge { border: 2px solid #dc2626; background: #fee2e2; box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.12); }
-  &--bleu { border: 2px solid #2563eb; background: #dbeafe; box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16); }
+  &--vert,
+  &--rouge,
+  &--bleu {
+    color: #fff;
+
+    .pointage-scanned-head h4,
+    .pointage-scanned-role,
+    .pointage-scanned-message { color: #fff; }
+
+    .pointage-scanned-matricule {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.18);
+    }
+  }
+
+  &--vert {
+    border: 2px solid #00FF00;
+    background: #00FF00;
+    box-shadow: 0 0 0 4px rgba(0, 255, 0, 0.2);
+
+    .pointage-scanned-badge--vert {
+      color: #fff;
+      background: #00FF00;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+
+      .dot { background: #fff; }
+    }
+  }
+
+  &--rouge {
+    border: 2px solid #FF0000;
+    background: #FF0000;
+    box-shadow: 0 0 0 4px rgba(255, 0, 0, 0.2);
+
+    .pointage-scanned-badge--rouge {
+      color: #fff;
+      background: #FF0000;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+
+      .dot { background: #fff; }
+    }
+  }
+
+  &--bleu {
+    border: 2px solid #0000FF;
+    background: #0000FF;
+    box-shadow: 0 0 0 4px rgba(0, 0, 255, 0.2);
+
+    .pointage-scanned-badge--bleu {
+      color: #fff;
+      background: #0000FF;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+
+      .dot { background: #fff; }
+    }
+  }
 }
 
 .pointage-scanned-head {
@@ -962,9 +1015,9 @@
   font-weight: 800;
   box-shadow: 0 10px 24px rgba(19, 35, 63, 0.16);
 
-  &.avatar--vert { background: linear-gradient(135deg, #047857, #065f46); }
-  &.avatar--rouge { background: linear-gradient(135deg, #ef4444, #dc2626); }
-  &.avatar--bleu { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+  &.avatar--vert { background: #00FF00; }
+  &.avatar--rouge { background: #FF0000; }
+  &.avatar--bleu { background: #0000FF; }
 }
 
 .pointage-scanned-role { margin: 0.15rem 0 0.2rem; color: var(--pt-soft); font-size: 0.74rem; text-transform: capitalize; }
@@ -1028,7 +1081,7 @@
     h5 { color: #fff; }
   }
 
-  .pointage-finance-status { color: #fff; background: #0066FF; }
+  .pointage-finance-status { color: #fff; background: #0000FF; }
 }
 
 .pointage-finance--result-warning .pointage-finance-status,
@@ -1040,12 +1093,12 @@
 .pointage-finance--result-success .pointage-finance-status,
 .pointage-financial-status--success {
   color: #fff;
-  background: #00C853;
+  background: #00FF00;
 }
 
 .pointage-financial-status--settled {
   color: #fff;
-  background: #0066FF;
+  background: #0000FF;
 }
 
 .pointage-finance-head {
@@ -1070,9 +1123,9 @@
   font-weight: 700;
 
   .material-symbols-outlined { font-size: 0.9rem; }
-  &.is-ok { color: #fff; background: #00C853; }
+  &.is-ok { color: #fff; background: #00FF00; }
   &.is-late { color: #fff; background: #FF0000; }
-  &.is-settled { color: #fff; background: #0066FF; }
+  &.is-settled { color: #fff; background: #0000FF; }
 }
 
 .pointage-finance-grid {

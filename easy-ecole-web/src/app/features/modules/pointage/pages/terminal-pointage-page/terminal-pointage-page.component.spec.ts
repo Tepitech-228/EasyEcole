@@ -119,7 +119,7 @@ describe('TerminalPointagePageComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.pointage-attendance-result--success')).not.toBeNull();
     expect(window.getComputedStyle(fixture.nativeElement.querySelector('.pointage-attendance-result')).backgroundColor)
-      .toBe('rgb(0, 200, 83)');
+      .toBe('rgb(0, 255, 0)');
     expect(fixture.nativeElement.querySelector('.pointage-state-card--success')).not.toBeNull();
 
     component.lastAttendanceSituationFinanciere = {
@@ -130,16 +130,16 @@ describe('TerminalPointagePageComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.pointage-attendance-result--settled')).not.toBeNull();
     expect(window.getComputedStyle(fixture.nativeElement.querySelector('.pointage-attendance-result')).backgroundColor)
-      .toBe('rgb(0, 102, 255)');
+      .toBe('rgb(0, 0, 255)');
     expect(fixture.nativeElement.querySelector('.pointage-state-card--solde')).not.toBeNull();
   });
 
   it('fills the entire scanned student card with the financial status color', () => {
     const component = fixture.componentInstance as any;
     const cases = [
-      { statut: 'rouge', background: 'rgb(254, 226, 226)', className: 'pointage-scanned-card--rouge' },
-      { statut: 'vert', background: 'rgb(209, 250, 229)', className: 'pointage-scanned-card--vert' },
-      { statut: 'bleu', background: 'rgb(219, 234, 254)', className: 'pointage-scanned-card--bleu' }
+      { statut: 'rouge', background: 'rgb(255, 0, 0)', className: 'pointage-scanned-card--rouge' },
+      { statut: 'vert', background: 'rgb(0, 255, 0)', className: 'pointage-scanned-card--vert' },
+      { statut: 'bleu', background: 'rgb(0, 0, 255)', className: 'pointage-scanned-card--bleu' }
     ];
 
     for (const result of cases) {
@@ -154,9 +154,47 @@ describe('TerminalPointagePageComponent', () => {
       const card = fixture.nativeElement.querySelector('.pointage-scanned-card') as HTMLElement;
       expect(card.classList.contains(result.className)).toBeTrue();
       expect(getComputedStyle(card).backgroundColor).toBe(result.background);
+      const heading = card.querySelector('h4');
+      const badge = card.querySelector('.pointage-scanned-badge');
+      expect(heading).not.toBeNull();
+      expect(badge).not.toBeNull();
+      if (heading && badge) {
+        expect(getComputedStyle(heading).color).toBe('rgb(255, 255, 255)');
+        expect(getComputedStyle(badge).color).toBe('rgb(255, 255, 255)');
+      }
       expect(fixture.nativeElement.querySelector('.pointage-scanned-actions button')?.textContent)
         .toContain('Enregistrer le passage');
     }
+  });
+
+  it('uses vivid, distinct colors for paid, partial, and unpaid installment rows', () => {
+    const component = fixture.componentInstance as any;
+    const paid = { estPaye: true, montantPaye: 40000 };
+    const partial = { estPaye: false, montantPaye: 40000 };
+    const unpaid = { estPaye: false, montantPaye: 0 };
+
+    expect(component.styleLigneSituation(paid)).toEqual({ backgroundColor: '#E8F5E9' });
+    expect(component.styleLigneSituation(partial)).toEqual({ backgroundColor: '#FFF3E0' });
+    expect(component.styleLigneSituation(unpaid)).toEqual({ backgroundColor: '#FFEBEE' });
+    expect(component.styleStatutLigneSituation(paid)).toEqual({ backgroundColor: '#00FF00', color: '#FFFFFF' });
+    expect(component.styleStatutLigneSituation(partial)).toEqual({ backgroundColor: '#FFC107', color: '#1F2937' });
+    expect(component.styleStatutLigneSituation(unpaid)).toEqual({ backgroundColor: '#FF0000', color: '#FFFFFF' });
+  });
+
+  it('prefers the full pointage message over the short financial summary', () => {
+    const component = fixture.componentInstance as any;
+
+    component.displayScannedResult({
+      statut: 'vert',
+      messagePointage: 'Nom, Passage N°1. Vous avez payé au total 175 000 FCFA, vous êtes à jour, merci pour votre paiement.',
+      situationFinanciere: {
+        statutPointage: 'vert',
+        messagePointage: 'Tu es à jour.'
+      }
+    }, false);
+
+    expect(component.scannedUser.message)
+      .toBe('Nom, Passage N°1. Vous avez payé au total 175 000 FCFA, vous êtes à jour, merci pour votre paiement.');
   });
 
   it('records an overdue student scan and keeps its red financial result visible', () => {

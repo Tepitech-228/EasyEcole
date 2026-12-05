@@ -1,7 +1,6 @@
 import { Transaction } from "sequelize";
 import { DossierEtudiant } from "../models/DossierEtudiant";
 import { Echeance } from "../models/Echeance";
-import { nombreEcheances, ajouterMois, calculerEcheancier } from "./GenerateurEcheancierSessionService";
 
 /**
  * Modalités de paiement supportées pour l'échéancier d'inscription.
@@ -24,24 +23,8 @@ export const estModalitePaiement = (value: unknown): value is ModalitePaiement =
 export const normaliserModalite = (value: unknown): ModalitePaiement =>
     estModalitePaiement(value) ? value : '1x';
 
-const MOIS_FRANCAIS: readonly string[] = [
-    'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
-    'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
-];
-
 /**
- * Génère (et enregistre) l'échéancier d'inscription d'un dossier étudiant selon
- * la modalité de paiement :
- *
- * Règle métier A1 : aucun paiement ne doit être considéré comme en retard à
- * l'inscription. Le premier paiement débute un mois après le jour J de la
- * validation (au mois suivant). Toutes les échéances sont donc décalées de +1
- * mois par rapport à J.
- *
- *   - '1x'  : 1 échéance du montant total, échue J+1 mois (moisConcerne = null)
- *   - '3x'  : 3 échéances quasi-égales (la dernière absorbe le reste pour que la
- *             somme corresponde exactement au total), échues J+1, J+2 et J+3 mois
- *   - '10x' : 10 échéances mensuelles (J+1 mois à J+10 mois), moisConcerne = nom du mois
+ * Génère l'unique échéance d'inscription, due le jour de début du calendrier.
  *
  * Chaque échéance est de type 'inscription', statut 'impaye', devise 'XAF'.
  *
@@ -59,42 +42,36 @@ export class GenerateurEcheancierService {
 
     static async generer(
         dossier: DossierEtudiant,
-        modalite: ModalitePaiement,
+        _modalite: ModalitePaiement,
         transaction?: Transaction,
         montantTotalParam?: number,
+        dateInscription?: Date | string,
     ): Promise<Echeance[]> {
-        const montantDossier = (dossier as any).montant;
-        const montantTotal = typeof montantDossier === 'number' && Number.isFinite(montantDossier) && montantDossier > 0
+        const montantDossier = Number((dossier as any).montant);
+        const montantTotal = Number.isFinite(montantDossier) && montantDossier > 0
             ? montantDossier
-            : montantTotalParam;
+            : Number(montantTotalParam);
 
-        if (typeof montantTotal !== 'number' || !Number.isFinite(montantTotal) || montantTotal <= 0) {
+        if (!Number.isFinite(montantTotal) || montantTotal <= 0) {
             throw new Error("Montant total introuvable pour générer l'échéancier d'inscription");
         }
 
-        const { nb: nbEcheances, montantStandard, montantDerniere } = calculerEcheancier(montantTotal, modalite)
-        const jourJ = new Date()
-        const echeances: Echeance[] = [];
-
-        for (let i = 0; i < nbEcheances; i++) {
-            const dateLimite = ajouterMois(jourJ, i + 1);
-
-            const echeance = new Echeance();
-            echeance.dossierEtudiantId = dossier.id;
-            echeance.type = 'inscription';
-            echeance.numeroEcheance = i + 1;
-            echeance.montant = i === nbEcheances - 1 ? montantDerniere : montantStandard;
-            echeance.devise = 'XAF';
-            echeance.dateLimite = dateLimite;
-            echeance.statut = 'impaye';
-            echeance.moisConcerne = modalite === '1x'
-                ? (null as any)
-                : `${MOIS_FRANCAIS[dateLimite.getMonth()]} ${dateLimite.getFullYear()}`;
-
-            await echeance.save({ transaction });
-            echeances.push(echeance);
+        const reference = new Date(dateInscription ?? dossier.demarrageParcours ?? new Date());
+        if (Number.isNaN(reference.getTime())) {
+            throw new Error("Date d'inscription invalide pour générer l'échéance");
         }
 
-        return echeances;
+        const echeance = new Echeance();
+        echeance.dossierEtudiantId = dossier.id;
+        echeance.type = 'inscription';
+        echeance.numeroEcheance = 1;
+        echeance.montant = montantTotal;
+        echeance.devise = 'XAF';
+        echeance.dateLimite = new Date(reference.getFullYear(), reference.getMonth(), reference.getDate());
+        echeance.statut = 'impaye';
+        echeance.moisConcerne = null as any;
+
+        await echeance.save({ transaction });
+        return [echeance];
     }
 }

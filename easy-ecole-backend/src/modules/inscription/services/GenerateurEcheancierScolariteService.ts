@@ -8,9 +8,8 @@ import { genererEcheancesSession } from "./GenerateurEcheancierSessionService";
  * Génère (et enregistre) l'échéancier de SCOLARITÉ d'un dossier étudiant à partir
  * du paramétrage de l'administration (FraisScolarite lié à la session) :
  *
- *   - session avec date de fin : une échéance mensuelle, du mois suivant le début
- *     jusqu'au mois de fin inclus ;
- *   - sans date de fin : nombre d'échéances selon la modalité configurée.
+ *   - toujours 10 échéances mensuelles consécutives à partir du mois de début ;
+ *   - les mensualités 1 à 9 sont arrondies au FCFA, la 10e absorbe le reliquat.
  *
  * Chaque échéance est de type 'scolarite', statut 'impaye', devise 'XAF'.
  * Le montant de référence est le `montant` du FraisScolarite (source de vérité).
@@ -23,21 +22,19 @@ export class GenerateurEcheancierScolariteService {
 
     static async generer(
         dossier: DossierEtudiant,
-        fraisScolarite: FraisScolarite,
+        fraisScolarite: Pick<FraisScolarite, "montant">,
         transaction?: Transaction,
         dateDebutSession?: Date | string,
-        dateFinSession?: Date | string,
     ): Promise<Echeance[]> {
-        const montantTotal = fraisScolarite.montant;
+        const montantTotal = Number(fraisScolarite.montant);
         if (!Number.isFinite(montantTotal) || montantTotal <= 0) {
             throw new Error("Montant de scolarité introuvable ou invalide pour générer l'échéancier de scolarité");
         }
 
         const echeancesSession = genererEcheancesSession({
             dateDebut: dateDebutSession ?? dossier.demarrageParcours ?? new Date(),
-            dateFin: dateFinSession,
             montantTotal,
-            modalite: fraisScolarite.modalite,
+            modalite: '10x',
             type: 'scolarite',
         });
         const echeances: Echeance[] = [];

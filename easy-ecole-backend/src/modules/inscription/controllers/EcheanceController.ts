@@ -4,6 +4,7 @@ import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { Echeance } from "../models/Echeance";
 import { DossierEtudiant } from "../models/DossierEtudiant";
 import { GenerateurEcheancierService, estModalitePaiement, ModalitePaiement } from "../services/GenerateurEcheancierService";
+import { GenerateurEcheancierScolariteService } from "../services/GenerateurEcheancierScolariteService";
 import { VerificationPaiementService } from "../services/VerificationPaiementService";
 import { Apprenant } from "../../auth/models/Apprenant";
 import { ParentEnfant } from "../../parent/models/ParentEnfant";
@@ -162,11 +163,10 @@ export default class EcheanceController {
             return res.status(404).json({ success: false, message: "Dossier étudiant non trouvé" });
         }
 
-        // ── Nouveau comportement (chantier 1x/3x/10x) : génération de l'échéancier
-        //    d'inscription selon la modalité fournie dans le body ──────────────────
+        // L'inscription reste une échéance unique, quelle que soit l'ancienne
+        // modalité envoyée par les clients.
         //    Idempotent : on supprime d'abord les échéances d'inscription impayées.
-        //    S'il reste une échéance d'inscription PAYÉE, on refuse (400) : un
-        //    échéancier déjà en cours de paiement ne peut pas être régénéré.
+        //    Une échéance payée ou partiellement payée ne peut pas être régénérée.
         const modalite = req.body?.modalite
         if (modalite) {
             if (!estModalitePaiement(modalite)) {
@@ -174,61 +174,60 @@ export default class EcheanceController {
             }
 
             const echeanceInscriptionPayee = await Echeance.findOne({
-                where: { dossierEtudiantId: dossier.id, type: 'inscription', statut: 'paye' }
+                where: { dossierEtudiantId: dossier.id, type: 'inscription', statut: ['paye', 'partiel'] }
             })
             if (echeanceInscriptionPayee) {
                 return res.status(400).json({ success: false, message: "Échéancier déjà en cours de paiement" });
             }
 
-            // Suppression des échéances d'inscription impayées existantes (pas de doublon)
+            const montantDossier = Number((dossier as any).montant)
+            const montantTotal = Number.isFinite(montantDossier) && montantDossier > 0
+                ? montantDossier
+                : req.body?.montantTotal
+            if (typeof montantTotal !== 'number' || !Number.isFinite(montantTotal) || montantTotal <= 0) {
+                return res.status(400).json({ success: false, message: "Montant total requis (montantTotal) pour générer l'échéance d'inscription" });
+            }
+
             await Echeance.destroy({
                 where: { dossierEtudiantId: dossier.id, type: 'inscription', statut: ['impaye', 'en_retard'] }
             })
-
-            const montantDossier = (dossier as any).montant
-            const montantTotal = typeof montantDossier === 'number' && montantDossier > 0
-                ? montantDossier
-                : req.body?.montantTotal
-
-            if (typeof montantTotal !== 'number' || !Number.isFinite(montantTotal) || montantTotal <= 0) {
-                return res.status(400).json({ success: false, message: "Montant total requis (montantTotal) pour générer l'échéancier d'inscription" });
-            }
 
             const echeances = await GenerateurEcheancierService.generer(
                 dossier,
                 modalite as ModalitePaiement,
                 undefined,
-                montantTotal
+                montantTotal,
+                dossier.demarrageParcours
             )
 
-            return res.status(201).json({ success: true, modalite, echeances });
+            return res.status(201).json({ success: true, modalite: '1x', echeances });
         }
 
-        // ── Comportement historique (sans modalite) : échéances de scolarité ───────
-        // Règle métier A1 : la 1ère échéance de scolarité est payable au mois
-        // suivant le début du parcours (au mois suivant), d'où le décalage de
-        // +1 mois sur la date limite (et le mois concerné reculé d'autant pour
-        // conserver la convention dateLimite = mois suivant le moisConcerne).
-        const montantParMois = dossier.fraisScolarite / dossier.nbMensualites
-        const debut = new Date(dossier.demarrageParcours)
-        let echeances = []
-
-        for (let i = 0; i < dossier.nbMensualites; i++) {
-            const dateLimite = new Date(debut.getFullYear(), debut.getMonth() + i + 1, 5)
-            const moisConcerne = debut.getFullYear() + '-' + String(debut.getMonth() + i + 2).padStart(2, '0')
-
-            let echeance = new Echeance();
-            echeance.dossierEtudiantId = dossier.id
-            echeance.type = 'scolarite'
-            echeance.numeroEcheance = i + 1
-            echeance.montant = montantParMois
-            echeance.dateLimite = dateLimite
-            echeance.statut = 'impaye'
-            echeance.moisConcerne = moisConcerne
-
-            echeances.push(await echeance.save())
+        const montantScolarite = Number(dossier.fraisScolarite)
+        if (!Number.isFinite(montantScolarite) || montantScolarite <= 0) {
+            return res.status(400).json({ success: false, message: "Montant de scolarité invalide pour générer l'échéancier" });
         }
 
+        const echeanceScolariteEngagee = await Echeance.findOne({
+            where: { dossierEtudiantId: dossier.id, type: 'scolarite', statut: ['paye', 'partiel'] }
+        })
+        if (echeanceScolariteEngagee) {
+            return res.status(400).json({ success: false, message: "Échéancier déjà en cours de paiement" });
+        }
+
+        await Echeance.destroy({
+            where: { dossierEtudiantId: dossier.id, type: 'scolarite', statut: ['impaye', 'en_retard'] }
+        })
+        dossier.modePaiement = 'mensuel'
+        dossier.nbMensualites = 10
+        await dossier.save()
+
+        const echeances = await GenerateurEcheancierScolariteService.generer(
+            dossier,
+            { montant: montantScolarite },
+            undefined,
+            dossier.demarrageParcours
+        )
         return res.status(201).json({ success: true, echeances });
     }
 

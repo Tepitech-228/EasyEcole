@@ -38,7 +38,7 @@ export default class FraisParcoursController {
 
   static async create(req: Request, res: Response): Promise<Response> {
     try {
-      const data = await FraisParcours.create(req.body);
+      const data = await FraisParcours.create({ ...req.body, nbMensualites: 10 });
       return res.status(201).send(data);
     } catch (error) {
       return res.status(400).json({ success: false, error });
@@ -49,7 +49,7 @@ export default class FraisParcoursController {
     try {
       const data = await FraisParcours.findByPk(req.params.id);
       if (!data) return res.status(404).json({ success: false, message: "Frais non trouvés" });
-      await data.update(req.body);
+      await data.update({ ...req.body, nbMensualites: 10 });
       return res.status(200).send(data);
     } catch (error) {
       return res.status(400).json({ success: false, error });

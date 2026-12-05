@@ -28,9 +28,8 @@ import { CarteData, GenerateurCarteService } from "../services/GenerateurCarteSe
 import { DossierStorageService } from "../services/DossierStorageService";
 import { resolveStoredDocumentPath } from "../../../core/services/DocumentStorageService";
 import { FolderAutoService } from "../../ged/services/FolderAutoService";
-import { GenerateurEcheancierService, estModalitePaiement } from "../services/GenerateurEcheancierService";
+import { GenerateurEcheancierService } from "../services/GenerateurEcheancierService";
 import { GenerateurEcheancierScolariteService } from "../services/GenerateurEcheancierScolariteService";
-import { nombreEcheances } from "../services/GenerateurEcheancierSessionService";
 import { SnapshotService } from "../services/SnapshotService";
 import { TarifService } from "../services/TarifService";
 import { TypesPaiement } from "../../../core/enums/TypesPaiement";
@@ -588,14 +587,17 @@ export class BordereauDossierService {
             where: { dossierEtudiantId: dossier.id, type: 'inscription', statut: ['impaye', 'en_retard'] },
             transaction
         })
-        // Ligne de suivi comptable interne des frais d'inscription. Elle sert au
-        // lettrage des bordereaux mais n'est pas présentée comme une échéance étudiant.
-        if (fraisTotal > 0) {
+        const echeanceInscriptionExistante = await Echeance.findOne({
+            where: { dossierEtudiantId: dossier.id, type: 'inscription' },
+            transaction,
+        })
+        if (fraisTotal > 0 && !echeanceInscriptionExistante) {
             await GenerateurEcheancierService.generer(
                 dossier,
                 bordereau.modalite,
                 transaction,
-                fraisTotal
+                fraisTotal,
+                demande.session?.dateDebut ?? dossier.demarrageParcours
             )
         }
 
@@ -649,15 +651,14 @@ export class BordereauDossierService {
                 transaction
             })
             dossier.fraisScolarite = fraisScolariteSession.montant
-            dossier.modePaiement = fraisScolariteSession.modalite === '1x' ? 'unique' : 'mensuel'
-            dossier.nbMensualites = nombreEcheances(fraisScolariteSession.modalite)
+            dossier.modePaiement = 'mensuel'
+            dossier.nbMensualites = 10
             await dossier.save({ transaction })
             await GenerateurEcheancierScolariteService.generer(
                 dossier,
                 fraisScolariteSession,
                 transaction,
                 demande.session?.dateDebut ?? dossier.demarrageParcours,
-                demande.session?.dateFin,
             )
         }
 
@@ -680,17 +681,14 @@ export class BordereauDossierService {
         if (!fraisScolariteSession && grille?.montantScolarite && Number(grille.montantScolarite) > 0) {
             await GenerateurEcheancierScolariteService.generer(
                 dossier,
-                { montant: grille.montantScolarite, modalite: grille.modaliteScolarite } as any,
+                { montant: grille.montantScolarite },
                 transaction,
                 demande.session?.dateDebut ?? dossier.demarrageParcours,
-                demande.session?.dateFin
             )
         }
 
-        // Échéance représentative des frais d'entrée : la modalité '1x' (défaut depuis
-        // que l'étudiant ne choisit plus) ne génère aucun échéancier d'inscription.
-        // Sans cette ligne, les frais d'inscription ne seraient jamais déduits par la
-        // FIFO lors de la saisie comptable du premier bordereau.
+        // Garantit une ligne d'inscription due au début de la session lorsque les
+        // frais d'entrée ne sont pas déjà représentés par les frais de la demande.
         const montantInscriptionGrille = Number(grille?.montantInscription || 0)
         if (montantInscriptionGrille > 0) {
             const echeanceInscriptionExistante = await Echeance.findOne({
@@ -704,7 +702,7 @@ export class BordereauDossierService {
                     numeroEcheance: 1,
                     montant: montantInscriptionGrille,
                     montantPaye: 0,
-                    dateLimite: new Date(),
+                    dateLimite: demande.session?.dateDebut ?? dossier.demarrageParcours ?? new Date(),
                     statut: 'impaye',
                 } as any, { transaction })
             }
