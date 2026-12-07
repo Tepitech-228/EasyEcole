@@ -9,6 +9,13 @@ import {
   MontantRecouvrementNiveau,
 } from './echeanciers-admin.service';
 
+interface NiveauRecouvrementGroupe {
+  key: string;
+  libelle: string;
+  niveauEtudeIds: number[];
+  montantsDivergents: boolean;
+}
+
 @Component({
   selector: 'app-echeanciers-admin-page',
   templateUrl: './echeanciers-admin-page.component.html',
@@ -16,6 +23,7 @@ import {
 export class EcheanciersAdminPageComponent extends BaseComponentClass implements OnInit {
   messagesVocaux: MessageVocalAdmin[] = [];
   niveaux: NiveauEtude[] = [];
+  niveauxRecouvrement: NiveauRecouvrementGroupe[] = [];
   montantsRecouvrement: Record<string, string | number> = {};
   dateRecouvrement = '';
   loading = false;
@@ -72,14 +80,21 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
       next: ([messages, niveaux, configuration]) => {
         this.messagesVocaux = messages || [];
         this.niveaux = niveaux || [];
+        this.niveauxRecouvrement = this.regrouperNiveaux(this.niveaux);
         this.dateRecouvrement = configuration.dateRecouvrement || '';
         const montantsExistants = new Map(
           configuration.montants.map(item => [Number(item.niveauEtudeId), Number(item.montant)]),
         );
         this.montantsRecouvrement = {};
-        this.niveaux.forEach(niveau => {
-          const montant = montantsExistants.get(Number(niveau.id));
-          this.montantsRecouvrement[String(niveau.id)] = montant === undefined ? '' : montant;
+        this.niveauxRecouvrement.forEach(groupe => {
+          const montants = groupe.niveauEtudeIds
+            .map(id => montantsExistants.get(id))
+            .filter((montant): montant is number => montant !== undefined);
+          const montantsUniques = new Set(montants);
+          groupe.montantsDivergents = montantsUniques.size > 1;
+          this.montantsRecouvrement[groupe.key] = groupe.montantsDivergents || !montants.length
+            ? ''
+            : montants[0];
         });
         this.loading = false;
       },
@@ -90,10 +105,12 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
     });
   }
 
-  changerMontantRecouvrement(niveauEtudeId: string | number, value: string | number): void {
+  changerMontantRecouvrement(key: string, value: string | number): void {
+    const groupe = this.niveauxRecouvrement.find(item => item.key === key);
+    if (groupe) groupe.montantsDivergents = false;
     this.montantsRecouvrement = {
       ...this.montantsRecouvrement,
-      [String(niveauEtudeId)]: value,
+      [key]: value,
     };
   }
 
@@ -113,14 +130,16 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
     }
 
     const montants: MontantRecouvrementNiveau[] = [];
-    for (const niveau of this.niveaux) {
-      const valeur = this.montantsRecouvrement[String(niveau.id)];
+    for (const groupe of this.niveauxRecouvrement) {
+      const valeur = this.montantsRecouvrement[groupe.key];
       const montant = typeof valeur === 'string' && valeur.trim() === '' ? NaN : Number(valeur);
       if (!Number.isSafeInteger(montant) || montant < 0) {
-        this.errorMessage = `Saisissez un montant entier positif ou nul pour ${niveau.libelle}.`;
+        this.errorMessage = `Saisissez un montant entier positif ou nul pour ${groupe.libelle}.`;
         return;
       }
-      montants.push({ niveauEtudeId: Number(niveau.id), montant });
+      groupe.niveauEtudeIds.forEach(niveauEtudeId => {
+        montants.push({ niveauEtudeId, montant });
+      });
     }
 
     this.recouvrementSaving = true;
@@ -276,7 +295,26 @@ export class EcheanciersAdminPageComponent extends BaseComponentClass implements
       : this.niveaux.find(niveau => Number(niveau.id) === Number(niveauEtudeId))?.libelle || 'Niveau supprimé';
   }
 
-  niveauKey(niveau: NiveauEtude): string {
-    return String(niveau.id);
+  private regrouperNiveaux(niveaux: NiveauEtude[]): NiveauRecouvrementGroupe[] {
+    const groupes = new Map<string, NiveauRecouvrementGroupe>();
+    niveaux.forEach(niveau => {
+      const libelle = String(niveau.libelle || '').trim();
+      const cleNormalisee = libelle
+        ? libelle.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLowerCase()
+        : `niveau-${niveau.id}`;
+      let groupe = groupes.get(cleNormalisee);
+      if (!groupe) {
+        groupe = {
+          key: String(niveau.id),
+          libelle: libelle || `Niveau ${niveau.id}`,
+          niveauEtudeIds: [],
+          montantsDivergents: false,
+        };
+        groupes.set(cleNormalisee, groupe);
+      }
+      const id = Number(niveau.id);
+      if (!groupe.niveauEtudeIds.includes(id)) groupe.niveauEtudeIds.push(id);
+    });
+    return Array.from(groupes.values());
   }
 }

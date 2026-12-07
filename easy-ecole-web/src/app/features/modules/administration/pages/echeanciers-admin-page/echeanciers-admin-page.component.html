@@ -25,11 +25,14 @@
         <input type="date" [(ngModel)]="dateRecouvrement" [ngModelOptions]="{standalone: true}"
           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
       </label>
-      <label *ngFor="let niveau of niveaux" class="block text-sm font-medium text-gray-700">
+      <label *ngFor="let niveau of niveauxRecouvrement" class="block text-sm font-medium text-gray-700">
         {{ niveau.libelle }} : montant à recouvrer par étudiant (FCFA)
-        <input type="number" min="0" step="1" [ngModel]="montantsRecouvrement[niveauKey(niveau)]"
-          (ngModelChange)="changerMontantRecouvrement(niveau.id, $event)" [ngModelOptions]="{standalone: true}"
+        <input type="number" min="0" step="1" [ngModel]="montantsRecouvrement[niveau.key]"
+          (ngModelChange)="changerMontantRecouvrement(niveau.key, $event)" [ngModelOptions]="{standalone: true}"
           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm">
+        <span *ngIf="niveau.montantsDivergents" class="mt-1 block text-xs font-normal text-amber-700">
+          Plusieurs montants étaient enregistrés pour ce niveau. Choisissez le montant à conserver.
+        </span>
       </label>
     </div>
 
