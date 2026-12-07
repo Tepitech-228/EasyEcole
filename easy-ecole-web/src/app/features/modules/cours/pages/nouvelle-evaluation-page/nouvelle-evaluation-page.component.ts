@@ -4,6 +4,7 @@ import { FormGroup, FormControl, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
 import { Cours } from 'src/app/data/modules/inscription/models/Cours.model';
+import { Ecue } from 'src/app/data/modules/inscription/models/Ecue.model';
 import { ListeNoteEvaluation } from 'src/app/data/modules/inscription/models/ListeNoteEvaluation.model';
 import { TypeNoteEvaluation } from 'src/app/data/modules/inscription/models/TypeNoteEvaluation.model';
 import { CoursService } from 'src/app/data/modules/inscription/services/cours.service';
@@ -26,6 +27,7 @@ export class NouvelleEvaluationPageComponent extends BaseComponentClass implemen
 
   evaluationForm: FormGroup = new FormGroup({
     coursId: new FormControl(null, [Validators.required]),
+    ecueId: new FormControl(null, [Validators.required]),
     typeNoteEvaluationId: new FormControl(null, [Validators.required]),
     date: new FormControl(null, [Validators.required]),
     heureDebut: new FormControl(null, [Validators.required]),
@@ -70,11 +72,21 @@ export class NouvelleEvaluationPageComponent extends BaseComponentClass implemen
     }
   }
 
+  get ecuesDisponibles(): Ecue[] {
+    const coursId = this.evaluationForm.get('coursId')!.value
+    return this.cours.find(cours => String(cours.id) === String(coursId))?.ecues || []
+  }
+
+  onCoursChange(): void {
+    this.evaluationForm.get('ecueId')!.reset()
+  }
+
   create(): void {
     this.evaluationForm.markAllAsTouched()
     if (this.evaluationForm.valid) {
       const liste: ListeNoteEvaluation = new ListeNoteEvaluation()
       liste.coursId = this.evaluationForm.get('coursId')!.value
+      liste.ecueId = this.evaluationForm.get('ecueId')!.value
       liste.typeNoteEvaluationId = this.evaluationForm.get('typeNoteEvaluationId')!.value
       liste.date = this.evaluationForm.get('date')!.value
       liste.heureDebut = this.evaluationForm.get('heureDebut')!.value

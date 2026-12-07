@@ -3,6 +3,7 @@ import { Cours } from "./Cours.model"
 import { Enseignant } from "../../auth/models/Enseignant.model"
 import { NoteEvaluation } from "./NoteEvaluation.model"
 import { AnneeAcademique } from "./AnneeAcademique.model"
+import { Ecue } from "./Ecue.model"
 
 export class ListeNoteEvaluation {
   declare id?: string
@@ -16,6 +17,8 @@ export class ListeNoteEvaluation {
   declare typeNoteEvaluation?: TypeNoteEvaluation
   declare coursId?: string
   declare cours?: Cours
+  declare ecueId?: string | null
+  declare ecue?: Ecue
   declare enseignantId?: string
   declare enseignant?: Enseignant
   declare anneeAcademiqueId?: number

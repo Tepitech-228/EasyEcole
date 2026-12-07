@@ -2903,6 +2903,7 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
       const anneeCache = new Map<string, AnneeAcademique | null>();
       const typeNoteCache = new Map<string, TypeNoteEvaluation | null>();
       const coursCache = new Map<string, Cours[]>();
+      const ecueCache = new Map<number, Ecue[]>();
       for (const noteRow of notesData) {
         const [
           matriculeNote, , , emailNote, coursCode, , , , noteStr, coefficientStr, , ,
@@ -2995,12 +2996,35 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
             throw new Error(`Enseignant introuvable pour l'évaluation du cours ${coursCode} : ${enseignantEmail}.`);
           }
 
+          let ecues = ecueCache.get(Number(cours.id));
+          if (!ecues) {
+            ecues = await Ecue.findAll({
+              where: { coursId: cours.id },
+              attributes: ['id', 'enseignantId']
+            });
+            ecueCache.set(Number(cours.id), ecues);
+          }
+          const ecuesAffectesAuProf = enseignant
+            ? ecues.filter(ecue => Number(ecue.enseignantId) === Number(enseignant!.id))
+            : [];
+          const ecue = ecues.length === 1
+            ? ecues[0]
+            : ecuesAffectesAuProf.length === 1 ? ecuesAffectesAuProf[0] : null;
+          if (!ecue) {
+            throw new Error(
+              ecues.length === 0
+                ? `Aucun ECUE n'est associé au cours ${coursCode}.`
+                : `Impossible d'identifier l'ECUE pour le cours ${coursCode}; une seule affectation d'enseignant doit correspondre.`
+            );
+          }
+
           const sequelize = DatabaseConnection.getInstance().sequelize;
           const noteImportResult = await sequelize.transaction(async transaction => {
             let evaluationMetadataMismatch = false;
             let evaluation = await ListeNoteEvaluation.findOne({
               where: {
                 coursId: cours.id,
+                ecueId: ecue.id,
                 typeNoteEvaluationId: typeNote!.id,
                 anneeAcademiqueId: anneeAcademique!.id,
               },
@@ -3016,6 +3040,7 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
               if (evaluationDateLimit) evaluationDateLimit.setDate(evaluationDateLimit.getDate() + 14);
               evaluation = await ListeNoteEvaluation.create({
                 coursId: cours.id,
+                ecueId: ecue.id,
                 typeNoteEvaluationId: typeNote!.id,
                 anneeAcademiqueId: anneeAcademique!.id,
                 enseignantId: enseignant?.id || null,
@@ -3035,6 +3060,7 @@ static async downloadEnseignantTemplate(req: Request, res: Response): Promise<Re
                 existingStart !== heureDebut ||
                 existingEnd !== heureFin ||
                 Number(evaluation.poidsTypeNoteEvaluation) !== poids ||
+                Number(evaluation.ecueId || 0) !== Number(ecue.id) ||
                 Number(evaluation.enseignantId || 0) !== Number(enseignant?.id || 0),
               );
             }

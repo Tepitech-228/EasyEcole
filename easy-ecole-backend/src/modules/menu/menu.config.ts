@@ -438,7 +438,7 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                     { label: 'QR Codes', route: '/administration/qr-codes', icon: 'qr_code', permissionKey: 'menu.administration.qr-codes', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                     { label: 'Journal audit', route: '/administration/audit-logs', icon: 'fact_check', permissionKey: 'menu.administration.journal-audit', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                     { label: 'Configuration', route: '/administration/configuration', icon: 'tune', permissionKey: 'menu.administration.configuration', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
-                    { label: 'Échéanciers', route: '/administration/echeanciers', icon: 'event_repeat', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN], roleRestricted: true },
+                    { label: 'Recouvrement', route: '/administration/echeanciers', icon: 'payments', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN], roleRestricted: true },
                     { label: 'Membres du comité', route: '/administration/comite-membres', icon: 'group', permissionKey: 'menu.administration.comite-membres', allowedRoles: [RolesUtilisateur.ADMIN], roleRestricted: true },
                 ]
             },

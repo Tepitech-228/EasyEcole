@@ -19,7 +19,7 @@
       <div class="flex items-start justify-between mb-3">
         <div class="flex-1 min-w-0">
           <div class="text-sm font-semibold text-gray-900 truncate">
-            {{ note.listeNoteEvaluation?.cours?.intitule || 'Matière' }}
+            {{ note.listeNoteEvaluation?.ecue?.libelle || note.listeNoteEvaluation?.cours?.intitule || 'Matière' }}
           </div>
           <div class="text-xs text-gray-500">
             {{ note.listeNoteEvaluation?.typeNoteEvaluation?.libelle || 'Évaluation' }}

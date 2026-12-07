@@ -7,6 +7,7 @@ import { TypeNoteEvaluation } from "./TypeNoteEvaluation";
 import { NoteEvaluation } from "./NoteEvaluation";
 import { PublicationNote } from "./PublicationNote";
 import { AnneeAcademique } from "./AnneeAcademique";
+import { Ecue } from "./Ecue";
 
 export class ListeNoteEvaluation extends Model<InferAttributes<ListeNoteEvaluation>, InferCreationAttributes<ListeNoteEvaluation>> {
   declare id: CreationOptional<number>
@@ -29,7 +30,9 @@ export class ListeNoteEvaluation extends Model<InferAttributes<ListeNoteEvaluati
   declare typeNoteEvaluation?: NonAttribute<TypeNoteEvaluation>
   declare coursId: ForeignKey<Cours['id']>
   declare cours?: NonAttribute<Cours>
-  declare enseignantId: ForeignKey<Enseignant['id']>
+  declare ecueId: CreationOptional<ForeignKey<Ecue['id'] | null>>
+  declare ecue?: NonAttribute<Ecue>
+  declare enseignantId: CreationOptional<ForeignKey<Enseignant['id'] | null>>
   declare enseignant?: NonAttribute<Enseignant>
 
   declare anneeAcademiqueId: ForeignKey<AnneeAcademique['id']>
@@ -42,6 +45,7 @@ export class ListeNoteEvaluation extends Model<InferAttributes<ListeNoteEvaluati
 
   declare static associations: {
     cours: Association<ListeNoteEvaluation, Cours>,
+    ecue: Association<ListeNoteEvaluation, Ecue>,
     enseignant: Association<ListeNoteEvaluation, Enseignant>,
     typeNoteEvaluation: Association<ListeNoteEvaluation, TypeNoteEvaluation>,
     anneeAcademique: Association<ListeNoteEvaluation, AnneeAcademique>,
@@ -119,6 +123,10 @@ ListeNoteEvaluation.init({
   anneeAcademiqueId: {
     type: DataTypes.INTEGER.UNSIGNED,
     allowNull: false
+  },
+  ecueId: {
+    type: DataTypes.INTEGER.UNSIGNED,
+    allowNull: true
   },
   createdAt: DataTypes.DATE,
   updatedAt: DataTypes.DATE,

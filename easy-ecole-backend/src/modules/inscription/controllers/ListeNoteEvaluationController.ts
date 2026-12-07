@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { CountOptions, FindOptions, InferAttributes, Op } from "sequelize";
+import { col, CountOptions, FindOptions, fn, InferAttributes, Op } from "sequelize";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { Enseignant } from "../../auth/models/Enseignant";
 import { Cours } from "../models/Cours";
@@ -67,14 +67,44 @@ async function coursVisibles(req: Request): Promise<number[] | null> {
     return cours.map(item => Number(item.id));
 }
 
-async function exigerEvaluationVisible(req: Request, res: Response, evaluationId: number): Promise<ListeNoteEvaluation | null> {
-    const evaluation = await ListeNoteEvaluation.findByPk(evaluationId);
-    if (!evaluation) {
-        res.status(404).json({ success: false, message: "Évaluation non trouvée" });
-        return null;
-    }
+async function filtreEvaluationsVisibles(req: Request): Promise<Record<string, unknown> | null> {
     const visibleCourseIds = await coursVisibles(req);
-    if (visibleCourseIds !== null && !visibleCourseIds.includes(Number(evaluation.coursId))) {
+    if (visibleCourseIds === null) return null;
+    if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
+        return { coursId: { [Op.in]: visibleCourseIds } };
+    }
+
+    const enseignant = await Enseignant.findOne({ where: { utilisateurId: req.utilisateurId! } });
+    if (!enseignant) {
+        return { [Op.or]: [{ coursId: { [Op.in]: [] } }, { ecueId: { [Op.in]: [] } }] };
+    }
+
+    const [coursDirects, ecuesAffectes] = await Promise.all([
+        Cours.findAll({ where: { enseignantId: enseignant.id }, attributes: ['id'] }),
+        Ecue.findAll({ where: { enseignantId: enseignant.id }, attributes: ['id', 'coursId'] })
+    ]);
+    const visibleIds = new Set(visibleCourseIds);
+    const coursDirectsVisibles = coursDirects
+        .map(cours => Number(cours.id))
+        .filter(coursId => visibleIds.has(coursId));
+    const ecuesVisibles = ecuesAffectes
+        .filter(ecue => visibleIds.has(Number(ecue.coursId)))
+        .map(ecue => Number(ecue.id));
+
+    return {
+        [Op.or]: [
+            { coursId: { [Op.in]: coursDirectsVisibles } },
+            { ecueId: { [Op.in]: ecuesVisibles } }
+        ]
+    };
+}
+
+async function exigerEvaluationVisible(req: Request, res: Response, evaluationId: number): Promise<ListeNoteEvaluation | null> {
+    const filtreVisibilite = await filtreEvaluationsVisibles(req);
+    const evaluation = await ListeNoteEvaluation.findOne({
+        where: { id: evaluationId, ...(filtreVisibilite || {}) }
+    });
+    if (!evaluation) {
         res.status(404).json({ success: false, message: "Évaluation non trouvée" });
         return null;
     }
@@ -112,9 +142,8 @@ export default class ListeNoteEvaluationController {
 
     static async getAllListesNoteEvaluation(req: Request, res: Response): Promise<Response> {
         try {
-            const visibleCourseIds = await coursVisibles(req);
-            const where: any = {};
-            if (visibleCourseIds !== null) where.coursId = { [Op.in]: visibleCourseIds };
+            const filtreVisibilite = await filtreEvaluationsVisibles(req);
+            const where: any = { ...(filtreVisibilite || {}) };
             if (req.utilisateurRole === RolesUtilisateur.ENSEIGNANT || req.utilisateurRole === RolesUtilisateur.APPRENANT) {
                 where.statutGestion = 'publie';
             }
@@ -129,7 +158,8 @@ export default class ListeNoteEvaluationController {
                         { association: Cours.associations.enseignant, include: [Enseignant.associations.utilisateur] },
                         { association: Cours.associations.parcours, include: [Parcours.associations.niveauEtude] }
                     ]
-                }
+                },
+                ListeNoteEvaluation.associations.ecue
             ];
             if (req.utilisateurRole === RolesUtilisateur.APPRENANT) {
                 const participantIds = await CoursParticipant.findAll({
@@ -158,11 +188,67 @@ export default class ListeNoteEvaluationController {
         }
     }
 
+    static async getPvSummary(req: Request, res: Response): Promise<Response> {
+        try {
+            const filtreVisibilite = await filtreEvaluationsVisibles(req);
+            const where: any = { ...(filtreVisibilite || {}) };
+            if (req.utilisateurRole === RolesUtilisateur.ENSEIGNANT || req.utilisateurRole === RolesUtilisateur.APPRENANT) {
+                where.statutGestion = 'publie';
+            }
+
+            const evaluations = await ListeNoteEvaluation.findAll({
+                where,
+                include: [
+                    ListeNoteEvaluation.associations.typeNoteEvaluation,
+                    ListeNoteEvaluation.associations.anneeAcademique,
+                    {
+                        association: ListeNoteEvaluation.associations.cours,
+                        required: true,
+                        include: [
+                            Cours.associations.classe,
+                            { association: Cours.associations.enseignant, include: [Enseignant.associations.utilisateur] },
+                            { association: Cours.associations.parcours, include: [Parcours.associations.niveauEtude] }
+                        ]
+                    },
+                    ListeNoteEvaluation.associations.ecue
+                ]
+            });
+
+            const evaluationIds = evaluations.map(evaluation => Number(evaluation.id));
+            const noteCounts = evaluationIds.length
+                ? await NoteEvaluation.findAll({
+                    attributes: [
+                        'listeNoteEvaluationId',
+                        [fn('COUNT', col('id')), 'notesSaisiesCount']
+                    ],
+                    where: {
+                        listeNoteEvaluationId: { [Op.in]: evaluationIds },
+                        note: { [Op.ne]: null }
+                    },
+                    group: ['listeNoteEvaluationId']
+                })
+                : [];
+            const notesSaisiesParEvaluation = new Map(
+                noteCounts.map(note => [
+                    Number(note.listeNoteEvaluationId),
+                    Number(note.get('notesSaisiesCount'))
+                ])
+            );
+
+            return res.status(200).send(evaluations.map(evaluation => ({
+                ...evaluation.get({ plain: true }),
+                notesSaisiesCount: notesSaisiesParEvaluation.get(Number(evaluation.id)) || 0
+            })));
+        } catch (error) {
+            console.error("Erreur récupération résumé des PV:", error);
+            return res.status(500).json({ success: false, message: "Erreur lors du chargement des PV" });
+        }
+    }
+
     static async getListeNoteEvaluation(req: Request, res: Response): Promise<Response> {
         try {
-            const visibleCourseIds = await coursVisibles(req);
-            const where: any = { id: req.params.id };
-            if (visibleCourseIds !== null) where.coursId = { [Op.in]: visibleCourseIds };
+            const filtreVisibilite = await filtreEvaluationsVisibles(req);
+            const where: any = { id: req.params.id, ...(filtreVisibilite || {}) };
             if (req.utilisateurRole === RolesUtilisateur.ENSEIGNANT || req.utilisateurRole === RolesUtilisateur.APPRENANT) {
                 where.statutGestion = 'publie';
             }
@@ -192,6 +278,7 @@ export default class ListeNoteEvaluationController {
                             { association: Cours.associations.parcours, include: [Parcours.associations.niveauEtude] }
                         ]
                     },
+                    ListeNoteEvaluation.associations.ecue,
                     noteInclude
                 ]
             });
@@ -208,8 +295,12 @@ export default class ListeNoteEvaluationController {
 
     static async createListeNoteEvaluation(req: Request, res: Response): Promise<Response> {
 
-        if (!estSecretariatGeneral(req)) {
-            return res.status(403).json({ success: false, message: "La création d’une évaluation est réservée au Secrétariat général" })
+        const estEnseignant = req.utilisateurRole === RolesUtilisateur.ENSEIGNANT;
+        if (!estSecretariatGeneral(req) && !estEnseignant) {
+            return res.status(403).json({ success: false, message: "La création est réservée aux enseignants et au Secrétariat général" })
+        }
+        if (estEnseignant && !req.etablissementId) {
+            return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
 
         try {
@@ -221,10 +312,8 @@ export default class ListeNoteEvaluationController {
             throw e;
         }
 
-        let existing: ListeNoteEvaluation | null = await ListeNoteEvaluation.findOne({ where: { typeNoteEvaluationId: req.body.typeNoteEvaluationId, coursId: req.body.coursId, anneeAcademiqueId: req.body.anneeAcademiqueId } });
-
-        if (existing != null) {
-            return res.status(400).json({ success: false, alreadyExists: true });
+        if (!Number.isSafeInteger(Number(req.body.ecueId)) || Number(req.body.ecueId) <= 0) {
+            return res.status(400).json({ success: false, message: "Un ECUE valide doit être associé à l’évaluation" });
         }
 
         try {
@@ -233,6 +322,9 @@ export default class ListeNoteEvaluationController {
             const type = await TypeNoteEvaluation.findByPk(req.body.typeNoteEvaluationId);
             if (!type) {
                 return res.status(400).json({ success: false, message: "Type d'évaluation introuvable" });
+            }
+            if (estEnseignant && String(type.categorie).toLowerCase() !== 'devoir') {
+                return res.status(403).json({ success: false, message: "Un enseignant peut créer un devoir, mais pas un examen" });
             }
             const dateEvaluation = new Date(req.body.date);
             if (Number.isNaN(dateEvaluation.getTime())) {
@@ -245,6 +337,27 @@ export default class ListeNoteEvaluationController {
             }
             const cours = await Cours.findByPk(req.body.coursId);
             if (!cours) return res.status(400).json({ success: false, message: "Cours introuvable" });
+            const ecue = await Ecue.findByPk(req.body.ecueId);
+            if (!ecue || Number(ecue.coursId) !== Number(cours.id)) {
+                return res.status(400).json({ success: false, message: "L’ECUE sélectionné n’appartient pas au cours choisi" });
+            }
+            if (estEnseignant) {
+                const enseignant = await Enseignant.findOne({ where: { utilisateurId: req.utilisateurId! } });
+                if (!enseignant || Number(ecue.enseignantId) !== Number(enseignant.id)) {
+                    return res.status(403).json({ success: false, message: "Vous devez être affecté à cet ECUE pour y créer un devoir" });
+                }
+            }
+            const existing = await ListeNoteEvaluation.findOne({
+                where: {
+                    typeNoteEvaluationId: req.body.typeNoteEvaluationId,
+                    coursId: req.body.coursId,
+                    ecueId: req.body.ecueId,
+                    anneeAcademiqueId: req.body.anneeAcademiqueId
+                }
+            });
+            if (existing) {
+                return res.status(400).json({ success: false, alreadyExists: true });
+            }
             if (req.etablissementId && Number(cours.etablissementId) !== Number(req.etablissementId)) {
                 return res.status(403).json({ success: false, message: "Le cours ne relève pas de votre site" });
             }
@@ -254,11 +367,12 @@ export default class ListeNoteEvaluationController {
             listeNoteEvaluation.typeNoteEvaluationId = req.body.typeNoteEvaluationId
             listeNoteEvaluation.poidsTypeNoteEvaluation = req.body.poidsTypeNoteEvaluation
             listeNoteEvaluation.coursId = req.body.coursId
-            listeNoteEvaluation.enseignantId = cours.enseignantId as any
+            listeNoteEvaluation.ecueId = ecue.id
+            listeNoteEvaluation.enseignantId = ecue.enseignantId || cours.enseignantId
             listeNoteEvaluation.anneeAcademiqueId = req.body.anneeAcademiqueId
-            listeNoteEvaluation.datePublication = null
+            listeNoteEvaluation.datePublication = estEnseignant ? new Date() : null
             listeNoteEvaluation.dateLimiteSaisie = null
-            listeNoteEvaluation.statutGestion = 'brouillon'
+            listeNoteEvaluation.statutGestion = estEnseignant ? 'publie' : 'brouillon'
 
             await listeNoteEvaluation.save();
             return res.status(201).send(listeNoteEvaluation);
@@ -276,6 +390,16 @@ export default class ListeNoteEvaluationController {
                 return res.status(409).json({ success: false, message: "Une évaluation publiée ne peut plus être modifiée ici" });
             }
             try {
+                let enseignantId = listeNoteEvaluation.enseignantId;
+                if (req.body.ecueId !== undefined) {
+                    const coursId = req.body.coursId ?? listeNoteEvaluation.coursId;
+                    const ecue = await Ecue.findByPk(req.body.ecueId);
+                    if (!ecue || Number(ecue.coursId) !== Number(coursId)) {
+                        return res.status(400).json({ success: false, message: "L’ECUE sélectionné n’appartient pas au cours choisi" });
+                    }
+                    const cours = await Cours.findByPk(coursId);
+                    enseignantId = ecue.enseignantId || cours?.enseignantId || null;
+                }
                 await listeNoteEvaluation.update({
                     date: req.body.date,
                     heureDebut: req.body.heureDebut,
@@ -284,6 +408,7 @@ export default class ListeNoteEvaluationController {
                     typeNoteEvaluationId: req.body.typeNoteEvaluationId,
                     poidsTypeNoteEvaluation: req.body.poidsTypeNoteEvaluation,
                     coursId: req.body.coursId,
+                    ...(req.body.ecueId !== undefined ? { ecueId: req.body.ecueId, enseignantId } : {})
                 });
                 return res.status(200).send(listeNoteEvaluation);
             } catch (error) {
@@ -620,13 +745,13 @@ export default class ListeNoteEvaluationController {
         static async getSuivi(req: Request, res: Response): Promise<Response> {
             if (!estSuperviseur(req)) return res.status(403).json({ success: false, message: "Suivi réservé au Superviseur général" });
             try {
-                const visibleCourseIds = await coursVisibles(req);
-                if (visibleCourseIds !== null && visibleCourseIds.length === 0) return res.status(200).json([]);
+                const filtreVisibilite = await filtreEvaluationsVisibles(req);
                 const evaluations = await ListeNoteEvaluation.findAll({
-                    where: visibleCourseIds === null ? {} : { coursId: { [Op.in]: visibleCourseIds } },
+                    where: filtreVisibilite || {},
                     include: [
                         ListeNoteEvaluation.associations.typeNoteEvaluation,
                         ListeNoteEvaluation.associations.anneeAcademique,
+                        ListeNoteEvaluation.associations.ecue,
                         { association: ListeNoteEvaluation.associations.cours, include: [
                             Cours.associations.classe,
                             { association: Cours.associations.enseignant, include: [Enseignant.associations.utilisateur] }
@@ -693,14 +818,14 @@ export default class ListeNoteEvaluationController {
         }
 
     static async getCount(req: Request, res: Response): Promise<Response> {
-        const visibleCourseIds = await coursVisibles(req);
-        if (visibleCourseIds !== null && !visibleCourseIds.length) {
-            return res.status(403).json({ success: false })
-        }
-
         try {
+            const visibleCourseIds = await coursVisibles(req);
+            if (visibleCourseIds !== null && !visibleCourseIds.length) {
+                return res.status(403).json({ success: false });
+            }
+            const filtreVisibilite = await filtreEvaluationsVisibles(req);
             const options: CountOptions<InferAttributes<ListeNoteEvaluation>> = {
-                where: visibleCourseIds === null ? {} : { coursId: { [Op.in]: visibleCourseIds } }
+                where: filtreVisibilite || {}
             };
             const value = await ListeNoteEvaluation.count(options);
             return res.status(200).json({ success: true, count: value });
@@ -720,12 +845,8 @@ export default class ListeNoteEvaluationController {
             if (!Number.isSafeInteger(evaluationId) || evaluationId <= 0) {
                 return res.status(400).json({ success: false, message: "Identifiant d’évaluation invalide" })
             }
-            const evaluation = await ListeNoteEvaluation.findByPk(evaluationId)
+            const evaluation = await exigerEvaluationVisible(req, res, evaluationId)
             if (!evaluation) return res.status(404).json({ success: false, message: "Évaluation non trouvée" })
-            const visibleCourseIds = await coursVisibles(req)
-            if (visibleCourseIds !== null && !visibleCourseIds.includes(Number(evaluation.coursId))) {
-                return res.status(404).json({ success: false, message: "Évaluation non trouvée" })
-            }
             const format = (req.query.format as string || 'excel').toLowerCase()
 
             if (format === 'pdf') {
@@ -760,14 +881,9 @@ export default class ListeNoteEvaluationController {
                 return res.status(400).json({ success: false, message: "Aucun fichier fourni" })
             }
 
-            const evaluation = await ListeNoteEvaluation.findByPk(req.params.id)
+            const evaluation = await exigerEvaluationVisible(req, res, Number(req.params.id))
 
             if (!evaluation) {
-                return res.status(404).json({ success: false, message: "Évaluation non trouvée" })
-            }
-            const visibleCourseIds = await coursVisibles(req)
-            if (visibleCourseIds === null || !visibleCourseIds.includes(Number(evaluation.coursId))) {
-                if (req.file?.path) fs.unlink(req.file.path, () => {})
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" })
             }
             if (

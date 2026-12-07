@@ -7,6 +7,8 @@ import { SalleDeClasse } from 'src/app/data/modules/inscription/models/SalleDeCl
 import { Classe } from 'src/app/data/modules/inscription/models/Classe.model';
 import { Parcours } from 'src/app/data/modules/inscription/models/Parcours.model';
 import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
+import { JwtTokenService } from 'src/app/core/services/jwt-token.service';
+import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 
 @Component({
   selector: 'app-liste-salles-de-classe-page',
@@ -18,6 +20,7 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
   classes: Classe[] = [];
   parcoursList: Parcours[] = [];
   sitesDisponibles: SiteUtilisateur[] = [];
+  activeEtablissementId?: string;
   sitesError: string = '';
   loading: boolean = false;
   showForm: boolean = false;
@@ -27,6 +30,9 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
   selectedType: string = '';
   selectedRegime: string = '';
   selectedStatut: string = '';
+  private readonly classesParId = new Map<string, string>();
+  private readonly parcoursParId = new Map<string, string>();
+  private readonly sitesParId = new Map<number, string>();
   formData: { code: string; libelle: string; description: string; etage: string; type: string; regime: string; statut: string; capacite: number | null; classeId: string; parcoursId: string; etablissementId: string } = {
     code: '', libelle: '', description: '', etage: '', type: '', regime: '', statut: '', capacite: null, classeId: '', parcoursId: '', etablissementId: ''
   };
@@ -36,16 +42,47 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
     private classeService: ClasseService,
     private parcoursService: ParcoursService,
     private authService: AuthService,
+    private localStorage: LocalStorageService,
   ) { super(); }
 
   ngOnInit(): void {
-    this.classeService.getAll().subscribe(data => this.classes = data);
-    this.parcoursService.getAll().subscribe(data => this.parcoursList = data);
+    this.activeEtablissementId = this.getActiveEtablissementId();
+    this.classeService.getAll(undefined, this.activeEtablissementId).subscribe(data => {
+      this.classes = data;
+      this.classesParId.clear();
+      data.forEach(classe => {
+        if (classe.id) this.classesParId.set(String(classe.id), classe.libelle || '-');
+      });
+    });
+    this.parcoursService.getAll().subscribe(data => {
+      this.parcoursList = data;
+      this.parcoursParId.clear();
+      data.forEach(parcours => {
+        if (parcours.id) this.parcoursParId.set(String(parcours.id), parcours.titre || '-');
+      });
+    });
     this.authService.getSitesMoi().subscribe({
-      next: (sites) => this.sitesDisponibles = sites,
+      next: (sites) => {
+        this.sitesDisponibles = sites;
+        this.sitesParId.clear();
+        sites.forEach(site => this.sitesParId.set(Number(site.id), site.nom));
+      },
       error: () => this.sitesError = 'Les sites autorisés n’ont pas pu être chargés.'
     });
     this.getSalles();
+  }
+
+  private getActiveEtablissementId(): string | undefined {
+    const token = this.localStorage.get(LocalStorageService.AUTH_TOKEN);
+    if (!token) return undefined;
+
+    const jwtTokenService = new JwtTokenService();
+    jwtTokenService.setToken(token);
+    const tokenData = jwtTokenService.getDecodeToken() as { etablissementId?: string | number };
+    const etablissementId = Number(tokenData?.etablissementId);
+    return Number.isSafeInteger(etablissementId) && etablissementId > 0
+      ? String(etablissementId)
+      : undefined;
   }
 
   getSalles(): void {
@@ -55,7 +92,7 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
     const type = this.selectedType !== '' ? this.selectedType : undefined;
     const regime = this.selectedRegime !== '' ? this.selectedRegime : undefined;
     const statut = this.selectedStatut !== '' ? this.selectedStatut : undefined;
-    this.salleService.getAll(classeId, parcoursId, undefined, type, regime, statut).subscribe({
+    this.salleService.getAll(classeId, parcoursId, this.activeEtablissementId, type, regime, statut).subscribe({
       next: (res) => { this.salles = res },
       error: () => this.loading = false,
       complete: () => this.loading = false
@@ -132,18 +169,16 @@ export class ListeSallesDeClassePageComponent extends BaseComponentClass impleme
   }
 
   getClasseLibelle(classeId?: string | null): string {
-    const classe = this.classes.find(c => c.id === classeId);
-    return classe?.libelle || '-';
+    return classeId ? this.classesParId.get(String(classeId)) || '-' : '-';
   }
 
   getParcoursTitre(parcoursId?: string | null): string {
-    const parcours = this.parcoursList.find(p => p.id === parcoursId);
-    return parcours?.titre || '-';
+    return parcoursId ? this.parcoursParId.get(String(parcoursId)) || '-' : '-';
   }
 
   getSiteNom(id?: string | number | null): string {
     if (id == null) return 'Tous les sites';
-    return this.sitesDisponibles.find(site => Number(site.id) === Number(id))?.nom || '-';
+    return this.sitesParId.get(Number(id)) || '-';
   }
 
   getTypeLibelle(type?: string | null): string {

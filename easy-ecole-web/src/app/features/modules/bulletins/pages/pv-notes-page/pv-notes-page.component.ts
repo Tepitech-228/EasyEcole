@@ -41,7 +41,7 @@ export class PvNotesPageComponent extends BaseComponentClass implements OnInit {
 
   private loadData(): void {
     this.loading = true;
-    this.listeNoteService.getAll().subscribe({
+    this.listeNoteService.getPvSummary().subscribe({
       next: (res: any) => {
         this.listeNotes = Array.isArray(res) ? res : (res?.data || []);
         this.loading = false;
@@ -68,24 +68,24 @@ export class PvNotesPageComponent extends BaseComponentClass implements OnInit {
       result = result.filter(l => String(l.cours?.niveauEtudeId) === String(this.selectedNiveauId));
     }
     if (this.selectedType === 'vides') {
-      result = result.filter(l => this.getNotesSaisies(l).length === 0);
+      result = result.filter(l => this.getNotesSaisies(l) === 0);
     } else if (this.selectedType === 'saisis') {
-      result = result.filter(l => this.getNotesSaisies(l).length > 0);
+      result = result.filter(l => this.getNotesSaisies(l) > 0);
     }
 
     return result;
   }
 
   get pvVides(): any[] {
-    return this.listeFiltres.filter(l => this.getNotesSaisies(l).length === 0);
+    return this.listeFiltres.filter(l => this.getNotesSaisies(l) === 0);
   }
 
   get pvSaisis(): any[] {
-    return this.listeFiltres.filter(l => this.getNotesSaisies(l).length > 0);
+    return this.listeFiltres.filter(l => this.getNotesSaisies(l) > 0);
   }
 
-  getNotesSaisies(liste: any): any[] {
-    return (liste?.notesEvaluation || []).filter((note: any) => note.note !== null && note.note !== undefined);
+  getNotesSaisies(liste: any): number {
+    return Number(liste?.notesSaisiesCount || 0);
   }
 
   onFilterChange(): void {
@@ -96,13 +96,9 @@ export class PvNotesPageComponent extends BaseComponentClass implements OnInit {
     if (!liste?.id) return;
     this.exporting = true;
     this.listeNoteService.exportPv(liste.id, 'pdf').subscribe({
-      next: (res: any) => {
+      next: (res: Blob) => {
         this.exporting = false;
-        if (res?.filename) {
-          window.open(res.filename, '_blank');
-        } else if (res?.url) {
-          window.open(res.url, '_blank');
-        }
+        this.downloadPv(liste, res, 'pdf');
         this.toastService.success('PV exporté avec succès');
       },
       error: () => {
@@ -116,13 +112,9 @@ export class PvNotesPageComponent extends BaseComponentClass implements OnInit {
     if (!liste?.id) return;
     this.exporting = true;
     this.listeNoteService.exportPv(liste.id, 'excel').subscribe({
-      next: (res: any) => {
+      next: (res: Blob) => {
         this.exporting = false;
-        if (res?.filename) {
-          window.open(res.filename, '_blank');
-        } else if (res?.url) {
-          window.open(res.url, '_blank');
-        }
+        this.downloadPv(liste, res, 'xlsx');
         this.toastService.success('PV exporté avec succès');
       },
       error: () => {
@@ -130,6 +122,17 @@ export class PvNotesPageComponent extends BaseComponentClass implements OnInit {
         this.toastService.error('Erreur lors de l\'export du PV');
       }
     });
+  }
+
+  private downloadPv(liste: any, blob: Blob, extension: 'pdf' | 'xlsx'): void {
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `PV_${liste.cours?.code || liste.id}_${new Date().toISOString().split('T')[0]}.${extension}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
   }
 
   formatDate(date: any): string {

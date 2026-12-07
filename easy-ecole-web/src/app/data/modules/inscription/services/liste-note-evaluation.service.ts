@@ -17,6 +17,10 @@ export class ListeNoteEvaluationService {
     return this.httpClient.get<ListeNoteEvaluation[]>(`${this.SERVICE_URL}`)
   }
 
+  getPvSummary(): Observable<any[]> {
+    return this.httpClient.get<any[]>(`${this.SERVICE_URL}/pv-summary`)
+  }
+
   get(id: string): Observable<ListeNoteEvaluation> {
     return this.httpClient.get<ListeNoteEvaluation>(`${this.SERVICE_URL}/${id}`)
   }
@@ -53,9 +57,10 @@ export class ListeNoteEvaluationService {
     return this.httpClient.delete(`${this.SERVICE_URL}/${id}`)
   }
 
-  exportPv(id: string, format: 'pdf' | 'excel'): Observable<any> {
-    return this.httpClient.get<any>(`${this.SERVICE_URL}/${id}/export-pv`, {
-      params: { format }
+  exportPv(id: string, format: 'pdf' | 'excel'): Observable<Blob> {
+    return this.httpClient.get(`${this.SERVICE_URL}/${id}/export-pv`, {
+      params: { format },
+      responseType: 'blob'
     })
   }
 }

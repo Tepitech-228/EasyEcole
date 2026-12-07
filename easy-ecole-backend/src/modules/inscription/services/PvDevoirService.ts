@@ -56,6 +56,7 @@ export class PvDevoirService {
       include: [
         { association: ListeNoteEvaluation.associations.typeNoteEvaluation },
         { association: ListeNoteEvaluation.associations.anneeAcademique },
+        ListeNoteEvaluation.associations.ecue,
         {
           association: ListeNoteEvaluation.associations.cours,
           include: [
@@ -312,7 +313,7 @@ export class PvDevoirService {
     <div class="info-grid">
       <div class="info-item">
         <strong>REF :</strong> PVE ${evaluation.id}<br>
-        <strong>MATIERE :</strong> <span class="handwritten">${cours?.intitule || ''}</span><br>
+        <strong>ECUE :</strong> <span class="handwritten">${evaluation.ecue?.libelle || cours?.intitule || ''}</span><br>
         <strong>NOM DE L'ENSEIGNANT :</strong> <span class="handwritten">${enseignant ? `${enseignant.nom} ${enseignant.prenoms}` : ''}</span><br>
         <strong>SIGNATURE DE L'ENSEIGNANT :</strong> ..................
       </div>
@@ -329,7 +330,7 @@ export class PvDevoirService {
       <div class="section-title">DEVOIR</div>
       <div class="two-column">
         <div class="col" style="line-height: 1.8;">
-          <strong>Epreuve de :</strong> <span class="handwritten">${cours?.intitule || ''}</span><br>
+          <strong>Epreuve de :</strong> <span class="handwritten">${evaluation.ecue?.libelle || cours?.intitule || ''}</span><br>
           <strong>Horaire :</strong> <span class="handwritten">${formatHeure(evaluation.heureDebut)}</span> | <strong>Durée :</strong> <span class="handwritten">${dureeMinutes}</span><br>
           <strong>Filière et année académique :</strong> ${parcours?.titre || '—'} — ${anneeAcademique?.libelle || ''}<br>
           <strong>Option :</strong> ${semestreCours || 'Cours du soir'}<br>
@@ -433,7 +434,7 @@ export class PvDevoirService {
     })
 
     const mentionInfos2 = [
-      `ECUE / Cours : ${cours?.intitule || '—'}`,
+      `ECUE : ${evaluation.ecue?.code || ''} — ${evaluation.ecue?.libelle || cours?.intitule || '—'}`,
       `Code cours : ${cours?.code || '—'}`,
       `Enseignant : ${enseignant ? `${enseignant.nom} ${enseignant.prenoms}` : '—'}`,
       `Date : ${dateEvaluation || '—'}`,

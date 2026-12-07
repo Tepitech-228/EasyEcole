@@ -10,8 +10,7 @@ import { SemestreAcademiqueService } from "../services/SemestreAcademiqueService
 import { SemestreAcademique } from "../models/SemestreAcademique";
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { Cours } from "../models/Cours";
-import { Op } from "sequelize";
-import { Transaction } from "sequelize";
+import { Op, Transaction } from "sequelize";
 import { BulletinNoteRefreshService } from "../../bulletins/services/BulletinNoteRefreshService";
 import { Ecue } from "../models/Ecue";
 
@@ -64,8 +63,9 @@ async function enseignantAutorise(req: Request, evaluation: ListeNoteEvaluation)
         )
     ) return false;
     if (Number(cours.enseignantId) === Number(enseignant.id)) return true;
+    if (!evaluation.ecueId) return false;
     const affectationEcue = await Ecue.findOne({
-        where: { coursId: evaluation.coursId, enseignantId: enseignant.id },
+        where: { id: evaluation.ecueId, coursId: evaluation.coursId, enseignantId: enseignant.id },
         attributes: ['id']
     });
     return !!affectationEcue;
@@ -147,27 +147,36 @@ export default class NoteEvaluationController {
                             where: { etablissementId: req.etablissementId },
                             required: true
                         }]
-                    }]
+                    }, ListeNoteEvaluation.associations.ecue]
                 });
             }
-            // Un enseignant ne voit que les notes de ses propres cours
+            // Un enseignant voit les notes de ses cours directs et des ECUE qui lui sont affectés.
             else if ((req as any).utilisateurRole == RolesUtilisateur.ENSEIGNANT) {
                 const enseignant = await Enseignant.findOne({ where: { utilisateurId: (req as any).utilisateurId } });
                 if (enseignant) {
+                    const [coursDirects, ecuesAffectes] = await Promise.all([
+                        Cours.findAll({ where: { enseignantId: enseignant.id }, attributes: ['id'] }),
+                        Ecue.findAll({ where: { enseignantId: enseignant.id }, attributes: ['id'] })
+                    ]);
                     include.push({
                         association: NoteEvaluation.associations.listeNoteEvaluation,
                         required: true,
-                        where: { statutGestion: 'publie' },
+                        where: {
+                            statutGestion: 'publie',
+                            [Op.or]: [
+                                { coursId: { [Op.in]: coursDirects.map(cours => cours.id) } },
+                                { ecueId: { [Op.in]: ecuesAffectes.map(ecue => ecue.id) } }
+                            ]
+                        },
                         include: [{
                             association: ListeNoteEvaluation.associations.cours,
-                            where: { enseignantId: enseignant.id },
                             required: true,
                             include: [{
                                 association: Cours.associations.classe,
                                 where: { etablissementId: req.etablissementId },
                                 required: true
                             }]
-                        }]
+                        }, ListeNoteEvaluation.associations.ecue]
                     });
                 } else {
                     where.id = -1;
@@ -189,7 +198,7 @@ export default class NoteEvaluationController {
                                 where: { etablissementId: req.etablissementId },
                                 required: true
                             }]
-                        }]
+                        }, ListeNoteEvaluation.associations.ecue]
                     });
                 }
             }

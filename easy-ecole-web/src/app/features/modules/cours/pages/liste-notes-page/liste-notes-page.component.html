@@ -58,6 +58,12 @@
             <tr *ngFor="let liste of pagedListesNotes; trackBy: trackByIndex" class="hover:bg-gray-50">
                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                     {{ liste.cours?.code }} — {{ liste.cours?.intitule }}
+                    <div class="mt-1 text-xs font-normal text-indigo-700">
+                        {{ liste.ecue?.code }} — {{ liste.ecue?.libelle }}
+                    </div>
+                    <div *ngIf="liste.cours?.classe?.libelle" class="mt-1 text-xs font-normal text-gray-500">
+                        Classe : {{ liste.cours?.classe?.libelle }}
+                    </div>
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                     {{ liste.typeNoteEvaluation?.libelle }}

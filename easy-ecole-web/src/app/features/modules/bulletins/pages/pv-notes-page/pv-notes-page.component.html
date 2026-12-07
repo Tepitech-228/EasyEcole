@@ -128,18 +128,18 @@
               <td class="px-4 py-3 text-sm text-gray-600">{{ formatDate(liste.date) }}</td>
               <td class="px-4 py-3 text-sm text-gray-600">{{ liste.enseignant?.nom || '—' }} {{ liste.enseignant?.prenoms || '' }}</td>
               <td class="px-4 py-3">
-                <span *ngIf="getNotesSaisies(liste).length > 0" class="text-sm font-medium text-green-600">
-                  {{ getNotesSaisies(liste).length }} note(s)
+                <span *ngIf="getNotesSaisies(liste) > 0" class="text-sm font-medium text-green-600">
+                  {{ getNotesSaisies(liste) }} note(s)
                 </span>
-                <span *ngIf="getNotesSaisies(liste).length === 0" class="text-sm text-amber-600">
+                <span *ngIf="getNotesSaisies(liste) === 0" class="text-sm text-amber-600">
                   Aucune note
                 </span>
               </td>
               <td class="px-4 py-3">
                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium"
-                  [ngClass]="getNotesSaisies(liste).length > 0 ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'">
-                  <span class="material-symbols-outlined text-sm">{{ getNotesSaisies(liste).length > 0 ? 'check_circle' : 'edit_note' }}</span>
-                  {{ getNotesSaisies(liste).length > 0 ? 'Saisi' : 'Vide' }}
+                  [ngClass]="getNotesSaisies(liste) > 0 ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'">
+                  <span class="material-symbols-outlined text-sm">{{ getNotesSaisies(liste) > 0 ? 'check_circle' : 'edit_note' }}</span>
+                  {{ getNotesSaisies(liste) > 0 ? 'Saisi' : 'Vide' }}
                 </span>
               </td>
               <td class="px-4 py-3">

@@ -54,6 +54,7 @@ const upload = multer({ storage: storage, fileFilter: (req, file, callback) => {
  */
 router
     .get('/', ListeNoteEvaluationController.getAllListesNoteEvaluation)
+    .get('/pv-summary', ListeNoteEvaluationController.getPvSummary)
     .get('/suivi', [AuthSuperviseurGeneral], ListeNoteEvaluationController.getSuivi)
 
 /**
@@ -70,11 +71,24 @@ router
  *         application/json:
  *           schema:
  *             type: object
+ *             required: [coursId, ecueId, typeNoteEvaluationId, anneeAcademiqueId, date]
+ *             properties:
+ *               coursId:
+ *                 type: integer
+ *               ecueId:
+ *                 type: integer
+ *               typeNoteEvaluationId:
+ *                 type: integer
+ *               anneeAcademiqueId:
+ *                 type: integer
+ *               date:
+ *                 type: string
+ *                 format: date
  *     responses:
  *       201:
  *         description: Liste de notes créée
  */
-    .post('/', [AuthSecretariatGeneral], ListeNoteEvaluationController.createListeNoteEvaluation)
+    .post('/', ListeNoteEvaluationController.createListeNoteEvaluation)
     .post('/:id/publier', [AuthSecretariatGeneral], ListeNoteEvaluationController.publier)
     .post('/:id/bloquer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.bloquerSaisie)
     .post('/:id/debloquer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.debloquerSaisie)

@@ -14,10 +14,10 @@
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 class="text-2xl sm:text-3xl font-bold tracking-tight">
-            Saisie des notes — {{ evaluation?.cours?.code || '' }}
+            Saisie des notes — {{ evaluation?.ecue?.code || evaluation?.cours?.code || '' }}
           </h1>
           <p class="mt-1 text-indigo-100/80 text-sm">
-            {{ evaluation ? (evaluation.typeNoteEvaluation?.libelle || '') + ' — ' + (evaluation.date | date:'dd MMMM yyyy') : '' }}
+            {{ evaluation ? (evaluation.ecue?.libelle || evaluation.cours?.intitule || '') + ' — ' + (evaluation.cours?.classe?.libelle || 'Classe non précisée') + ' — ' + (evaluation.typeNoteEvaluation?.libelle || '') + ' — ' + (evaluation.date | date:'dd MMMM yyyy') : '' }}
           </p>
         </div>
         <div class="flex items-center gap-3">

@@ -120,6 +120,7 @@ describe('NoteEvaluationController bulk CRUD', () => {
     ListeNoteEvaluation.findByPk.mockResolvedValue({
       id: 3,
       coursId: 5,
+      ecueId: 12,
       statutGestion: 'publie',
       anneeAcademiqueId: 2026,
       getCours: jest.fn().mockResolvedValue({ parcoursId: null })
@@ -149,10 +150,32 @@ describe('NoteEvaluationController bulk CRUD', () => {
     await Controller.upsert(req, res)
 
     expect(Ecue.findOne).toHaveBeenCalledWith(expect.objectContaining({
-      where: { coursId: 5, enseignantId: 7 }
+      where: { id: 12, coursId: 5, enseignantId: 7 }
     }))
     expect(NoteEvaluation.create).toHaveBeenCalled()
     expect(res.status).toHaveBeenCalledWith(201)
+  })
+
+  it('refuses an ECUE teacher assigned to a different ECUE in the same UE', async () => {
+    ListeNoteEvaluation.findByPk.mockResolvedValue({ id: 3, coursId: 5, ecueId: 12, statutGestion: 'publie' })
+    Enseignant.findOne.mockResolvedValue({ id: 7 })
+    Cours.findByPk.mockResolvedValue({ id: 5, enseignantId: null, etablissementId: 1 })
+    Ecue.findOne.mockResolvedValue(null)
+    const req = mockRequest({
+      body: { listeNoteEvaluationId: 3, coursParticipantId: 8, note: 16 },
+      utilisateurRole: 'enseignant',
+      utilisateurId: 2,
+      etablissementId: 1
+    } as any)
+    const res = mockResponse()
+
+    await Controller.upsert(req, res)
+
+    expect(Ecue.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 12, coursId: 5, enseignantId: 7 }
+    }))
+    expect(res.status).toHaveBeenCalledWith(403)
+    expect(NoteEvaluation.create).not.toHaveBeenCalled()
   })
 
   it('updates existing notes instead of relying on a missing composite unique key', async () => {
