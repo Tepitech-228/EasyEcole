@@ -490,7 +490,16 @@ export class BordereauDossierService {
             await paiement.update({ matriculeInscription: matricule }, { transaction })
         }
 
-        const niveauEtudeId = parcoursData?.niveauEtudeId ?? classeDerivee?.niveauEtudeId ?? (parcoursElearning ? demande.session?.niveauEtudeId : null)
+        const niveauEtudeIdCandidat = parcoursData?.niveauEtudeId
+            ?? classeDerivee?.niveauEtudeId
+            ?? demande.session?.niveauEtudeId
+        const niveauEtudeIdNombre = Number(niveauEtudeIdCandidat)
+        const niveauEtudeId = Number.isSafeInteger(niveauEtudeIdNombre) && niveauEtudeIdNombre > 0
+            ? niveauEtudeIdNombre
+            : null
+        if (creerCursus && niveauEtudeId === null) {
+            throw new Error("Le niveau d'étude est introuvable pour le parcours ou la session sélectionnée.")
+        }
         const niveauEtude = niveauEtudeId
             ? await NiveauEtude.findByPk(niveauEtudeId, { transaction })
             : null

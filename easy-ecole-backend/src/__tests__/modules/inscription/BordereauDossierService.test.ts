@@ -145,7 +145,7 @@ describe('BordereauDossierService.finaliserAffectationPedagogique', () => {
       ])
     })
 
-    it('crée le cursus présentiel et rattache les UE dès le premier recouvrement sans finaliser l’admission', async () => {
+    it('utilise le niveau de la session si le parcours ne le définit pas et rattache les UE dès le premier recouvrement', async () => {
       const demande = {
         id: 12,
         utilisateurId: 90,
@@ -160,7 +160,7 @@ describe('BordereauDossierService.finaliserAffectationPedagogique', () => {
         parcoursChoisis: [{
           parcoursId: 3,
           choixFinal: true,
-          parcours: { id: 3, type: 'LICENCE', titre: 'Informatique', niveauEtudeId: 44 },
+          parcours: { id: 3, type: 'LICENCE', titre: 'Informatique', niveauEtudeId: null },
         }],
         coursChoisis: [],
         paiementsInscription: [],
@@ -204,6 +204,45 @@ describe('BordereauDossierService.finaliserAffectationPedagogique', () => {
         defaults: { utilisateurId: 90, coursId: 2, cursusApprenantId: 77 },
         transaction: expect.anything(),
       }))
+    })
+
+    it("refuse de créer le cursus si aucun niveau ne peut être déterminé", async () => {
+      DemandeInscription.findOne.mockResolvedValue({
+        id: 12,
+        utilisateurId: 90,
+        typeDemande: "inscription",
+        modeFormation: "presentiel",
+        matricule: "TMP-12",
+        matriculeEtudiant: "TMP-12",
+        createdAt: new Date("2026-01-01"),
+        utilisateur: { apprenant: { periode: "matin" } },
+        preInscription: { statut: "valide" },
+        dossiersDemande: [],
+        parcoursChoisis: [{
+          parcoursId: 3,
+          choixFinal: true,
+          parcours: { id: 3, type: "LICENCE", titre: "Informatique", niveauEtudeId: null },
+        }],
+        coursChoisis: [],
+        paiementsInscription: [],
+        session: {
+          niveauEtudeId: null,
+          anneeAcademiqueId: 22,
+          anneeAcademique: { libelle: "2026-2027" },
+          dossiersInscription: [],
+          fraisInscription: [],
+          fraisScolarite: [],
+        },
+      })
+
+      await expect(BordereauDossierService.creerDossierEtudiantDepuisBordereau(
+        { utilisateurId: 90, etablissementId: null, id: 34, modalite: "1x" } as any,
+        { utilisateurId: 5 },
+        {} as any,
+        { ignorerVerifFrais: true, pedagogieDifferee: true, creerCursusAnticipe: true },
+      )).rejects.toThrow("Le niveau d'étude est introuvable pour le parcours ou la session sélectionnée.")
+
+      expect(CursusApprenant.findOrCreate).not.toHaveBeenCalled()
     })
   })
 
