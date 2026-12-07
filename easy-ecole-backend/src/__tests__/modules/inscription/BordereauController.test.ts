@@ -1,4 +1,5 @@
 import { mockRequest, mockResponse } from '../../helpers/express-mocks'
+import fs from 'fs'
 
 jest.mock('../../../modules/inscription/models/Bordereau', () => {
   const Bordereau: any = jest.fn()
@@ -608,5 +609,38 @@ describe('BordereauController.createBordereau', () => {
       [require('sequelize').Op.in]: expect.arrayContaining(['rejete'])
     }))
     expect(res.status).toHaveBeenCalledWith(201)
+  })
+})
+
+describe('BordereauController.downloadBordereau', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it('sets the image MIME type when the stored extension is uppercase', async () => {
+    const stream = {
+      on: jest.fn().mockReturnThis(),
+      pipe: jest.fn(),
+    }
+    jest.spyOn(fs, 'existsSync').mockReturnValue(true)
+    jest.spyOn(fs, 'createReadStream').mockReturnValue(stream as any)
+    ;(Bordereau.findOne as jest.Mock).mockResolvedValue({
+      fichier: 'bordereau.JPG',
+      utilisateurId: 1,
+    })
+
+    const req = mockRequest({
+      params: { id: '1' },
+      utilisateurRole: 'admin',
+      utilisateurId: 1,
+    } as any)
+    const res = mockResponse() as any
+    res.removeHeader = jest.fn()
+
+    Ctrl.downloadBordereau(req, res)
+    await new Promise(resolve => setImmediate(resolve))
+
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'image/jpeg')
+    expect(fs.createReadStream).toHaveBeenCalled()
   })
 })

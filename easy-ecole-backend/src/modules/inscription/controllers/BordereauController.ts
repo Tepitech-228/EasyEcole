@@ -1152,7 +1152,7 @@ export default class BordereauController {
                 return
             }
 
-            const ext = path.extname(bordereau.fichier) || '.pdf'
+            const ext = (path.extname(bordereau.fichier) || '.pdf').toLowerCase()
             const mimeTypes: Record<string, string> = {
                 '.pdf': 'application/pdf',
                 '.png': 'image/png',
