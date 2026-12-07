@@ -54,6 +54,8 @@ import { Echeancier } from "./Echeancier";
 import { EcheancierLigne } from "./EcheancierLigne";
 import { EcheancierVersion } from "./EcheancierVersion";
 import { EcheancierAffectation } from "./EcheancierAffectation";
+import "./RecouvrementCampagne";
+import "./RecouvrementNiveau";
 import { MessageVocal } from "./MessageVocal";
 import { MessageVocalVersion } from "./MessageVocalVersion";
 import { DiffusionVocale } from "./DiffusionVocale";
@@ -515,6 +517,9 @@ import { SessionExamenClasse } from "./SessionExamenClasse";
 import { Absence } from "./Absence";
 import { Equivalence } from "./Equivalence";
 import { Dispense } from "./Dispense";
+
+Ecue.hasMany(ListeNoteEvaluation, { foreignKey: 'ecueId', as: 'listesNotesEvaluation' })
+ListeNoteEvaluation.belongsTo(Ecue, { as: 'ecue', foreignKey: 'ecueId' })
 
 // Mcc - Cours
 Cours.hasMany(Mcc, { foreignKey: 'coursId', as: 'mccs' })

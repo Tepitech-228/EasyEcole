@@ -45,6 +45,16 @@ export interface MessageVocalAdmin {
   actif: boolean;
 }
 
+export interface MontantRecouvrementNiveau {
+  niveauEtudeId: number;
+  montant: number;
+}
+
+export interface RecouvrementConfiguration {
+  dateRecouvrement: string | null;
+  montants: MontantRecouvrementNiveau[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class EcheanciersAdminService {
   private readonly url = `${environment.API_MODULES.INSCRIPTION}/echeanciers`;
@@ -89,6 +99,14 @@ export class EcheanciersAdminService {
 
   getMessages(): Observable<MessageVocalAdmin[]> {
     return this.http.get<MessageVocalAdmin[]>(`${this.url}/messages-vocaux`);
+  }
+
+  getRecouvrementConfiguration(): Observable<RecouvrementConfiguration> {
+    return this.http.get<RecouvrementConfiguration>(`${this.url}/recouvrement-config`);
+  }
+
+  saveRecouvrementConfiguration(configuration: RecouvrementConfiguration): Observable<RecouvrementConfiguration> {
+    return this.http.put<RecouvrementConfiguration>(`${this.url}/recouvrement-config`, configuration);
   }
 
   saveMessage(message: Omit<MessageVocalAdmin, 'id'>, id?: number): Observable<MessageVocalAdmin> {

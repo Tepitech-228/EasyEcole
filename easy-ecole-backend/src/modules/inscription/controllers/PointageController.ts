@@ -1860,7 +1860,10 @@ export default class PointageController {
                 }
                 situationFinanciere = SituationFinanciereService.calculer(dossierEtudiant)
                 niveauEtude = await PointageController.getNiveauEtude(Number(utilisateur.id))
-                const paiement = VerificationPaiementService.verifierDossier(dossierEtudiant);
+                const paiement = await VerificationPaiementService.verifierDossierAvecRecouvrement(dossierEtudiant);
+                situationFinanciere.statutPointage = paiement.statut;
+                situationFinanciere.messagePointage = paiement.message;
+                situationFinanciere.estAJour = paiement.statut !== "rouge";
                 avertissementPaiement = paiement.avertissementPaiement || null
             }
 
@@ -2142,7 +2145,7 @@ export default class PointageController {
             }
 
             if (dossier) {
-                const paiement = VerificationPaiementService.verifierDossier(dossier);
+                const paiement = await VerificationPaiementService.verifierDossierAvecRecouvrement(dossier);
                 const utilisateur = dossier.utilisateur;
                 if (!utilisateur) {
                     return res.status(500).json({ success: false, message: 'Utilisateur du dossier introuvable' });

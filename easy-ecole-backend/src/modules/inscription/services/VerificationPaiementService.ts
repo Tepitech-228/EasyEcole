@@ -1,4 +1,5 @@
 import { DossierEtudiant } from "../models/DossierEtudiant"
+import { RecouvrementPaiementService } from "./RecouvrementPaiementService"
 import SituationFinanciereService, { EcheanceSituationFinanciere } from "./SituationFinanciereService"
 
 export interface VerificationPaiementResult {
@@ -7,6 +8,9 @@ export interface VerificationPaiementResult {
     echeancesRestantes: EcheanceSituationFinanciere[]
     message: string
     avertissementPaiement: string | null
+    montantCible?: number
+    montantRestant?: number
+    dateRecouvrement?: string
 }
 
 /**
@@ -70,6 +74,48 @@ export class VerificationPaiementService {
         }
     }
 
+    static async verifierDossierAvecRecouvrement(
+        dossier: DossierEtudiant,
+        referenceDate: Date = new Date(),
+    ): Promise<VerificationPaiementResult> {
+        const resultatEcheancier = VerificationPaiementService.verifierDossier(dossier, referenceDate)
+        if (dossier.statut === "suspendu" || dossier.statut === "archive") return resultatEcheancier
+
+        const recouvrement = await RecouvrementPaiementService.calculerDossier(dossier, referenceDate)
+        if (!recouvrement) return resultatEcheancier
+
+        const date = recouvrement.dateRecouvrement.split("-").map(Number)
+        const ligneRecouvrement: EcheanceSituationFinanciere | null = recouvrement.montantRestant > 0
+            ? {
+                numeroEcheance: 1,
+                type: "scolarite",
+                mois: recouvrement.dateRecouvrement.slice(0, 7),
+                montant: recouvrement.montantCible,
+                montantPaye: recouvrement.montantPaye,
+                resteAPayer: recouvrement.montantRestant,
+                devise: "XAF",
+                dateLimite: new Date(date[0], date[1] - 1, date[2]),
+                statut: recouvrement.montantPaye > 0 ? "partiel" : "en_retard",
+                estPaye: false,
+                enRetard: true,
+            }
+            : null
+
+        return {
+            ...resultatEcheancier,
+            statut: recouvrement.statut,
+            echeancesEnRetard: ligneRecouvrement ? 1 : 0,
+            echeancesRestantes: ligneRecouvrement ? [ligneRecouvrement] : [],
+            message: recouvrement.message,
+            avertissementPaiement: ligneRecouvrement && recouvrement.montantPaye > 0
+                ? `Paiement partiel du recouvrement. Il reste ${new Intl.NumberFormat("fr-FR").format(recouvrement.montantRestant)} FCFA.`
+                : null,
+            montantCible: recouvrement.montantCible,
+            montantRestant: recouvrement.montantRestant,
+            dateRecouvrement: recouvrement.dateRecouvrement,
+        }
+    }
+
     /**
      * Charge le dossier de l'étudiant par utilisateurId puis applique la vérification.
      */
@@ -93,7 +139,7 @@ export class VerificationPaiementService {
             }
         }
 
-        return VerificationPaiementService.verifierDossier(dossier)
+        return VerificationPaiementService.verifierDossierAvecRecouvrement(dossier)
     }
 
     /**
@@ -124,15 +170,21 @@ export class VerificationPaiementService {
             }
         }
 
-        const resultat = VerificationPaiementService.verifierDossier(dossier)
+        const resultat = await VerificationPaiementService.verifierDossierAvecRecouvrement(dossier)
 
         const impayees = (dossier.echeances || []).filter(
             e => e.type === 'scolarite' && (e.statut == 'impaye' || e.statut == 'en_retard')
         )
-        const montantRestant = impayees.reduce((somme, e) => somme + (e.montant || 0), 0)
+        const montantRestant = resultat.montantRestant
+            ?? impayees.reduce((somme, e) => somme + (e.montant || 0), 0)
 
         let prochaineEcheance: { dateLimite: string | Date, montant: number } | null = null
-        if (impayees.length > 0) {
+        if (resultat.dateRecouvrement) {
+            prochaineEcheance = {
+                dateLimite: resultat.dateRecouvrement,
+                montant: resultat.montantRestant || 0,
+            }
+        } else if (impayees.length > 0) {
             const [laPlusProche] = [...impayees].sort(
                 (a, b) => new Date(a.dateLimite).getTime() - new Date(b.dateLimite).getTime()
             )

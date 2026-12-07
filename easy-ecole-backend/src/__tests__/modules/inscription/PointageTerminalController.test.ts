@@ -50,7 +50,10 @@ jest.mock("../../../modules/inscription/models/CursusApprenant", () => ({
   }
 }));
 jest.mock("../../../modules/inscription/services/VerificationPaiementService", () => ({
-  VerificationPaiementService: { verifierDossier: jest.fn() }
+  VerificationPaiementService: {
+    verifierDossier: jest.fn(),
+    verifierDossierAvecRecouvrement: jest.fn(),
+  }
 }));
 jest.mock("../../../modules/inscription/services/MessageVocalService", () => ({
   MessageVocalService: {
@@ -135,7 +138,7 @@ beforeEach(() => {
   SeancePointage.create.mockResolvedValue({ id: 9 });
   DossierEtudiant.findOne.mockResolvedValue({ utilisateurId: 42 });
   CursusApprenant.findOne.mockResolvedValue({ niveauEtude: { libelle: "2ème année" } });
-  VerificationPaiementService.verifierDossier.mockReturnValue({ statut: "vert", message: "" });
+  VerificationPaiementService.verifierDossierAvecRecouvrement.mockReturnValue({ statut: "vert", message: "" });
 });
 
 describe("PointageTerminalController ADMS", () => {
@@ -533,7 +536,7 @@ describe("PointageTerminalController ADMS", () => {
 
   it("records student attendance and returns a warning for a partially paid installment", async () => {
     Utilisateur.findByPk.mockResolvedValue({ id: 42, role: "apprenant", etablissementId: 3 });
-    VerificationPaiementService.verifierDossier.mockReturnValue({
+    VerificationPaiementService.verifierDossierAvecRecouvrement.mockReturnValue({
       statut: "vert",
       message: "Accès autorisé",
       avertissementPaiement: "Échéance mois 2 partiellement payée."
@@ -590,7 +593,7 @@ describe("PointageTerminalController ADMS", () => {
         }
       ]
     });
-    VerificationPaiementService.verifierDossier.mockReturnValue({
+    VerificationPaiementService.verifierDossierAvecRecouvrement.mockReturnValue({
       statut: "rouge",
       message: "Jane Doe. Vous n’êtes pas à jour.",
       avertissementPaiement: null
@@ -619,7 +622,7 @@ describe("PointageTerminalController ADMS", () => {
   it("continues to refuse facial scans for suspended or archived student dossiers", async () => {
     Utilisateur.findByPk.mockResolvedValue({ id: 42, role: "apprenant", etablissementId: 3 });
     DossierEtudiant.findOne.mockResolvedValue({ utilisateurId: 42, statut: "suspendu", echeances: [] });
-    VerificationPaiementService.verifierDossier.mockReturnValue({
+    VerificationPaiementService.verifierDossierAvecRecouvrement.mockReturnValue({
       statut: "rouge",
       message: "Dossier suspendu",
       avertissementPaiement: null

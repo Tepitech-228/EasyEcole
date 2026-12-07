@@ -11,6 +11,7 @@ import { MessageVocalVersion } from "../models/MessageVocalVersion";
 import { NiveauEtude } from "../models/NiveauEtude";
 import { formaterMessagePointage, SituationFinanciere } from "./SituationFinanciereService";
 import { rendreMessageVocal } from "./MessageVocalTemplate";
+import { RecouvrementPaiementService } from "./RecouvrementPaiementService";
 
 export const SITUATIONS_MESSAGE_NORMAL = [
   "situation_non_configuree",
@@ -199,42 +200,17 @@ export class MessageVocalService {
     const today = dateOnly(input.date);
     const recouvrement = echeances.filter(echeance =>
       Number(echeance.montant) > 0 && dateOnly(echeance.dateRecouvrement) === today);
-    const categorie = recouvrement.length > 0 ? "recouvrement" : "normal";
+    let categorie: "normal" | "recouvrement" = recouvrement.length > 0 ? "recouvrement" : "normal";
     let situation: string = input.situationFinanciere.statutDetail;
     let montantRestantRecouvrement = 0;
     let montantPayeJour = 0;
+    let montantAttenduRecouvrement = 0;
+    let montantPayeRecouvrement = 0;
+    let dateRecouvrementEffective: string | null = null;
     const moisRecouvrement = Array.from(new Set(recouvrement.map(item => item.moisConcerne || "").filter(Boolean))).join(", ");
     let modele: MessageVocal | null = null;
 
     try {
-      if (categorie === "recouvrement") {
-      montantRestantRecouvrement = recouvrement.reduce((sum, item) => sum + resteEcheance(item), 0);
-      const echeanceIds = recouvrement.map(item => Number(item.id)).filter(Number.isSafeInteger);
-      if (echeanceIds.length > 0) {
-        const imputations = await BordereauEcheance.findAll({
-          where: { echeanceId: { [Op.in]: echeanceIds } },
-          attributes: ["bordereauId", "montantImpute"],
-        });
-        const bordereauIds = Array.from(new Set(imputations.map(item => Number(item.bordereauId))));
-        const bordereauxDuJour = bordereauIds.length > 0
-          ? await Bordereau.findAll({
-            where: { id: { [Op.in]: bordereauIds }, statut: "traite", datePaiement: today },
-            attributes: ["id"],
-          })
-          : [];
-        const idsPayesDuJour = new Set(bordereauxDuJour.map(item => Number(item.id)));
-        montantPayeJour = imputations.reduce((sum, item) =>
-          sum + (idsPayesDuJour.has(Number(item.bordereauId)) ? Number(item.montantImpute || 0) : 0), 0);
-      }
-      if (montantRestantRecouvrement <= 0) {
-        situation = montantPayeJour > 0 ? "paye_jour_meme" : "deja_paye_avant";
-      } else if (montantPayeJour > 0 || recouvrement.some(item => Number(item.montantPaye || 0) > 0)) {
-        situation = "paye_partiellement";
-      } else {
-        situation = "non_paye";
-      }
-    }
-
       const existing = await DiffusionVocale.findOne({
         where: { source: input.source, referenceSource: input.referenceSource },
       });
@@ -246,6 +222,47 @@ export class MessageVocalService {
           situation: existing.situation,
           dejaTraitee: true,
         };
+      }
+
+      const situationRecouvrement = await RecouvrementPaiementService.calculerDossier(input.dossier, input.date);
+      if (situationRecouvrement) {
+        categorie = "recouvrement";
+        montantAttenduRecouvrement = situationRecouvrement.montantCible;
+        montantPayeRecouvrement = situationRecouvrement.montantPaye;
+        montantPayeJour = situationRecouvrement.montantPayeJour;
+        montantRestantRecouvrement = situationRecouvrement.montantRestant;
+        dateRecouvrementEffective = situationRecouvrement.dateRecouvrement;
+        situation = montantRestantRecouvrement <= 0
+          ? montantPayeJour >= montantAttenduRecouvrement ? "paye_jour_meme" : "deja_paye_avant"
+          : montantPayeRecouvrement > 0 ? "paye_partiellement" : "non_paye";
+      } else if (categorie === "recouvrement") {
+        montantAttenduRecouvrement = recouvrement.reduce((sum, item) => sum + Number(item.montant || 0), 0);
+        montantPayeRecouvrement = recouvrement.reduce((sum, item) => sum + Number(item.montantPaye || 0), 0);
+        montantRestantRecouvrement = recouvrement.reduce((sum, item) => sum + resteEcheance(item), 0);
+        const echeanceIds = recouvrement.map(item => Number(item.id)).filter(Number.isSafeInteger);
+        if (echeanceIds.length > 0) {
+          const imputations = await BordereauEcheance.findAll({
+            where: { echeanceId: { [Op.in]: echeanceIds } },
+            attributes: ["bordereauId", "montantImpute"],
+          });
+          const bordereauIds = Array.from(new Set(imputations.map(item => Number(item.bordereauId))));
+          const bordereauxDuJour = bordereauIds.length > 0
+            ? await Bordereau.findAll({
+              where: { id: { [Op.in]: bordereauIds }, statut: "traite", datePaiement: today },
+              attributes: ["id"],
+            })
+            : [];
+          const idsPayesDuJour = new Set(bordereauxDuJour.map(item => Number(item.id)));
+          montantPayeJour = imputations.reduce((sum, item) =>
+            sum + (idsPayesDuJour.has(Number(item.bordereauId)) ? Number(item.montantImpute || 0) : 0), 0);
+        }
+        if (montantRestantRecouvrement <= 0) {
+          situation = montantPayeJour > 0 ? "paye_jour_meme" : "deja_paye_avant";
+        } else if (montantPayeJour > 0 || recouvrement.some(item => Number(item.montantPaye || 0) > 0)) {
+          situation = "paye_partiellement";
+        } else {
+          situation = "non_paye";
+        }
       }
 
       const cursus = await CursusApprenant.findOne({
@@ -264,7 +281,10 @@ export class MessageVocalService {
       const moisConcernes = categorie === "recouvrement"
         ? moisRecouvrement
         : Array.from(new Set(echeances.filter(item => resteEcheance(item) > 0).map(item => item.moisConcerne || "").filter(Boolean))).join(", ");
-      const dateLimite = input.situationFinanciere.prochaineEcheance?.dateLimite || null;
+      const dateParts = dateRecouvrementEffective?.split("-").map(Number);
+      const dateLimite = dateParts
+        ? new Date(dateParts[0], dateParts[1] - 1, dateParts[2])
+        : input.situationFinanciere.prochaineEcheance?.dateLimite || null;
       const variables: Record<string, string> = {
         nom_etudiant: input.nom.trim(),
         prenom_etudiant: input.prenoms.trim(),
@@ -272,10 +292,10 @@ export class MessageVocalService {
         matricule: input.matricule.trim(),
         montant_total: formatMontant(input.situationFinanciere.sommeGlobale),
         montant_attendu: formatMontant(categorie === "recouvrement"
-          ? recouvrement.reduce((sum, item) => sum + Number(item.montant || 0), 0)
+          ? montantAttenduRecouvrement
           : input.situationFinanciere.montantAttenduDate),
         montant_paye: formatMontant(categorie === "recouvrement"
-          ? recouvrement.reduce((sum, item) => sum + Number(item.montantPaye || 0), 0)
+          ? montantPayeRecouvrement
           : input.situationFinanciere.montantPaye),
         montant_restant: formatMontant(categorie === "recouvrement" ? montantRestantRecouvrement : input.situationFinanciere.resteAPayer),
         mois_concernes: moisConcernes,

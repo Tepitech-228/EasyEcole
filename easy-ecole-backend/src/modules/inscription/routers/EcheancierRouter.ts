@@ -2,11 +2,14 @@ import express from "express";
 import { AuthInstitution } from "../../../core/middlewares/AuthInstitution";
 import EcheancierController from "../controllers/EcheancierController";
 import MessageVocalController from "../controllers/MessageVocalController";
+import RecouvrementConfigurationController from "../controllers/RecouvrementConfigurationController";
 
 const router = express.Router();
 const adminOnly = [AuthInstitution];
 
 router
+  .get("/recouvrement-config", adminOnly, RecouvrementConfigurationController.lire)
+  .put("/recouvrement-config", adminOnly, RecouvrementConfigurationController.enregistrer)
   .get("/", adminOnly, EcheancierController.getAll)
   .post("/", adminOnly, EcheancierController.create)
   .put("/:id", adminOnly, EcheancierController.update)

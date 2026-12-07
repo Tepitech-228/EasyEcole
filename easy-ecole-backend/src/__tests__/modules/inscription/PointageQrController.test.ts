@@ -65,7 +65,10 @@ jest.mock('../../../modules/inscription/services/SituationFinanciereService', ()
   formaterMessagePointage: jest.fn(() => 'Message de pointage formaté')
 }))
 jest.mock('../../../modules/inscription/services/VerificationPaiementService', () => ({
-  VerificationPaiementService: { verifierDossier: jest.fn() }
+  VerificationPaiementService: {
+    verifierDossier: jest.fn(),
+    verifierDossierAvecRecouvrement: jest.fn(),
+  }
 }))
 jest.mock('../../../modules/inscription/services/MessageVocalService', () => ({
   MessageVocalService: {
@@ -141,7 +144,7 @@ beforeEach(() => {
     echeances: [],
     echeancesInscription: []
   })
-  VerificationPaiementService.verifierDossier.mockReturnValue({ statut: 'vert', message: 'Accès autorisé' })
+  VerificationPaiementService.verifierDossierAvecRecouvrement.mockReturnValue({ statut: 'vert', message: 'Accès autorisé' })
   SeancePointagePlanningService.trouverCoursSuivant.mockResolvedValue({
     siteActuel: 'Campus principal',
     prochainCours: null,
@@ -571,7 +574,7 @@ describe('PointageController.pointerParQR', () => {
   it('records student passages for both red and blue financial statuses', async () => {
     Utilisateur.findByPk.mockResolvedValue({ id: 42, role: 'apprenant' })
     for (const statut of ['rouge', 'bleu'] as const) {
-      VerificationPaiementService.verifierDossier.mockReturnValue({ statut, message: 'Statut financier' })
+      VerificationPaiementService.verifierDossierAvecRecouvrement.mockReturnValue({ statut, message: 'Statut financier' })
       SituationFinanciereService.calculer.mockReturnValue({
         statutPointage: statut,
         prochaineEcheance: null,
@@ -610,7 +613,7 @@ describe('PointageController.pointerParQR', () => {
 
   it('allows QR attendance and returns a warning for a partially paid installment', async () => {
     Utilisateur.findByPk.mockResolvedValue({ id: 42, role: 'apprenant' })
-    VerificationPaiementService.verifierDossier.mockReturnValue({
+    VerificationPaiementService.verifierDossierAvecRecouvrement.mockReturnValue({
       statut: 'vert',
       message: 'Accès autorisé',
       avertissementPaiement: 'Échéance mois 2 partiellement payée.'
