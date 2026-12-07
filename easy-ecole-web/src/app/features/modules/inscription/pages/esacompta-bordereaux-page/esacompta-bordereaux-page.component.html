@@ -254,10 +254,12 @@
       </div>
       <div class="pdf-preview-shell rounded-lg border border-gray-200">
         <ng-container *ngIf="selectedBordereau.fichier; else noFile">
-          <img *ngIf="isImageFile(selectedBordereau.fichier)" [src]="getDocUrl(selectedBordereau)"
+          <div *ngIf="documentPreviewLoading" class="p-6 text-center text-sm text-gray-500">Chargement du justificatif…</div>
+          <div *ngIf="documentPreviewError" class="p-6 text-center text-sm text-red-600" role="alert">{{ documentPreviewError }}</div>
+          <img *ngIf="!documentPreviewLoading && !documentPreviewError && documentPreviewUrl && isImageFile(selectedBordereau.fichier)" [src]="documentPreviewUrl"
                class="pdf-preview-image" [class.is-rotated-sideways]="imageJustificatifRotation % 180 !== 0"
                [style.transform]="'rotate(' + imageJustificatifRotation + 'deg) scale(' + imageJustificatifZoom + ')'">
-          <iframe *ngIf="!isImageFile(selectedBordereau.fichier)" [src]="getDocUrlSafe(selectedBordereau)" title="Bordereau de paiement" class="pdf-preview-frame"></iframe>
+          <iframe *ngIf="!documentPreviewLoading && !documentPreviewError && selectedBordereauSafeUrl && !isImageFile(selectedBordereau.fichier)" [src]="selectedBordereauSafeUrl" title="Bordereau de paiement" class="pdf-preview-frame"></iframe>
         </ng-container>
         <ng-template #noFile><span class="text-sm text-gray-400">Aucun fichier disponible</span></ng-template>
       </div>
@@ -592,11 +594,13 @@
       </div>
     </div>
     <div class="pdf-preview-shell rounded-lg border border-gray-200">
-      <img *ngIf="isImageFile(selectedBordereau.fichier)" [src]="getDocUrl(selectedBordereau)"
+      <div *ngIf="documentPreviewLoading" class="p-6 text-center text-sm text-gray-500">Chargement du justificatif…</div>
+      <div *ngIf="documentPreviewError" class="p-6 text-center text-sm text-red-600" role="alert">{{ documentPreviewError }}</div>
+      <img *ngIf="!documentPreviewLoading && !documentPreviewError && documentPreviewUrl && isImageFile(selectedBordereau.fichier)" [src]="documentPreviewUrl"
            alt="Justificatif de paiement" class="pdf-preview-image"
            [class.is-rotated-sideways]="imageJustificatifRotation % 180 !== 0"
            [style.transform]="'rotate(' + imageJustificatifRotation + 'deg) scale(' + imageJustificatifZoom + ')'">
-      <iframe *ngIf="!isImageFile(selectedBordereau.fichier)" [src]="getDocUrlSafe(selectedBordereau)"
+      <iframe *ngIf="!documentPreviewLoading && !documentPreviewError && selectedBordereauSafeUrl && !isImageFile(selectedBordereau.fichier)" [src]="selectedBordereauSafeUrl"
               title="Justificatif de paiement" class="pdf-preview-frame"></iframe>
     </div>
   </section>

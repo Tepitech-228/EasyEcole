@@ -15,11 +15,10 @@ import { AnneeAcademiqueService } from 'src/app/data/modules/inscription/service
 import { NiveauEtudeService } from 'src/app/data/modules/inscription/services/niveau-etude.service';
 import { ParcoursService } from 'src/app/data/modules/inscription/services/parcours.service';
 import { SessionService } from 'src/app/data/modules/inscription/services/session.service';
-import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 import { DossierNode, DossierColumn, BatchAction } from 'src/app/shared/components/dossier-view/dossier-view.component';
 import { environment } from 'src/environments/environment';
 import { ToastService } from 'src/app/core/services/toast.service';
-import { Observable, of } from 'rxjs';
+import { Observable, of, Subscription } from 'rxjs';
 
 const montantPaiementValide = (control: AbstractControl): ValidationErrors | null => {
   const value = control.value;
@@ -98,7 +97,12 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
 
   /** SafeResourceUrl mémorisé pour le bordereau sélectionné — évite la boucle infinie
    * causée par bypassSecurityTrustResourceUrl() qui crée un nouvel objet à chaque évaluation */
-  private selectedBordereauSafeUrl: SafeResourceUrl | null = null
+  selectedBordereauSafeUrl: SafeResourceUrl | null = null
+  documentPreviewUrl: string | null = null
+  documentPreviewLoading = false
+  documentPreviewError = ''
+  private documentPreviewObjectUrl: string | null = null
+  private documentPreviewSubscription?: Subscription
 
   /** Type d'opération actuellement sélectionné dans le formulaire de saisie */
   private presenceHeartbeat?: ReturnType<typeof setInterval>
@@ -332,7 +336,6 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     private parcoursService: ParcoursService,
     private sessionService: SessionService,
     private fb: FormBuilder,
-    private localStorage: LocalStorageService,
     private sanitizer: DomSanitizer,
     private toastService: ToastService,
     private authService: AuthService
@@ -421,6 +424,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
   ngOnDestroy(): void {
     if (this.presenceHeartbeat) clearInterval(this.presenceHeartbeat)
     if (this.searchDebounce) clearTimeout(this.searchDebounce)
+    this.clearDocumentPreview()
     if (!this.rolesValue.isAdmin && this.showSaisieModal && this.selectedBordereau?.id) {
       this.bordereauService.libererRecouvrement(String(this.selectedBordereau.id)).subscribe({
         error: err => console.error('Erreur libération du bordereau à la fermeture de la file:', err)
@@ -750,7 +754,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     this.selectedBordereau = bordereau
     this.imageJustificatifRotation = 0
     this.imageJustificatifZoom = 1
-    this.selectedBordereauSafeUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.getDocUrl(bordereau))
+    this.loadDocumentPreview(bordereau)
     this.previewResult = null
     this.showDocumentOnly = true
     this.showPreviewModal = true
@@ -783,7 +787,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     this.showDocumentOnly = false
     this.imageJustificatifRotation = 0
     this.imageJustificatifZoom = 1
-    this.selectedBordereauSafeUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.getDocUrl(bordereau))
+    this.loadDocumentPreview(bordereau)
     const demande = (bordereau as any).demandeInscription
     const matriculeExistant = demande?.matriculeEtudiant
       || (bordereau as any).echeance?.dossierEtudiant?.matricule
@@ -831,7 +835,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     this.selectedBordereau = undefined
     this.imageJustificatifRotation = 0
     this.imageJustificatifZoom = 1
-    this.selectedBordereauSafeUrl = null
+    this.clearDocumentPreview()
     this.showNumeroFraudeModal = false
     this.numeroFraude = null
     this.error = false
@@ -915,13 +919,14 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
 
     this.selectedBordereau = bordereau
     this.showDocumentOnly = false
-    this.selectedBordereauSafeUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.getDocUrl(bordereau))
+    this.clearDocumentPreview()
     this.error = false
     this.apiErrorMessage = ''
     const typeApercu = this.estTypeMixte ? '' : (this.typeSelectionne?.code || '').toLowerCase()
     this.bordereauService.imputationPreview(bordereau.id, montant, typeApercu).subscribe({
       next: (res: any) => {
         this.previewResult = res.preview || res
+        this.loadDocumentPreview(bordereau)
         this.showPreviewModal = true
       },
       error: (err) => {
@@ -1094,6 +1099,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     this.showPreviewModal = false
     this.previewResult = null
     this.showDocumentOnly = false
+    if (!this.showSaisieModal) this.clearDocumentPreview()
     this.reinitialiserRotationImageJustificatif()
   }
 
@@ -1118,27 +1124,46 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     this.imageJustificatifZoom = 1
   }
 
-  getDocUrl(bordereau: Bordereau): string {
-    const token = this.localStorage.get(LocalStorageService.AUTH_TOKEN)
-    let url = `${environment.API_MODULES.INSCRIPTION}/bordereaux/${bordereau.id}/download`
-    if (token) {
-      url += `?token=${encodeURIComponent(token)}`
+  private loadDocumentPreview(bordereau: Bordereau): void {
+    this.clearDocumentPreview()
+    if (!bordereau.id) {
+      this.documentPreviewError = 'Identifiant du bordereau manquant.'
+      return
     }
-    return url
+
+    this.documentPreviewLoading = true
+    this.documentPreviewSubscription = this.bordereauService.downloadBordereau(bordereau.id).subscribe({
+      next: (file) => {
+        if (!file.size) {
+          this.documentPreviewError = 'Le fichier du bordereau est vide.'
+          this.documentPreviewLoading = false
+          return
+        }
+        this.documentPreviewObjectUrl = URL.createObjectURL(file)
+        this.documentPreviewUrl = this.documentPreviewObjectUrl
+        this.selectedBordereauSafeUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.documentPreviewObjectUrl)
+        this.documentPreviewLoading = false
+      },
+      error: (error) => {
+        this.documentPreviewError = error?.status === 404
+          ? 'Le fichier du bordereau est introuvable.'
+          : 'Impossible de charger le bordereau. Vérifiez vos droits puis réessayez.'
+        this.documentPreviewLoading = false
+      }
+    })
   }
 
-  /**
-   * URL sécurisée pour les contextes "resource URL" (iframe, embed, object).
-   * Angular exige une valeur de confiance explicite (DomSanitizer), sinon
-   * l'erreur "unsafe value used in a resource URL context" est levée.
-   * Mémoïsation : retourne le SafeResourceUrl calculé pour le selectedBordereau
-   * courant sans créer de nouvel objet à chaque évaluation du template.
-   */
-  getDocUrlSafe(bordereau: Bordereau): SafeResourceUrl {
-    if (this.selectedBordereau && this.selectedBordereau.id === bordereau.id && this.selectedBordereauSafeUrl) {
-      return this.selectedBordereauSafeUrl
+  private clearDocumentPreview(): void {
+    this.documentPreviewSubscription?.unsubscribe()
+    this.documentPreviewSubscription = undefined
+    if (this.documentPreviewObjectUrl) {
+      URL.revokeObjectURL(this.documentPreviewObjectUrl)
+      this.documentPreviewObjectUrl = null
     }
-    return this.sanitizer.bypassSecurityTrustResourceUrl(this.getDocUrl(bordereau))
+    this.documentPreviewUrl = null
+    this.selectedBordereauSafeUrl = null
+    this.documentPreviewLoading = false
+    this.documentPreviewError = ''
   }
 
   getTypeOperationLibelle(id: number | string | null | undefined): string {
