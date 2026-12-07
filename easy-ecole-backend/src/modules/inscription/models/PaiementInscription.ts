@@ -9,7 +9,7 @@ export class PaiementInscription extends Model<InferAttributes<PaiementInscripti
   declare id: CreationOptional<number>
   declare numero: string
   declare datePaiement: Date
-  declare description: CreationOptional<string>
+  declare description: CreationOptional<string | null>
   declare montant: number
   declare matriculeInscription: string
   declare type: TypesPaiement

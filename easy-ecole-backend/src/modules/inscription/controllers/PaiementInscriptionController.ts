@@ -435,12 +435,13 @@ export default class PaiementInscriptionController {
         }
 
         const transactionId = cinetpay.generateTransactionId('INSC')
+        const description = req.body.description || `Paiement mobile money inscription`
 
         const paiementInscription = new PaiementInscription()
         paiementInscription.numero = IDGenerator.getInstance().generateNumeroPaiement()
         paiementInscription.matriculeInscription = req.body.matriculeInscription
         paiementInscription.montant = req.body.montant
-        paiementInscription.description = req.body.description || `Paiement mobile money inscription`
+        paiementInscription.description = description
         paiementInscription.datePaiement = new Date()
         paiementInscription.type = TypesPaiement.MOBILE_MONEY
         paiementInscription.utilisateurId = (req as any).utilisateurId
@@ -462,7 +463,7 @@ export default class PaiementInscriptionController {
             const paymentResult = await cinetpay.createPayment({
                 transactionId,
                 amount: paiementInscription.montant,
-                description: paiementInscription.description,
+                description,
                 customerName: `${demandeInscription.utilisateur?.nom || ''} ${demandeInscription.utilisateur?.prenoms || ''}`,
                 customerEmail: demandeInscription.utilisateur?.email,
                 customerPhone: req.body.customerPhone,

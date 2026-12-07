@@ -318,7 +318,7 @@ export default class QuitusDefinitifController {
                 contenuDocument: quitus.contenuDocument,
             });
         } catch (error) {
-            if (!transaction.finished) await transaction.rollback();
+            if (!(transaction as Transaction & { finished?: string }).finished) await transaction.rollback();
             console.error("Erreur préparation du quitus:", error);
             return res.status(500).json({ success: false, message: "Impossible de préparer le quitus." });
         }
@@ -366,7 +366,7 @@ export default class QuitusDefinitifController {
             await transaction.commit();
             return res.status(200).json(quitus);
         } catch (error) {
-            if (!transaction.finished) await transaction.rollback();
+            if (!(transaction as Transaction & { finished?: string }).finished) await transaction.rollback();
             console.error("Erreur délivrance du quitus:", error);
             return res.status(500).json({ success: false, message: "Impossible d'enregistrer la délivrance du quitus." });
         }
