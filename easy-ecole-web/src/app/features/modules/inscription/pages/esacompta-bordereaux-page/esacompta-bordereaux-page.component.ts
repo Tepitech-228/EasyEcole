@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { AbstractControl, FormBuilder, FormGroup, ValidationErrors, Validators } from '@angular/forms';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
 import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 import { BORDEREAU_BANK_REFERENCES, Bordereau, banqueDepuisReferenceBancaire } from 'src/app/data/modules/inscription/models/Bordereau.model';
@@ -98,7 +98,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
   /** SafeResourceUrl mémorisé pour le bordereau sélectionné — évite la boucle infinie
    * causée par bypassSecurityTrustResourceUrl() qui crée un nouvel objet à chaque évaluation */
   selectedBordereauSafeUrl: SafeResourceUrl | null = null
-  documentPreviewUrl: string | null = null
+  documentPreviewUrl: SafeUrl | null = null
   documentPreviewLoading = false
   documentPreviewError = ''
   private documentPreviewObjectUrl: string | null = null
@@ -1140,7 +1140,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
           return
         }
         this.documentPreviewObjectUrl = URL.createObjectURL(file)
-        this.documentPreviewUrl = this.documentPreviewObjectUrl
+        this.documentPreviewUrl = this.sanitizer.bypassSecurityTrustUrl(this.documentPreviewObjectUrl)
         this.selectedBordereauSafeUrl = this.sanitizer.bypassSecurityTrustResourceUrl(this.documentPreviewObjectUrl)
         this.documentPreviewLoading = false
       },
