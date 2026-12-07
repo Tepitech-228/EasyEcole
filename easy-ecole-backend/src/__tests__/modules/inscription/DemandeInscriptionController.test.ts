@@ -93,7 +93,7 @@ const { DossierEtudiant } = require('../../../modules/inscription/models/Dossier
 const { Bordereau } = require('../../../modules/inscription/models/Bordereau')
 const HikvisionEnrollmentService = require('../../../modules/inscription/services/HikvisionEnrollmentService').default
 
-import Ctrl from '../../../modules/inscription/controllers/DemandeInscriptionController'
+import Ctrl, { resolveNiveauEtudeId } from '../../../modules/inscription/controllers/DemandeInscriptionController'
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -783,5 +783,16 @@ describe('DemandeInscriptionController.updateModeFormation', () => {
 
     expect(res.status).toHaveBeenCalledWith(403)
     expect(DemandeInscription.findOne).not.toHaveBeenCalled()
+  })
+})
+
+describe('resolveNiveauEtudeId', () => {
+  it('uses the first valid level ID, including the session fallback', () => {
+    expect(resolveNiveauEtudeId(undefined, null, '7')).toBe(7)
+    expect(resolveNiveauEtudeId('4', 7)).toBe(4)
+  })
+
+  it('ignores invalid and non-positive IDs', () => {
+    expect(resolveNiveauEtudeId(undefined, null, 0, 'not-an-id')).toBeUndefined()
   })
 })

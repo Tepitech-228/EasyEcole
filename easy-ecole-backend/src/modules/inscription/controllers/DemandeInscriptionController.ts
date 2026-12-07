@@ -68,6 +68,14 @@ const getParcoursFinal = <T extends { choixFinal?: any }>(parcoursChoisis?: Arra
     return undefined;
 };
 
+export const resolveNiveauEtudeId = (...candidates: unknown[]): number | undefined => {
+    for (const candidate of candidates) {
+        const id = Number(candidate);
+        if (Number.isSafeInteger(id) && id > 0) return id;
+    }
+    return undefined;
+};
+
 export default class DemandeInscriptionController {
 
     constructor() { }
@@ -1109,10 +1117,24 @@ export default class DemandeInscriptionController {
             return res.status(400).json({ success: false, message: "Les frais d'inscription ne sont pas entièrement payés" })
         }
 
-        // Vérifier capacité de la classe
+        const parcoursChoisiFinal = getParcoursFinal(demandeInscription.parcoursChoisis)
         const classeId = req.body.cursusApprenant?.classeId
+        const classe = classeId ? await Classe.findByPk(classeId) : null
+        const niveauEtudeId = resolveNiveauEtudeId(
+            parcoursChoisiFinal?.parcours?.niveauEtudeId,
+            req.body.cursusApprenant?.niveauEtudeId,
+            demandeInscription.session?.niveauEtudeId,
+            classe?.niveauEtudeId
+        )
+        if (niveauEtudeId === undefined) {
+            return res.status(400).json({
+                success: false,
+                message: "Le niveau d'étude est introuvable pour le parcours ou la session sélectionnée."
+            })
+        }
+
+        // Vérifier capacité de la classe
         if (classeId) {
-            const classe = await Classe.findByPk(classeId)
             if (classe && classe.capaciteMax) {
                 const inscrits = await CursusApprenant.count({
                     where: {
@@ -1151,7 +1173,6 @@ export default class DemandeInscriptionController {
         }
 
         if (demandeInscription.utilisateur) {
-            const parcoursChoisiFinal = getParcoursFinal(demandeInscription.parcoursChoisis)
             const cursusApprenant = new CursusApprenant()
             cursusApprenant.externe = false
             cursusApprenant.etablissementId = demandeInscription.etablissementId
@@ -1160,7 +1181,7 @@ export default class DemandeInscriptionController {
             cursusApprenant.parcoursId = parcoursChoisiFinal?.parcoursId || req.body.cursusApprenant?.parcoursId
             cursusApprenant.classeId = req.body.cursusApprenant?.classeId
             cursusApprenant.anneeAcademiqueId = req.body.cursusApprenant?.anneeAcademiqueId
-            cursusApprenant.niveauEtudeId = parcoursChoisiFinal?.parcours?.niveauEtudeId || req.body.cursusApprenant?.niveauEtudeId
+            cursusApprenant.niveauEtudeId = niveauEtudeId
             cursusApprenant.utilisateurId = demandeInscription.utilisateurId
             cursusApprenant.demandeInscriptionId = demandeInscription.id
 

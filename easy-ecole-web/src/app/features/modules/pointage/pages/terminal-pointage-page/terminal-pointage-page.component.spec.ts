@@ -265,6 +265,22 @@ describe('TerminalPointagePageComponent', () => {
     expect(fixture.nativeElement.querySelector('.pointage-success-person').textContent).toContain('10:35');
   });
 
+  it('automatically records camera QR scans and waits for the next scan without a continue action', () => {
+    fixture.detectChanges();
+    const component = fixture.componentInstance as any;
+    component.voiceAnnouncementsEnabled = false;
+    spyOn(component, 'playBeep');
+    spyOn(component, 'playBeepSucces');
+
+    component.onScanSuccess('signed-qr');
+    fixture.detectChanges();
+
+    expect(pointageService.verifierStatutByQR).toHaveBeenCalledWith('signed-qr');
+    expect(pointageService.pointerParQR).toHaveBeenCalledWith('signed-qr');
+    expect(fixture.nativeElement.querySelector('.pointage-scanned-actions')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.pointage-scanner-header button')).toBeNull();
+  });
+
   it('announces scheduled teacher course starts and ends through the voice device', () => {
     const speak = spyOn(window.speechSynthesis, 'speak');
     pointageService.getToday.and.returnValue(of(null));
@@ -485,6 +501,35 @@ describe('TerminalPointagePageComponent', () => {
       .toContain('/media/photos/apprenants/jane-doe.jpg');
     expect(fixture.nativeElement.querySelector('.pointage-success-matricule')?.textContent)
       .toContain('ESA001');
+  });
+
+  it('keeps the Hikvision result in automatic-wait mode without a continue button', () => {
+    pointageService.getToday.and.returnValue(of(null));
+    const component = fixture.componentInstance as any;
+    component.loading = false;
+    component.loadError = '';
+    component.voiceAnnouncementsEnabled = false;
+    spyOn(component, 'playBeepSucces');
+    fixture.detectChanges();
+
+    terminalAttendanceEvents.next({
+      utilisateurId: 12,
+      nom: 'Doe',
+      prenoms: 'Jane',
+      role: 'apprenant',
+      employeeNoString: 'ESA001',
+      date: '2026-10-18',
+      time: '09:18:22',
+      mode: 'arrivee',
+      etablissementId: 1
+    });
+    fixture.detectChanges();
+
+    expect(component.autoAdvanceMode).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.pointage-attendance-result button')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.pointage-attendance-result [role="status"]').textContent)
+      .toContain('En attente du prochain passage');
+    expect(fixture.nativeElement.querySelector('.pointage-scanner-header button')).toBeNull();
   });
 
   it('shows and announces the partial-payment warning after a QR pointage', () => {

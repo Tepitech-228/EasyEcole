@@ -68,6 +68,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   scanProcessing: boolean = false
   scanProcessingMessage: string = ''
   scanMode: 'arrivee' | 'depart' = 'arrivee'
+  autoAdvanceMode: boolean = false
   scannedUser: any = null
   private scannedCodeQR: string | null = null
   scanError: string = ''
@@ -147,7 +148,12 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   private html5QrCode: Html5Qrcode | null = null
   private terminalAttendanceSubscription: Subscription | null = null
   private scanTimer: any = null
+  private cameraResumeTimer: any = null
+  private departureResultTimer: any = null
+  private resumeCameraAfterReaderScan = false
   private static readonly SCAN_TIMEOUT_MS = 30000
+  private static readonly CAMERA_RESUME_DELAY_MS = 3000
+  private static readonly AUTO_ADVANCE_FEEDBACK_MS = 3000
   private static readonly CACHE_TTL_MS = 60000
   private audioCtx: AudioContext | null = null
   private permanenceAnnouncementTimer: number | null = null
@@ -483,6 +489,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   }
 
   private afficherPointageHikvision(event: TerminalAttendanceEvent): void {
+    this.autoAdvanceMode = true
     this.terminalRefusalDetailsVisible = event.mode === 'refuse'
     this.terminalRefusalInProgress = false
     const memePersonneMemeJour = this.lastAttendanceMatricule === event.employeeNoString
@@ -699,6 +706,8 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     }
     this.stopScanner()
     this.clearScanTimer()
+    this.clearCameraResumeTimer()
+    this.clearDepartureResultTimer()
     this.clearToviFlushTimer()
     if (this.audioCtx) {
       this.audioCtx.close()
@@ -807,6 +816,8 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     )
 
     this.resetScan()
+    this.scannedCodeQR = normalizedCode
+    this.autoAdvanceMode = true
     this.scanProcessing = true
     this.scanProcessingMessage = 'Code QR reçu. Vérification de l’identité auprès du serveur…'
     this.readerQueue.push({ codeQR: normalizedCode, mode: this.scanMode })
@@ -926,6 +937,32 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     } else {
       this.scanProcessing = false
       this.scanProcessingMessage = ''
+      if (this.resumeCameraAfterReaderScan && !this.departureConfirmation && !this.departureResultPopup) {
+        this.scheduleCameraResume()
+      }
+    }
+  }
+
+  private scheduleCameraResume(): void {
+    this.clearCameraResumeTimer()
+    this.cameraResumeTimer = setTimeout(() => {
+      this.cameraResumeTimer = null
+      this.resumeCameraAfterReaderScan = false
+      void this.startScanner(this.scanMode)
+    }, TerminalPointagePageComponent.CAMERA_RESUME_DELAY_MS)
+  }
+
+  private clearCameraResumeTimer(): void {
+    if (this.cameraResumeTimer) {
+      clearTimeout(this.cameraResumeTimer)
+      this.cameraResumeTimer = null
+    }
+  }
+
+  private clearDepartureResultTimer(): void {
+    if (this.departureResultTimer) {
+      clearTimeout(this.departureResultTimer)
+      this.departureResultTimer = null
     }
   }
 
@@ -1174,8 +1211,13 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   }
 
   async startScanner(mode: 'arrivee' | 'depart'): Promise<void> {
+    this.clearCameraResumeTimer()
+    this.clearDepartureResultTimer()
+    this.resumeCameraAfterReaderScan = false
     this.scanMode = mode
+    this.autoAdvanceMode = false
     this.scannedUser = null
+    this.scannedCodeQR = null
     this.scanError = ''
     this.scanWarning = ''
     this.scanSuccess = ''
@@ -1405,15 +1447,8 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   }
 
   private onScanSuccess(decodedText: string): void {
-    this.scannedCodeQR = decodedText.trim()
-    this.playBeep()
-    void this.stopScanner()
-    const cached = this.getCachedResult(decodedText)
-    if (cached) {
-      this.displayScannedResult(cached)
-      return
-    }
-    this.verifierStatut(decodedText)
+    this.resumeCameraAfterReaderScan = true
+    this.onToviScan(decodedText)
   }
 
   private displayScannedResult(res: any, playFeedback: boolean = true): void {
@@ -1754,8 +1789,13 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   }
 
   fermerResultatDepart(): void {
+    this.clearDepartureResultTimer()
+    const autoAdvanceMode = this.autoAdvanceMode
+    const resumeCamera = this.resumeCameraAfterReaderScan
     this.departureResultPopup = null
     this.resetScan()
+    this.autoAdvanceMode = autoAdvanceMode
+    if (resumeCamera) this.scheduleCameraResume()
     this.traiterProchainDepartTerminal()
   }
 
@@ -1770,6 +1810,8 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   }
 
   resetScan(): void {
+    this.clearDepartureResultTimer()
+    this.autoAdvanceMode = false
     this.scannedUser = null
     this.terminalRefusalDetailsVisible = false
     this.terminalRefusalInProgress = false
@@ -1977,6 +2019,13 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
       minutesTotales: durees ? durees.minutesNormales + durees.minutesSupplementaires : null,
       minutesNormales: durees?.minutesNormales ?? null,
       minutesSupplementaires: durees?.minutesSupplementaires ?? null
+    }
+    if (this.autoAdvanceMode) {
+      this.clearDepartureResultTimer()
+      this.departureResultTimer = setTimeout(() => {
+        this.departureResultTimer = null
+        this.fermerResultatDepart()
+      }, TerminalPointagePageComponent.AUTO_ADVANCE_FEEDBACK_MS)
     }
   }
 

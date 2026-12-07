@@ -266,7 +266,7 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
               </p>
             </div>
           </div>
-          <div *ngIf="scannedUser || scanError || scanWarning || scanSuccess" class="no-print">
+          <div *ngIf="(scannedUser || scanError || scanWarning || scanSuccess) && !autoAdvanceMode" class="no-print">
             <button (click)="resetScan()" class="pointage-btn pointage-btn--outline pointage-btn--sm">
               <span class="material-symbols-outlined">refresh</span>
               Nouveau scan
@@ -510,7 +510,7 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
               </p>
             </div>
 
-            <div *ngIf="scannedUser.statut !== 'rouge' || scannedUser.situationFinanciere" class="pointage-scanned-actions">
+            <div *ngIf="(scannedUser.statut !== 'rouge' || scannedUser.situationFinanciere) && !autoAdvanceMode" class="pointage-scanned-actions">
               <button *ngIf="scannedUser.role === 'apprenant'" (click)="pointerScannedUser('arrivee')" class="pointage-btn pointage-btn--success flex-1">
                 <span class="material-symbols-outlined">login</span>
                 Enregistrer le passage
@@ -670,9 +670,12 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                   <strong class="text-base text-slate-900">{{ formaterDureeAffichee(departureResultPopup.minutesSupplementaires) }}</strong>
                 </div>
               </div>
-              <button (click)="fermerResultatDepart()" class="pointage-btn pointage-btn--success">
+              <button *ngIf="!autoAdvanceMode" (click)="fermerResultatDepart()" class="pointage-btn pointage-btn--success">
                 Scanner un autre
               </button>
+              <p *ngIf="autoAdvanceMode" class="text-center text-sm font-medium text-green-700" role="status">
+                En attente du prochain passage…
+              </p>
             </section>
           </div>
 
@@ -682,9 +685,12 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
             </div>
             <div class="state-title">Pointage déjà effectué</div>
             <div class="state-desc">{{ scanWarning }}</div>
-            <button (click)="resetScan()" class="pointage-btn pointage-btn--outline pointage-btn--sm">
+            <button *ngIf="!autoAdvanceMode" (click)="resetScan()" class="pointage-btn pointage-btn--outline pointage-btn--sm">
               Scanner un autre
             </button>
+            <p *ngIf="autoAdvanceMode" class="text-center text-sm font-medium text-amber-700" role="status">
+              En attente du prochain passage…
+            </p>
           </div>
 
           <div *ngIf="scanError && !scannedUser" class="pointage-state-card pointage-state-card--error">
@@ -714,9 +720,12 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
               </div>
             </div>
             <div class="state-desc">{{ scanError }}</div>
-            <button (click)="resetScan()" class="pointage-btn pointage-btn--outline pointage-btn--sm">
+            <button *ngIf="!autoAdvanceMode" (click)="resetScan()" class="pointage-btn pointage-btn--outline pointage-btn--sm">
               Réessayer
             </button>
+            <p *ngIf="autoAdvanceMode" class="text-center text-sm font-medium text-slate-600" role="status">
+              En attente du prochain passage…
+            </p>
           </div>
 
           <div *ngIf="scanSuccess && !departureResultPopup" class="pointage-attendance-result"
@@ -799,9 +808,12 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
             <div *ngIf="scanWarning" class="pointage-message pointage-message--warning" role="status">
               {{ scanWarning }}
             </div>
-            <button (click)="resetScan()" class="pointage-btn pointage-btn--success pointage-btn--sm">
+            <button *ngIf="!autoAdvanceMode" (click)="resetScan()" class="pointage-btn pointage-btn--success pointage-btn--sm">
               Scanner un autre
             </button>
+            <p *ngIf="autoAdvanceMode" class="text-center text-sm font-medium text-green-700" role="status">
+              En attente du prochain passage…
+            </p>
           </div>
 
           <div *ngIf="!scannedUser && estDernierPointageEtudiant && lastAttendanceSituationFinanciere as situation"
