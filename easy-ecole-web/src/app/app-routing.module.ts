@@ -1,6 +1,5 @@
 import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
-import { VerificationModule } from './features/pages/verification-document-page/verification-document-page.module';
 import { BaseLayoutComponent } from './features/layout/layouts/base-layout/base-layout.component';
 import { AuthGuard } from './core/guards/auth.guard';
 import { InscriptionCompleteGuard } from './core/guards/inscription-complete.guard';

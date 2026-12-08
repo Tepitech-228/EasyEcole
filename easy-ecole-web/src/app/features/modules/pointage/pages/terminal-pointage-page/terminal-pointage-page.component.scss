@@ -531,18 +531,6 @@
   p { margin: 0.15rem 0 0; color: var(--pt-soft); font-size: 0.72rem; }
 }
 
-.pointage-card-status {
-  flex: 0 0 auto;
-  border-radius: 999px;
-  padding: 0.28rem 0.6rem;
-  color: #92400e;
-  background: #fff7e6;
-  font-size: 0.64rem;
-  font-weight: 750;
-
-  &.is-done { color: #17735d; background: #e4f7f0; }
-}
-
 .pointage-card-body { padding: 1.15rem 1.3rem 1.3rem; }
 
 .pointage-reader-hint {
@@ -555,130 +543,6 @@
 
   .hint-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.12); }
 }
-
-.pointage-self-card .pointage-card-body { background: linear-gradient(180deg, #fff, #f8faff); }
-
-.pointage-self-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.7rem;
-}
-
-.pointage-self-tile {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  border: 1px solid var(--pt-border);
-  border-radius: 16px;
-  padding: 0.85rem 0.9rem;
-  background: #fff;
-}
-
-.pointage-self-tile--arrivee { border-color: #c7f0e1; background: linear-gradient(135deg, #f2fdf9, #e9faf3); }
-.pointage-self-tile--depart { border-color: #fde3c3; background: linear-gradient(135deg, #fffaf2, #fff3e2); }
-.pointage-self-tile--empty { border-color: var(--pt-border); background: #f8fafc; }
-
-.pointage-self-tile-icon {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 12px;
-  color: var(--pt-primary);
-  background: rgba(31, 60, 117, 0.08);
-
-  .material-symbols-outlined { font-size: 1.15rem; }
-}
-
-.pointage-self-tile--arrivee .pointage-self-tile-icon { color: var(--pt-success); background: rgba(5, 150, 105, 0.12); }
-.pointage-self-tile--depart .pointage-self-tile-icon { color: var(--pt-warn); background: rgba(217, 119, 6, 0.14); }
-.pointage-self-tile--empty .pointage-self-tile-icon { color: #94a3b8; background: #eef1f6; }
-
-.pointage-self-tile-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0.1rem;
-
-  small { color: var(--pt-soft); font-size: 0.62rem; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; }
-  strong { color: var(--pt-ink); font-size: 1.1rem; font-weight: 800; letter-spacing: -0.02em; }
-}
-
-.pointage-self-tile--empty .pointage-self-tile-copy strong { color: #a3adbb; }
-
-.pointage-self-empty {
-  padding: 1.35rem 0.75rem;
-  text-align: center;
-
-  .empty-icon {
-    display: grid;
-    width: 58px;
-    height: 58px;
-    place-items: center;
-    margin: 0 auto 0.65rem;
-    border: 1px solid #e2e8f2;
-    border-radius: 18px;
-    color: #8b97a9;
-    background: linear-gradient(135deg, #f8fafc, #eef2f8);
-  }
-
-  .empty-text { margin: 0; color: #526079; font-size: 0.8rem; font-weight: 650; }
-  .empty-hint { max-width: 34ch; margin: 0.25rem auto 0; color: var(--pt-soft); font-size: 0.7rem; line-height: 1.5; }
-}
-
-.pointage-self-actions {
-  display: flex;
-  gap: 0.7rem;
-  margin-top: 1rem;
-}
-
-.pointage-quick-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.pointage-quick-link {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  border: 1px solid transparent;
-  border-radius: 14px;
-  padding: 0.65rem 0.7rem;
-  color: var(--pt-ink);
-  text-decoration: none;
-  transition: background 0.18s ease, border-color 0.18s ease;
-
-  &:hover { border-color: var(--pt-border); background: #f8faff; }
-  &:hover .pointage-quick-chevron { color: var(--pt-indigo); }
-}
-
-.pointage-quick-icon {
-  display: grid;
-  width: 38px;
-  height: 38px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 12px;
-  color: #3b5b8c;
-  background: #f1f5fb;
-
-  .material-symbols-outlined { font-size: 1.15rem; }
-}
-
-.pointage-quick-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 0.1rem;
-
-  strong { overflow: hidden; color: var(--pt-ink); font-size: 0.82rem; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-  small { overflow: hidden; color: var(--pt-soft); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
-}
-
-.pointage-quick-chevron { flex: 0 0 auto; color: #b0bac9; font-size: 1.15rem; }
 
 .pointage-scanner-card { height: 100%; }
 .pointage-scanner-header { align-items: flex-start; justify-content: space-between; }
@@ -1128,34 +992,6 @@
   &.is-settled { color: #fff; background: #0000FF; }
 }
 
-.pointage-finance-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  text-align: center;
-}
-
-.pointage-finance-grid--session {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 0.5rem;
-}
-
-.pointage-finance-tile {
-  border: 1px solid #eef2f8;
-  border-radius: 12px;
-  padding: 0.55rem 0.4rem;
-  background: #f8fafc;
-
-  p { margin: 0 0 0.2rem; color: var(--pt-soft); font-size: 0.62rem; }
-  strong { color: var(--pt-ink); font-size: 0.78rem; font-weight: 800; }
-  small { display: block; margin-top: 0.15rem; color: var(--pt-soft); font-size: 0.58rem; }
-  &--paid { border-color: #d6f5e6; background: #f0fdf7; }
-  &--due { border-color: #fee2e2; background: #fff5f5; }
-}
-
-.pointage-finance-tile--paid strong { color: #047857; }
-.pointage-finance-tile--due strong { color: #b91c1c; }
-
 .pointage-finance-current {
   margin-top: 0.65rem;
   border: 1px solid #e2e8f0;
@@ -1186,67 +1022,6 @@
   strong.is-ok { color: #047857; }
   strong.is-partial { color: #b45309; }
   strong.is-late { color: #b91c1c; }
-}
-
-.pointage-finance-echeances { margin-top: 0.8rem; }
-
-.pointage-finance-echeances-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.45rem;
-
-  h6 { margin: 0; color: var(--pt-soft); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
-  span { color: #a3adbb; font-size: 0.65rem; }
-}
-
-.pointage-finance-echeances ul {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 0.5rem 0.6rem;
-    background: #f8fafc;
-
-    &.is-paid { border-color: #86efac; background: #f0fdf7; }
-    &.is-partial { border-color: #fbbf24; background: #fffbeb; }
-    &.is-unpaid { border-color: #bc1907; background: #fff5f5; }
-  }
-}
-
-.pointage-echeance-copy {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 0.5rem;
-
-  .material-symbols-outlined { font-size: 1rem; }
-  p { overflow: hidden; margin: 0; color: #334155; font-size: 0.74rem; text-overflow: ellipsis; white-space: nowrap; }
-  p span { color: #94a3b8; }
-  small { color: #94a3b8; font-size: 0.64rem; }
-}
-
-.is-paid .pointage-echeance-copy .material-symbols-outlined { color: #059669; }
-.is-partial .pointage-echeance-copy .material-symbols-outlined { color: #d97706; }
-.is-unpaid .pointage-echeance-copy .material-symbols-outlined { color: #dc2626; }
-
-.pointage-echeance-amount {
-  flex: 0 0 auto;
-  text-align: right;
-
-  p { margin: 0; color: var(--pt-ink); font-size: 0.74rem; font-weight: 700; }
-  small { color: #dc2626; font-size: 0.62rem; }
 }
 
 .pointage-scanned-actions { display: flex; gap: 0.6rem; padding: 0 1.25rem 1.25rem; }
@@ -1445,7 +1220,6 @@
   .pointage-scanned-actions, .pointage-finance { padding-right: 1.1rem; padding-left: 1.1rem; }
   .pointage-scanned-photo-wrapper { width: min(413px, 100%); }
   .pointage-departure-overlay .pointage-departure-confirmation { padding: 1.25rem; }
-  .pointage-self-grid, .pointage-finance-grid { grid-template-columns: 1fr; }
   .pointage-scanned-head h4 { overflow-wrap: anywhere; }
 }
 

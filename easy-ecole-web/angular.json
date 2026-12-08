@@ -48,9 +48,7 @@
               "node_modules/file-icons-js/css/style.css",
               "src/styles.scss"
             ],
-            "scripts": [
-              "./node_modules/quill/dist/quill.min.js"
-            ]
+            "scripts": []
           },
           "configurations": {
             "production": {
@@ -62,7 +60,7 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "24kb",
+                  "maximumWarning": "32kb",
                   "maximumError": "37kb"
                 }
               ],

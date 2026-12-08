@@ -11,10 +11,8 @@ import { TokenInterceptorService } from './core/interceptors/token-interceptor.s
 import { ProgressInterceptorService } from './core/interceptors/progress-interceptor.service';
 import { ErrorInterceptorService } from './core/interceptors/error-interceptor.service';
 import { LayoutModule } from './features/layout/layout.module';
-import { QuillModule } from 'ngx-quill';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { NotFoundPageComponent } from './features/pages/not-found-page/not-found-page.component';
-import { DashboardPageModule } from './features/pages/dashboard-page/dashboard-page.module';
 
 @NgModule({
   declarations: [
@@ -29,8 +27,6 @@ import { DashboardPageModule } from './features/pages/dashboard-page/dashboard-p
     // Modules
     SharedModule,
     LayoutModule,
-    DashboardPageModule,
-    QuillModule.forRoot(),
     BrowserAnimationsModule,
   ],
   providers: [

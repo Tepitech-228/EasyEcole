@@ -9,6 +9,7 @@ const defaultTheme = require('tailwindcss/defaultTheme')
 module.exports = {
   // Chemins analysés pour déterminer les classes réellement utilisées.
   purge: {
+    enabled: true,
     content: [
       './src/**/*.{html,ts,scss}',
     ],
