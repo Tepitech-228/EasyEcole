@@ -79,23 +79,9 @@ export default class AuthController {
       }
 
       if (bcrypt.compareSync(req.body.motDePasse, utilisateur.motDePasse)) {
-        try {
-          const code = OtpService.generate(utilisateur.email)
-          if (process.env.NODE_ENV !== 'production') {
-            console.log(`[DEV OTP] Code pour ${utilisateur.email}: ${code}`)
-          }
-          await EmailSender.getInstance().sendOtpCode(utilisateur.email, code)
-        } catch (otpError: any) {
-          if (otpError.message?.includes('bloqué')) {
-            return res.status(423).json({ error: 'account_blocked', message: otpError.message })
-          }
-          console.error('Erreur envoi OTP:', otpError)
-        }
-
         return res.status(200).json({
-          otpRequired: true,
-          email: utilisateur.email,
-          maskedEmail: masquerEmail(utilisateur.email)
+          otpRequired: false,
+          token: signToken(utilisateur)
         })
       }
       else {
@@ -171,21 +157,9 @@ export default class AuthController {
 
     await utilisateur.save()
       .then(async (utilisateur) => {
-        try {
-          const code = OtpService.generate(utilisateur.email)
-          if (process.env.NODE_ENV !== 'production') {
-            console.log(`[DEV OTP] Code pour ${utilisateur.email}: ${code}`)
-          }
-          await EmailSender.getInstance().sendOtpCode(utilisateur.email, code)
-        } catch (err) {
-          console.error('Erreur envoi OTP inscription:', err)
-        }
-
         return res.status(201).json({
-          otpRequired: true,
-          email: utilisateur.email,
-          maskedEmail: masquerEmail(utilisateur.email),
-          mode: 'inscription'
+          otpRequired: false,
+          token: signToken(utilisateur)
         })
       })
       .catch((error) => {

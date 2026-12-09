@@ -139,19 +139,20 @@ describe('AuthController.login', () => {
     expect(res.json).toHaveBeenCalledWith({ message: 'Identifiants incorrects' })
   })
 
-  it('retourne 200 et exige OTP si identifiants valides', async () => {
+  it('retourne 200 avec un jeton si identifiants valides', async () => {
     const req = mockRequest({ body: { email: 'test@test.com', motDePasse: 'correct' } })
     const res = mockResponse()
     ;(Utilisateur.findOne as jest.Mock).mockResolvedValue({ id: 1, motDePasse: 'hashed', email: 'test@test.com', identifiant: 'user1', role: 'apprenant' })
     ;(bcrypt.compareSync as jest.Mock).mockReturnValue(true)
+    const jwt = require('jsonwebtoken')
+    ;(jwt.sign as jest.Mock).mockReturnValue('mocked-token')
 
     await AuthController.login(req, res)
 
     expect(res.status).toHaveBeenCalledWith(200)
     expect(res.json).toHaveBeenCalledWith({
-      otpRequired: true,
-      email: 'test@test.com',
-      maskedEmail: 't***t@test.com',
+      otpRequired: false,
+      token: 'mocked-token',
     })
   })
 
@@ -204,6 +205,7 @@ describe('AuthController.register', () => {
   it('crée un utilisateur et retourne 201', async () => {
     const req = mockRequest({ body: { identifiant: 'user.test', email: 'new@test.com', nom: 'Test', prenoms: 'User', motDePasse: 'pass123', contact: '123456' } })
     const res = mockResponse()
+    ;(jwt.sign as jest.Mock).mockReturnValue('mocked-token')
     ;(Utilisateur.findOne as jest.Mock).mockImplementation(({ where }: any) => {
       return Reflect.ownKeys(where).some((key) => typeof key === 'symbol') ? { id: 2 } : null
     })
@@ -215,10 +217,8 @@ describe('AuthController.register', () => {
     expect(Utilisateur.findOne).toHaveBeenCalledTimes(2)
     expect(res.status).toHaveBeenCalledWith(201)
     expect(res.json).toHaveBeenCalledWith({
-      otpRequired: true,
-      email: 'new@test.com',
-      maskedEmail: 'n***w@test.com',
-      mode: 'inscription',
+      otpRequired: false,
+      token: 'mocked-token',
     })
   })
 

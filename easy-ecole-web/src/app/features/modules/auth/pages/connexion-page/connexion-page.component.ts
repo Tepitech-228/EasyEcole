@@ -56,13 +56,14 @@ export class ConnexionPageComponent implements OnInit {
                     {
                         next: (res) => {
                             this.disableButton = false
-                            if (res.otpRequired) {
-                                this.router.navigate(['/auth/otp'], {
-                                    queryParams: { email: res.email, maskedEmail: res.maskedEmail, mode: 'connexion' }
-                                })
-                            } else {
+                            if (res.token) {
                                 this.localStorageService.set(LocalStorageService.AUTH_TOKEN, res.token)
                                 location.reload()
+                            } else {
+                                this.error = true
+                                setTimeout(() => {
+                                    this.error = false
+                                }, 3000)
                             }
                         },
                         error: (err) => {
