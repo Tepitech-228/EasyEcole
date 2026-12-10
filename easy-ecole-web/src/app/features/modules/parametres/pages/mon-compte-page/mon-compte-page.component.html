@@ -286,6 +286,63 @@
                 </form>
             </section>
 
+            <section *ngIf="passkeySupported" class="card" aria-labelledby="passkeys-title">
+                <header class="card__head">
+                    <span class="card__icon card__icon--teal material-symbols-outlined" aria-hidden="true">fingerprint</span>
+                    <div>
+                        <h2 id="passkeys-title" class="card__title">Passkeys</h2>
+                        <p class="card__desc">
+                            Connectez-vous avec l’empreinte, la reconnaissance faciale ou le verrouillage de votre appareil.
+                        </p>
+                    </div>
+                </header>
+                <div class="card__body">
+                    <p *ngIf="passkeys.length === 0" class="field__hint">
+                        Aucune passkey n’est encore enregistrée pour ce compte.
+                    </p>
+                    <ul *ngIf="passkeys.length > 0" class="passkey-list">
+                        <li *ngFor="let passkey of passkeys" class="passkey-list__item">
+                            <div>
+                                <strong>{{ libelleTypePasskey(passkey.deviceType) }}</strong>
+                                <span class="field__hint">
+                                    Ajoutée le {{ passkey.createdAt | date:'mediumDate' }}
+                                </span>
+                            </div>
+                            <button type="button" class="passkey-remove"
+                                [disabled]="passkeyBusy"
+                                (click)="preparerSuppressionPasskey(passkey.id)">
+                                Supprimer
+                            </button>
+                        </li>
+                    </ul>
+
+                    <p *ngIf="passkeyMessage" class="passkey-message" role="status">{{ passkeyMessage }}</p>
+
+                    <div *ngIf="passkeyAction !== null" class="passkey-confirm">
+                        <label class="field__label" for="passkey-password">
+                            Mot de passe actuel pour confirmer
+                        </label>
+                        <input id="passkey-password" class="passkey-password" type="password"
+                            [(ngModel)]="passkeyPassword" [ngModelOptions]="{standalone: true}"
+                            autocomplete="current-password">
+                        <div class="passkey-confirm__actions">
+                            <button type="button" class="passkey-secondary" (click)="annulerActionPasskey()"
+                                [disabled]="passkeyBusy">Annuler</button>
+                            <button type="button" class="passkey-primary" (click)="confirmerActionPasskey()"
+                                [disabled]="passkeyBusy || !passkeyPassword">
+                                {{ passkeyBusy ? 'Veuillez patienter…' : passkeyAction === 'register' ? 'Continuer' : 'Confirmer la suppression' }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div *ngIf="passkeyAction === null" class="passkey-confirm__actions">
+                        <button type="button" class="passkey-primary" (click)="preparerAjoutPasskey()">
+                            Ajouter une passkey
+                        </button>
+                    </div>
+                </div>
+            </section>
+
         </div>
     </div>
 </div>

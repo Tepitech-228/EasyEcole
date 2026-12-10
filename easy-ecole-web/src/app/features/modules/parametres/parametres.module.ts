@@ -18,7 +18,7 @@ import { SauvegardesPageComponent } from './pages/sauvegardes-page/sauvegardes-p
 import { ModelesPageComponent } from './pages/modeles-page/modeles-page.component';
 import { ModeleEditPageComponent } from './pages/modele-edit-page/modele-edit-page.component';
 import { GestionPermissionsPageComponent } from './pages/gestion-permissions-page/gestion-permissions-page.component';
-import { ReactiveFormsModule } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 
 @NgModule({
   declarations: [
@@ -43,6 +43,7 @@ import { ReactiveFormsModule } from '@angular/forms';
     CommonModule,
     ParametresRoutingModule,
     SharedModule,
+    FormsModule,
     ReactiveFormsModule,
   ]
 })

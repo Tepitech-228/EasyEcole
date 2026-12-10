@@ -75,6 +75,8 @@ Dans Dokploy, onglet **Environment du projet** : saisir toutes les variables ci-
 | `DB_SSL` | `off` (communication interne au réseau Docker) |
 | `JWT_SECRET` | chaîne aléatoire forte (générer : `openssl rand -hex 64`) |
 | `CORS_ORIGIN` | `https://app.easyecole.com` (l'URL publique du frontend) |
+| `WEBAUTHN_ORIGIN` | `https://easyecole.esaecole.com` (origine HTTPS exacte, sans chemin) |
+| `WEBAUTHN_RP_ID` | `easyecole.esaecole.com` (nom d'hôte, sans protocole ni port) |
 | `PORT` | `3000` |
 | `HOST` | `0.0.0.0` |
 | `NODE_ENV` | `production` |
@@ -89,6 +91,9 @@ Dans Dokploy, onglet **Environment du projet** : saisir toutes les variables ci-
 | `ENCRYPTION_MASTER_KEY` | clé AES-256 (64 caractères hexadécimaux) pour le chiffrement des données sensibles ; obligatoire si des identifiants de terminaux Hikvision sont enregistrés |
 | `HIKVISION_POLLING_ENABLED` | mettre `false` sur les réplicas backend qui ne doivent pas interroger les terminaux Hikvision (garder une seule instance active) |
 | `SSL_KEY` / `SSL_CERT` | uniquement si certificat HTTPS propre (non requis : Dokploy gère Let's Encrypt) |
+Les comptes existants conservent leur mot de passe. Après le déploiement, ils peuvent
+ajouter une passkey depuis **Paramètres > Mon compte**.
+
 
 `ENCRYPTION_MASTER_KEY` et `HIKVISION_POLLING_ENABLED` sont transmis au conteneur backend par `docker-compose.yml`. Le polling est activé par défaut ; sur une instance secondaire, définir explicitement `HIKVISION_POLLING_ENABLED=false`.
 

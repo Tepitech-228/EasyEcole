@@ -491,6 +491,81 @@
   border-top: 1px solid var(--ee-line);
 }
 
+.passkey-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.passkey-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--ee-line);
+
+  strong,
+  .field__hint {
+    display: block;
+  }
+}
+
+.passkey-confirm {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.passkey-password {
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ee-line);
+  border-radius: 10px;
+  color: var(--ee-ink);
+}
+
+.passkey-confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+.passkey-primary,
+.passkey-secondary,
+.passkey-remove {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--ee-indigo);
+  border-radius: 10px;
+  background: var(--ee-indigo);
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: wait;
+    opacity: 0.6;
+  }
+}
+
+.passkey-secondary,
+.passkey-remove {
+  border-color: var(--ee-line);
+  background: #ffffff;
+  color: var(--ee-body);
+}
+
+.passkey-message {
+  margin: 0.8rem 0 0;
+  color: var(--ee-danger);
+}
+
 .mdp-note {
   display: flex;
   align-items: flex-start;

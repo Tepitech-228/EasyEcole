@@ -4,6 +4,8 @@ import { FormGroup, FormControl, Validators } from '@angular/forms';
 import { Utilisateur } from 'src/app/data/modules/auth/models/Utilisateur.model';
 import { AuthService } from 'src/app/data/modules/auth/services/auth.service';
 import { UtilisateurService } from 'src/app/data/modules/auth/services/utilisateur.service';
+import { startRegistration } from '@simplewebauthn/browser';
+import { PasskeySummary } from 'src/app/data/modules/auth/services/auth.service';
 
 @Component({
   selector: 'app-mon-compte-page',
@@ -41,6 +43,17 @@ export class MonComptePageComponent implements OnInit {
   chargementProfil: boolean = true
   savingIdentifiants: boolean = false
   savingMotDePasse: boolean = false
+  passkeys: PasskeySummary[] = []
+  passkeyAction: 'register' | number | null = null
+  passkeyPassword = ''
+  passkeyBusy = false
+  passkeyMessage = ''
+
+  get passkeySupported(): boolean {
+    return typeof window !== 'undefined'
+      && 'PublicKeyCredential' in window
+      && !!navigator.credentials
+  }
 
   /* Affichage/masquage des mots de passe. */
   showOldPassword: boolean = false
@@ -68,6 +81,92 @@ export class MonComptePageComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    if (this.passkeySupported) this.chargerPasskeys()
+  }
+
+  chargerPasskeys(): void {
+    this.authService.getPasskeys().subscribe({
+      next: response => this.passkeys = response.data || [],
+      error: error => {
+        console.error('Erreur lors du chargement des passkeys:', error)
+        this.passkeyMessage = 'Impossible de charger les passkeys enregistrées.'
+      },
+    })
+  }
+
+  preparerAjoutPasskey(): void {
+    this.passkeyAction = 'register'
+    this.passkeyPassword = ''
+    this.passkeyMessage = ''
+  }
+
+  preparerSuppressionPasskey(id: number): void {
+    this.passkeyAction = id
+    this.passkeyPassword = ''
+    this.passkeyMessage = ''
+  }
+
+  annulerActionPasskey(): void {
+    this.passkeyAction = null
+    this.passkeyPassword = ''
+    this.passkeyMessage = ''
+  }
+
+  confirmerActionPasskey(): void {
+    if (this.passkeyAction === null || !this.passkeyPassword || this.passkeyBusy) {
+      this.passkeyMessage = 'Saisissez votre mot de passe actuel pour confirmer.'
+      return
+    }
+
+    this.passkeyBusy = true
+    this.passkeyMessage = ''
+    if (typeof this.passkeyAction === 'number') {
+      const id = this.passkeyAction
+      this.authService.deletePasskey(id, this.passkeyPassword).subscribe({
+        next: () => {
+          this.passkeyBusy = false
+          this.annulerActionPasskey()
+          this.chargerPasskeys()
+        },
+        error: error => {
+          this.passkeyBusy = false
+          this.passkeyMessage = error?.error?.message || 'Impossible de supprimer cette passkey.'
+        },
+      })
+      return
+    }
+
+    this.authService.getPasskeyRegistrationOptions(this.passkeyPassword).subscribe({
+      next: async challenge => {
+        try {
+          const response = await startRegistration({ optionsJSON: challenge.options })
+          this.authService.verifyPasskeyRegistration(challenge.challengeId, response).subscribe({
+            next: () => {
+              this.passkeyBusy = false
+              this.annulerActionPasskey()
+              this.chargerPasskeys()
+            },
+            error: error => {
+              this.passkeyBusy = false
+              this.passkeyMessage = error?.error?.message || 'Impossible d’enregistrer cette passkey.'
+            },
+          })
+        } catch (error) {
+          this.passkeyBusy = false
+          this.passkeyMessage = error instanceof Error && error.name === 'NotAllowedError'
+            ? 'Création de la passkey annulée.'
+            : 'Impossible de créer une passkey sur cet appareil.'
+        }
+      },
+      error: error => {
+        this.passkeyBusy = false
+        this.passkeyMessage = error?.error?.message || 'Impossible de préparer la création de passkey.'
+      },
+    })
+  }
+
+  libelleTypePasskey(deviceType: string): string {
+    return deviceType === 'multiDevice' ? 'Synchronisée entre appareils' : 'Cet appareil uniquement'
   }
 
   /* ------------------------------------------------------------------ */

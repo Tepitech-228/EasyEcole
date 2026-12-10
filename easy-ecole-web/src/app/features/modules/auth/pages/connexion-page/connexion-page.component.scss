@@ -11,6 +11,33 @@ $danger: #ef4444;
     width: 100%;
 }
 
+.auth-passkey-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 2.75rem;
+    margin-top: 0.75rem;
+    border: 1px solid #1769aa;
+    border-radius: 10px;
+    background: #ffffff;
+    color: #1769aa;
+    font-size: 0.925rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+
+    &:hover:not(:disabled) {
+        background: #eff6ff;
+    }
+
+    &:disabled {
+        cursor: wait;
+        opacity: 0.6;
+    }
+}
+
 .auth-field {
     width: 100%;
 }

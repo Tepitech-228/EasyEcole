@@ -6,10 +6,28 @@ import { Utilisateur } from '../models/Utilisateur.model';
 import { Router } from '@angular/router';
 import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 import { Enseignant } from '../models/Enseignant.model';
+import {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+} from '@simplewebauthn/browser';
 
 export interface SiteUtilisateur {
   id: number;
   nom: string;
+}
+
+export interface PasskeyOptions<T> {
+  challengeId: string;
+  options: T;
+}
+
+export interface PasskeySummary {
+  id: number;
+  deviceType: string;
+  backedUp: boolean;
+  createdAt: string;
 }
 
 @Injectable({
@@ -26,6 +44,49 @@ export class AuthService {
 
   login(utilisateur: Utilisateur): Observable<any> {
     return this.httpClient.post(`${this.SERVICE_URL}/login`, utilisateur)
+  }
+
+  getPasskeyRegistrationOptions(motDePasse: string): Observable<PasskeyOptions<PublicKeyCredentialCreationOptionsJSON>> {
+    return this.httpClient.post<PasskeyOptions<PublicKeyCredentialCreationOptionsJSON>>(
+      `${this.SERVICE_URL}/passkeys/registration/options`,
+      { motDePasse },
+    );
+  }
+
+  verifyPasskeyRegistration(challengeId: string, response: RegistrationResponseJSON): Observable<{ success: boolean }> {
+    return this.httpClient.post<{ success: boolean }>(
+      `${this.SERVICE_URL}/passkeys/registration/verify`,
+      { challengeId, response },
+    );
+  }
+
+  getPasskeyAuthenticationOptions(): Observable<PasskeyOptions<PublicKeyCredentialRequestOptionsJSON>> {
+    return this.httpClient.post<PasskeyOptions<PublicKeyCredentialRequestOptionsJSON>>(
+      `${this.SERVICE_URL}/passkeys/authentication/options`,
+      {},
+    );
+  }
+
+  verifyPasskeyAuthentication(
+    challengeId: string,
+    response: AuthenticationResponseJSON,
+  ): Observable<{ token: string }> {
+    return this.httpClient.post<{ token: string }>(
+      `${this.SERVICE_URL}/passkeys/authentication/verify`,
+      { challengeId, response },
+    );
+  }
+
+  getPasskeys(): Observable<{ data: PasskeySummary[] }> {
+    return this.httpClient.get<{ data: PasskeySummary[] }>(`${this.SERVICE_URL}/passkeys`);
+  }
+
+  deletePasskey(id: number, motDePasse: string): Observable<{ success: boolean }> {
+    return this.httpClient.request<{ success: boolean }>(
+      'DELETE',
+      `${this.SERVICE_URL}/passkeys/${id}`,
+      { body: { motDePasse } },
+    );
   }
 
   getSitesMoi(role?: string): Observable<SiteUtilisateur[]> {

@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 import { Utilisateur } from 'src/app/data/modules/auth/models/Utilisateur.model';
 import { AuthService } from 'src/app/data/modules/auth/services/auth.service';
+import { startAuthentication } from '@simplewebauthn/browser';
 
 @Component({
     selector: 'app-connexion-page',
@@ -16,6 +17,13 @@ export class ConnexionPageComponent implements OnInit {
     error: boolean = false
     disableButton: boolean = false
     passwordVisible: boolean = false
+    passkeyError = ''
+
+    get passkeySupported(): boolean {
+        return typeof window !== 'undefined'
+            && 'PublicKeyCredential' in window
+            && !!navigator.credentials
+    }
 
     connexionForm: FormGroup = new FormGroup({
         usernameOrEmail: new FormControl(null, [Validators.required]),
@@ -77,5 +85,38 @@ export class ConnexionPageComponent implements OnInit {
                     }
                 )
         }
+    }
+
+    connexionAvecPasskey(): void {
+        if (!this.passkeySupported || this.disableButton) return
+
+        this.disableButton = true
+        this.passkeyError = ''
+        this.authService.getPasskeyAuthenticationOptions().subscribe({
+            next: async (challenge) => {
+                try {
+                    const response = await startAuthentication({ optionsJSON: challenge.options })
+                    this.authService.verifyPasskeyAuthentication(challenge.challengeId, response).subscribe({
+                        next: (result) => {
+                            this.localStorageService.set(LocalStorageService.AUTH_TOKEN, result.token)
+                            location.reload()
+                        },
+                        error: (err) => {
+                            this.disableButton = false
+                            this.passkeyError = err?.error?.message || 'Connexion par passkey impossible.'
+                        },
+                    })
+                } catch (error) {
+                    this.disableButton = false
+                    this.passkeyError = error instanceof Error && error.name === 'NotAllowedError'
+                        ? 'Connexion par passkey annulée.'
+                        : 'Connexion par passkey impossible sur cet appareil.'
+                }
+            },
+            error: (err) => {
+                this.disableButton = false
+                this.passkeyError = err?.error?.message || 'Connexion par passkey indisponible.'
+            },
+        })
     }
 }

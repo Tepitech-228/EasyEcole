@@ -2,9 +2,10 @@
     bottomText="Vous n'avez pas un compte?" bottomLinkText="Inscrivez-vous" bottomLink="../inscription">
 
     <!-- Message d'erreur : bannière intégrée à la carte (pas d'overlay plein écran) -->
-    <app-custom-alert class="w-full" [show]="error || emptyError" [inline]="true" title="Erreur">
+    <app-custom-alert class="w-full" [show]="error || emptyError || !!passkeyError" [inline]="true" title="Erreur">
         {{ emptyError ? 'Veuillez renseigner tous les champs.' : '' }}
         {{ error ? 'Identifiants de connexion incorrects.' : '' }}
+        {{ passkeyError }}
     </app-custom-alert>
 
     <form [formGroup]="connexionForm" class="auth-form" (ngSubmit)="connexion()" novalidate>
@@ -41,4 +42,10 @@
 
         <app-custom-button class="auth-submit" type="submit" text="Se connecter" [fullWidth]="true" [disabled]="disableButton" [loading]="disableButton"></app-custom-button>
     </form>
+
+    <button *ngIf="passkeySupported" type="button" class="auth-passkey-button"
+        [disabled]="disableButton" (click)="connexionAvecPasskey()">
+        <span class="material-symbols-outlined" aria-hidden="true">fingerprint</span>
+        {{ disableButton ? 'Vérification en cours…' : 'Se connecter avec une passkey' }}
+    </button>
 </app-auth-layout>

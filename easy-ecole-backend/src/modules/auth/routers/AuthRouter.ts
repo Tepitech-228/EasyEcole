@@ -66,6 +66,14 @@ const verifyOtpLimiter = rateLimit({
   message: { success: false, message: 'Trop de tentatives de vérification, réessayez dans 1 minute' }
 })
 
+const passkeyLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Trop de tentatives passkey, réessayez dans 15 minutes' },
+})
+
 const identifiantSuggestionsLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   // Une promotion entière peut s'inscrire derrière la même IP/NAT. Le quota
@@ -134,6 +142,12 @@ const upload = multer({
  */
 router
     .post('/login', [loginLimiter], AuthController.login)
+    .post('/passkeys/authentication/options', [passkeyLoginLimiter], AuthController.optionsAuthentificationPasskey)
+    .post('/passkeys/authentication/verify', [passkeyLoginLimiter], AuthController.verifierAuthentificationPasskey)
+    .get('/passkeys', [Authenticate], AuthController.listerPasskeys)
+    .post('/passkeys/registration/options', [Authenticate], AuthController.optionsEnregistrementPasskey)
+    .post('/passkeys/registration/verify', [Authenticate], AuthController.verifierEnregistrementPasskey)
+    .delete('/passkeys/:id', [Authenticate], AuthController.supprimerPasskey)
     .post('/register/identifiant-suggestions', [identifiantSuggestionsLimiter], AuthController.getIdentifiantSuggestions)
     /**
      * @openapi

@@ -13,6 +13,7 @@ import { Etablissement } from "../../etablissement/models/Etablissement";
 import { EnseignantBadgeService } from "../services/EnseignantBadgeService";
 import { PersonnelMatriculeService } from "../services/PersonnelMatriculeService";
 import { SiteUtilisateur } from "../models/SiteUtilisateur";
+import { PasskeyService } from "../services/PasskeyService";
 
 function masquerEmail(email: string): string {
   const [local, domaine] = email.split('@')
@@ -89,6 +90,103 @@ export default class AuthController {
       }
     } catch (error) {
       return res.status(500).json({ message: 'Erreur interne du serveur' });
+    }
+  }
+
+  static async optionsEnregistrementPasskey(req: Request, res: Response): Promise<Response> {
+    const utilisateurId = Number((req as any).utilisateurId);
+    const motDePasse = typeof req.body?.motDePasse === "string" ? req.body.motDePasse : "";
+    if (!motDePasse) {
+      return res.status(400).json({ message: "Saisissez votre mot de passe pour confirmer l'opération." });
+    }
+
+    try {
+      const utilisateur = await Utilisateur.findByPk(utilisateurId);
+      if (!utilisateur || !bcrypt.compareSync(motDePasse, utilisateur.motDePasse)) {
+        return res.status(401).json({ message: "Mot de passe incorrect." });
+      }
+      const result = await PasskeyService.optionsRegistration(utilisateur);
+      return res.status(200).json(result);
+    } catch (error) {
+      console.error("[PASSKEY][ENREGISTREMENT][OPTIONS]", error);
+      return res.status(500).json({ message: "Impossible de préparer l'enregistrement de la passkey." });
+    }
+  }
+
+  static async verifierEnregistrementPasskey(req: Request, res: Response): Promise<Response> {
+    const challengeId = typeof req.body?.challengeId === "string" ? req.body.challengeId : "";
+    const response = req.body?.response;
+    if (!challengeId || !response) {
+      return res.status(400).json({ message: "Réponse d'enregistrement de passkey incomplète." });
+    }
+
+    try {
+      await PasskeyService.verifierEnregistrement(challengeId, Number((req as any).utilisateurId), response);
+      return res.status(201).json({ success: true });
+    } catch (error) {
+      console.warn("[PASSKEY][ENREGISTREMENT][VERIFICATION]", error);
+      return res.status(400).json({
+        message: error instanceof Error ? error.message : "La passkey n'a pas pu être vérifiée.",
+      });
+    }
+  }
+
+  static async optionsAuthentificationPasskey(_req: Request, res: Response): Promise<Response> {
+    try {
+      const result = await PasskeyService.optionsAuthentification();
+      return res.status(200).json(result);
+    } catch (error) {
+      console.error("[PASSKEY][CONNEXION][OPTIONS]", error);
+      return res.status(500).json({ message: "Impossible de préparer la connexion par passkey." });
+    }
+  }
+
+  static async verifierAuthentificationPasskey(req: Request, res: Response): Promise<Response> {
+    const challengeId = typeof req.body?.challengeId === "string" ? req.body.challengeId : "";
+    const response = req.body?.response;
+    if (!challengeId || !response) {
+      return res.status(400).json({ message: "Réponse de connexion par passkey incomplète." });
+    }
+
+    try {
+      const result = await PasskeyService.verifierAuthentification(challengeId, response);
+      return res.status(200).json({ token: signToken(result.utilisateur) });
+    } catch (error) {
+      console.warn("[PASSKEY][CONNEXION][VERIFICATION]", error);
+      return res.status(401).json({ message: "Passkey non reconnue ou vérification échouée." });
+    }
+  }
+
+  static async listerPasskeys(req: Request, res: Response): Promise<Response> {
+    try {
+      const passkeys = await PasskeyService.lister(Number((req as any).utilisateurId));
+      return res.status(200).json({ data: passkeys });
+    } catch (error) {
+      console.error("[PASSKEY][LISTE]", error);
+      return res.status(500).json({ message: "Impossible de charger vos passkeys." });
+    }
+  }
+
+  static async supprimerPasskey(req: Request, res: Response): Promise<Response> {
+    const utilisateurId = Number((req as any).utilisateurId);
+    const passkeyId = Number(req.params.id);
+    const motDePasse = typeof req.body?.motDePasse === "string" ? req.body.motDePasse : "";
+    if (!Number.isSafeInteger(passkeyId) || passkeyId <= 0 || !motDePasse) {
+      return res.status(400).json({ message: "Passkey ou mot de passe manquant." });
+    }
+
+    try {
+      const utilisateur = await Utilisateur.findByPk(utilisateurId);
+      if (!utilisateur || !bcrypt.compareSync(motDePasse, utilisateur.motDePasse)) {
+        return res.status(401).json({ message: "Mot de passe incorrect." });
+      }
+      const deleted = await PasskeyService.supprimer(utilisateurId, passkeyId);
+      return deleted
+        ? res.status(200).json({ success: true })
+        : res.status(404).json({ message: "Passkey introuvable." });
+    } catch (error) {
+      console.error("[PASSKEY][SUPPRESSION]", error);
+      return res.status(500).json({ message: "Impossible de supprimer cette passkey." });
     }
   }
 
