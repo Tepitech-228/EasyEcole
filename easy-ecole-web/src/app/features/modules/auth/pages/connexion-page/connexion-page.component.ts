@@ -98,6 +98,21 @@ export class ConnexionPageComponent implements OnInit {
         this.passkeyError = ''
         this.authService.getPasskeyAuthenticationOptions().subscribe({
             next: async (challenge) => {
+                const rpId = challenge.options.rpId?.toLowerCase()
+                const hostname = window.location.hostname.toLowerCase()
+
+                if (!this.secureContext) {
+                    this.disableButton = false
+                    this.passkeyError = 'Cette adresse n’est pas reconnue comme sécurisée. Utilise le domaine HTTPS officiel.'
+                    return
+                }
+
+                if (rpId && hostname !== rpId && !hostname.endsWith(`.${rpId}`)) {
+                    this.disableButton = false
+                    this.passkeyError = `Cette passkey est liée au domaine ${rpId}. Ouvre le site avec ce nom de domaine, pas avec une adresse IP.`
+                    return
+                }
+
                 try {
                     const response = await startAuthentication({ optionsJSON: challenge.options })
                     this.authService.verifyPasskeyAuthentication(challenge.challengeId, response).subscribe({
@@ -112,12 +127,12 @@ export class ConnexionPageComponent implements OnInit {
                     })
                 } catch (error) {
                     this.disableButton = false
-                    if (error instanceof Error && error.name === 'NotAllowedError') {
-                        this.passkeyError = 'Connexion par passkey annulée.'
-                    } else if (!this.secureContext) {
-                        this.passkeyError = 'Le navigateur peut bloquer les passkeys sur une connexion non sécurisée.'
-                    } else if (!this.passkeySupported) {
+                    if (!this.passkeySupported) {
                         this.passkeyError = 'Ce navigateur ne prend pas en charge les passkeys.'
+                    } else if (error instanceof Error && error.name === 'NotAllowedError') {
+                        this.passkeyError = 'Aucune passkey utilisable trouvée pour ce site, ou demande annulée/expirée. Vérifie que la passkey est enregistrée sur ce compte et disponible sur cet appareil.'
+                    } else if (error instanceof Error && error.name === 'SecurityError') {
+                        this.passkeyError = 'Le domaine du site ne correspond pas au domaine enregistré pour cette passkey.'
                     } else {
                         this.passkeyError = 'Connexion par passkey impossible sur cet appareil.'
                     }
