@@ -43,7 +43,12 @@
         <app-custom-button class="auth-submit" type="submit" text="Se connecter" [fullWidth]="true" [disabled]="disableButton" [loading]="disableButton"></app-custom-button>
     </form>
 
-    <button *ngIf="passkeySupported" type="button" class="auth-passkey-button"
+    <p *ngIf="!secureContext" class="auth-passkey-warning" role="note">
+        Les passkeys nécessitent une adresse HTTPS avec un certificat valide.
+        Utilisez https://easyecole.esaecole.com.
+    </p>
+
+    <button type="button" class="auth-passkey-button"
         [disabled]="disableButton" (click)="connexionAvecPasskey()">
         <span class="material-symbols-outlined" aria-hidden="true">fingerprint</span>
         {{ disableButton ? 'Vérification en cours…' : 'Se connecter avec une passkey' }}

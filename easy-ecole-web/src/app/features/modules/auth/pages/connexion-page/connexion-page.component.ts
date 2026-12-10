@@ -19,8 +19,12 @@ export class ConnexionPageComponent implements OnInit {
     passwordVisible: boolean = false
     passkeyError = ''
 
+    get secureContext(): boolean {
+        return typeof window !== 'undefined' && window.isSecureContext
+    }
+
     get passkeySupported(): boolean {
-        return typeof window !== 'undefined'
+        return this.secureContext
             && 'PublicKeyCredential' in window
             && !!navigator.credentials
     }
@@ -88,7 +92,7 @@ export class ConnexionPageComponent implements OnInit {
     }
 
     connexionAvecPasskey(): void {
-        if (!this.passkeySupported || this.disableButton) return
+        if (this.disableButton) return
 
         this.disableButton = true
         this.passkeyError = ''
@@ -108,9 +112,15 @@ export class ConnexionPageComponent implements OnInit {
                     })
                 } catch (error) {
                     this.disableButton = false
-                    this.passkeyError = error instanceof Error && error.name === 'NotAllowedError'
-                        ? 'Connexion par passkey annulée.'
-                        : 'Connexion par passkey impossible sur cet appareil.'
+                    if (error instanceof Error && error.name === 'NotAllowedError') {
+                        this.passkeyError = 'Connexion par passkey annulée.'
+                    } else if (!this.secureContext) {
+                        this.passkeyError = 'Le navigateur peut bloquer les passkeys sur une connexion non sécurisée.'
+                    } else if (!this.passkeySupported) {
+                        this.passkeyError = 'Ce navigateur ne prend pas en charge les passkeys.'
+                    } else {
+                        this.passkeyError = 'Connexion par passkey impossible sur cet appareil.'
+                    }
                 }
             },
             error: (err) => {
