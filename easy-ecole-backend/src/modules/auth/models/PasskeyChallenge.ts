@@ -12,6 +12,8 @@ export class PasskeyChallenge extends Model<
   declare id: string;
   declare utilisateurId: ForeignKey<Utilisateur["id"]> | null;
   declare challenge: string;
+  declare origin: string | null;
+  declare rpId: string | null;
   declare purpose: PasskeyChallengePurpose;
   declare expiresAt: Date;
   declare createdAt: CreationOptional<Date>;
@@ -29,6 +31,14 @@ PasskeyChallenge.init({
   challenge: {
     type: DataTypes.STRING(255),
     allowNull: false,
+  },
+  origin: {
+    type: DataTypes.STRING(512),
+    allowNull: true,
+  },
+  rpId: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
   },
   purpose: {
     type: DataTypes.ENUM("registration", "authentication"),

@@ -10,6 +10,7 @@ export class PasskeyCredential extends Model<
   declare id: CreationOptional<number>;
   declare utilisateurId: ForeignKey<Utilisateur["id"]>;
   declare credentialId: string;
+  declare rpId: string | null;
   declare publicKey: Buffer;
   declare counter: number;
   declare transports: string | null;
@@ -32,6 +33,10 @@ PasskeyCredential.init({
     type: DataTypes.STRING(1024),
     allowNull: false,
     unique: true,
+  },
+  rpId: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
   },
   publicKey: {
     type: DataTypes.BLOB("long"),

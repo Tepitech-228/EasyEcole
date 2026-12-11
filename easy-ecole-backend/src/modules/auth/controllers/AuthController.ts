@@ -105,7 +105,7 @@ export default class AuthController {
       if (!utilisateur || !bcrypt.compareSync(motDePasse, utilisateur.motDePasse)) {
         return res.status(401).json({ message: "Mot de passe incorrect." });
       }
-      const result = await PasskeyService.optionsRegistration(utilisateur);
+      const result = await PasskeyService.optionsRegistration(utilisateur, req.get("origin") || "");
       return res.status(200).json(result);
     } catch (error) {
       console.error("[PASSKEY][ENREGISTREMENT][OPTIONS]", error);
@@ -121,7 +121,12 @@ export default class AuthController {
     }
 
     try {
-      await PasskeyService.verifierEnregistrement(challengeId, Number((req as any).utilisateurId), response);
+      await PasskeyService.verifierEnregistrement(
+        challengeId,
+        Number((req as any).utilisateurId),
+        response,
+        req.get("origin") || "",
+      );
       return res.status(201).json({ success: true });
     } catch (error) {
       console.warn("[PASSKEY][ENREGISTREMENT][VERIFICATION]", error);
@@ -131,9 +136,9 @@ export default class AuthController {
     }
   }
 
-  static async optionsAuthentificationPasskey(_req: Request, res: Response): Promise<Response> {
+  static async optionsAuthentificationPasskey(req: Request, res: Response): Promise<Response> {
     try {
-      const result = await PasskeyService.optionsAuthentification();
+      const result = await PasskeyService.optionsAuthentification(req.get("origin") || "");
       return res.status(200).json(result);
     } catch (error) {
       console.error("[PASSKEY][CONNEXION][OPTIONS]", error);
@@ -149,7 +154,11 @@ export default class AuthController {
     }
 
     try {
-      const result = await PasskeyService.verifierAuthentification(challengeId, response);
+      const result = await PasskeyService.verifierAuthentification(
+        challengeId,
+        response,
+        req.get("origin") || "",
+      );
       return res.status(200).json({ token: signToken(result.utilisateur) });
     } catch (error) {
       console.warn("[PASSKEY][CONNEXION][VERIFICATION]", error);
