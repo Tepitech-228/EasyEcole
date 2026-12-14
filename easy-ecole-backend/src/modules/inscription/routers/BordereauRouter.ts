@@ -1,9 +1,11 @@
 import express, { Request, Response } from "express"
 import multer from "multer"
 import path from "path"
+import os from "os"
 
 import BordereauController from "../controllers/BordereauController"
 import { AuthCabinetComptable } from "../../../core/middlewares/AuthCabinetComptable";
+import { AuthApprenant } from "../../../core/middlewares/AuthApprenant";
 import CheckPermission from "../../../core/middlewares/CheckPermission";
 import { Bordereau } from "../models/Bordereau";
 import { normaliserImages } from "../../../core/helpers/NormaliserImage";
@@ -62,9 +64,47 @@ const upload = multer({
     },
     limits: { fileSize: 20 * 1024 * 1024 },
 });
+const uploadOcrPreview = multer({
+    storage: multer.diskStorage({
+        destination: (_req, _file, cb) => cb(null, os.tmpdir()),
+        filename: (_req, file, cb) => {
+            const ext = path.extname(file.originalname) || '.pdf';
+            cb(null, `bordereau-preview-${require('crypto').randomBytes(16).toString('hex')}${ext}`);
+        },
+    }),
+    fileFilter: (_req, file, cb) => {
+        const ext = path.extname(file.originalname).toLowerCase();
+        if (['.pdf', '.jpg', '.jpeg', '.png', '.heic', '.heif'].includes(ext)) {
+            cb(null, true);
+        } else {
+            cb(new multer.MulterError(
+                'LIMIT_UNEXPECTED_FILE',
+                'Formats acceptés : PDF, JPG, JPEG, PNG ou HEIC (20 Mo maximum).'
+            ));
+        }
+    },
+    limits: { fileSize: 20 * 1024 * 1024 },
+});
+
+function fichiersBordereau(req: Request): Express.Multer.File[] {
+    const fichiers = (req as any).files?.fichier;
+    return Array.isArray(fichiers) ? fichiers as Express.Multer.File[] : [];
+}
+
+async function supprimerFichiersApercuBordereau(req: Request): Promise<void> {
+    for (const fichier of fichiersBordereau(req)) {
+        try {
+            await fs.unlink(fichier.path);
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+                console.error("[BORDEREAU][OCR] Échec du nettoyage du fichier temporaire:", error);
+            }
+        }
+    }
+}
 
 const validerJustificatifBordereau = async (req: Request, res: Response, next: express.NextFunction): Promise<void> => {
-    const fichiers = ((req as any).files?.fichier || []) as Express.Multer.File[];
+    const fichiers = fichiersBordereau(req);
     const fichier = fichiers[0];
     if (!fichier) return next();
 
@@ -105,6 +145,48 @@ const validerJustificatifBordereau = async (req: Request, res: Response, next: e
 const router = express.Router()
 
 router
+    .post('/verifier', [
+        AuthApprenant,
+        uploadOcrPreview.fields([{ name: 'fichier', maxCount: 1 }]),
+        normaliserImages({ dimensionMax: 2400, qualite: 88 }),
+        validerJustificatifBordereau,
+        async (req: Request, res: Response): Promise<Response> => {
+            const fichier = fichiersBordereau(req)[0];
+            if (!fichier) {
+                return res.status(400).json({ success: false, message: "Sélectionnez un bordereau à vérifier." });
+            }
+            try {
+                return res.status(200).json({
+                    success: true,
+                    extraction: (req as any).ocrBordereau || null,
+                });
+            } finally {
+                await supprimerFichiersApercuBordereau(req);
+            }
+        },
+    ])
+    .use('/verifier', async (
+        error: any,
+        req: Request,
+        res: Response,
+        next: express.NextFunction,
+    ): Promise<void | Response> => {
+        await supprimerFichiersApercuBordereau(req);
+        if (res.headersSent) {
+            return next(error);
+        }
+        if (error instanceof multer.MulterError) {
+            const message = error.code === 'LIMIT_FILE_SIZE'
+                ? "Le fichier dépasse la taille maximale autorisée (20 Mo)."
+                : error.message || "Le fichier du bordereau n’a pas pu être téléversé.";
+            return res.status(400).json({ success: false, message });
+        }
+        console.error("[BORDEREAU][OCR] Échec de la vérification temporaire:", error);
+        return res.status(500).json({
+            success: false,
+            message: "La vérification du bordereau a échoué. Veuillez réessayer.",
+        });
+    })
     /**
      * @openapi
      * /inscription/bordereaux:

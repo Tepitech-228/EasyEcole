@@ -38,4 +38,14 @@ describe("BordereauOcrValidationService", () => {
       expect.stringContaining("détails de l’opération"),
     ]));
   });
+
+  it("rejette un QR code seul qui ne contient pas les éléments visibles du reçu bancaire", () => {
+    const resultat = validerTexteBordereau("QR CODE DE PAIEMENT 001101010100111010010101");
+
+    expect(resultat.valide).toBe(false);
+    expect(resultat.motifs).toEqual(expect.arrayContaining([
+      expect.stringContaining("banque reconnue"),
+      expect.stringContaining("bordereau de versement"),
+    ]));
+  });
 });

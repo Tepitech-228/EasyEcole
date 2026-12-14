@@ -186,7 +186,8 @@
             </svg>
             Choisir
           </div>
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.heic,.heif" (change)="surDocument(d.id, $event)" />
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.heic,.heif"
+                 (change)="surDocument(d.id, $event)" [disabled]="estBordereau(d) && bordereauVerificationEnCours" />
         </div>
 
         <span *ngIf="nomDocument(d.id)" class="doc-filename">
@@ -201,6 +202,15 @@
         <span *ngIf="!nomDocument(d.id) && !documentsAReposer[d.id] && piecesServeur.get(d.id)" class="doc-filename">
           {{ piecesServeur.get(d.id) }} — déjà déposé ✓
         </span>
+        <p *ngIf="estBordereau(d) && bordereauVerificationEnCours" class="muted" role="status" aria-live="polite">
+          Vérification du reçu bancaire en cours…
+        </p>
+        <p *ngIf="estBordereau(d) && bordereauVerifie && !bordereauVerificationEnCours" class="text-success" role="status">
+          Reçu reconnu comme un bordereau bancaire conforme.
+        </p>
+        <p *ngIf="estBordereau(d) && bordereauVerificationErreur" class="text-danger" role="alert">
+          {{ bordereauVerificationErreur }}
+        </p>
       </div>
 
       <div class="wizard-actions mt-4">
