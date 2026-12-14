@@ -2118,7 +2118,16 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
 
   formatCurrency(value: number | undefined | null): string {
     if (value == null) return '—'
-    return new Intl.NumberFormat('fr-FR').format(value) + ' FCFA'
+    return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Math.round(value)) + ' FCFA'
+  }
+
+  montantPayeExigible(situation: PointageSituationFinanciere | null | undefined): number {
+    if (!situation) return 0
+    return Math.max(0, (situation.montantAttenduDate || 0) - (situation.montantExigibleImpayé || 0))
+  }
+
+  montantRestantExigible(situation: PointageSituationFinanciere | null | undefined): number {
+    return Math.max(0, situation?.montantExigibleImpayé || 0)
   }
 
   libelleMois(mois: string | undefined | null): string {

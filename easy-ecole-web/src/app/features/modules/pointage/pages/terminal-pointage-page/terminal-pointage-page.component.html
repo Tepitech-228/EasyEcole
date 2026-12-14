@@ -428,7 +428,26 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 </span>
               </div>
 
-              <div *ngIf="scannedUser.situationFinanciere.moisEnCours" class="pointage-finance-current"
+              <div *ngIf="scannedUser.situationFinanciere.modeCalcul === 'recouvrement'"
+                class="mt-3 rounded-xl p-4" style="background-color:#EFF6FF;border:1px solid #BFDBFE;">
+                <p class="font-bold mb-3" style="color:#1E3A8A;font-size:14px;">
+                  Recouvrement programmé — prise d’effet le {{ scannedUser.situationFinanciere.dateRecouvrement | date:'dd/MM/yyyy':'UTC' }}
+                </p>
+                <div class="pointage-finance-line">
+                  <span>Montant demandé</span>
+                  <strong>{{ formatCurrency(scannedUser.situationFinanciere.sommeGlobale) }}</strong>
+                </div>
+                <div class="pointage-finance-line">
+                  <span>Montant payé</span>
+                  <strong>{{ formatCurrency(scannedUser.situationFinanciere.montantPaye) }}</strong>
+                </div>
+                <div class="pointage-finance-line">
+                  <span>Reste à payer</span>
+                  <strong>{{ formatCurrency(scannedUser.situationFinanciere.resteAPayer) }}</strong>
+                </div>
+              </div>
+
+              <div *ngIf="scannedUser.situationFinanciere.modeCalcul !== 'recouvrement' && scannedUser.situationFinanciere.moisEnCours" class="pointage-finance-current"
                 [ngClass]="scannedUser.situationFinanciere.moisEnCours.estPaye ? 'is-paid' : (scannedUser.situationFinanciere.moisEnCours.statut === 'partiel' || scannedUser.situationFinanciere.moisEnCours.montantPaye > 0 ? 'is-partial' : 'is-unpaid')">
                 <p class="pointage-finance-current-title">Échéance du mois en cours (délai : le 5)</p>
                 <div class="pointage-finance-line">
@@ -443,7 +462,7 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 </div>
               </div>
 
-              <div *ngIf="scannedUser.situationFinanciere.echeancesInscription?.length || scannedUser.situationFinanciere.echeances?.length"
+              <div *ngIf="scannedUser.situationFinanciere.modeCalcul !== 'recouvrement' && (scannedUser.situationFinanciere.echeancesInscription?.length || scannedUser.situationFinanciere.echeances?.length)"
                 class="mt-3 overflow-x-auto rounded-lg" style="border:1px solid #E2E8F0;">
                 <table class="min-w-full text-sm">
                   <thead>
@@ -482,29 +501,29 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 </table>
               </div>
 
-              <div class="mt-4 rounded-xl p-4" style="background-color:#EFF6FF;border:1px solid #BFDBFE;">
+              <div *ngIf="scannedUser.situationFinanciere.modeCalcul !== 'recouvrement'" class="mt-4 rounded-xl p-4" style="background-color:#EFF6FF;border:1px solid #BFDBFE;">
                 <p class="font-bold mb-3" style="color:#1E3A8A;font-size:14px;letter-spacing:0.05em;">RÉCAPITULATIF</p>
                 <div class="flex items-start justify-between gap-4">
                   <div>
-                    <p class="font-semibold" style="color:#0F172A;font-size:13px;">MONTANT GLOBAL</p>
-                    <p style="color:#64748B;font-size:11px;">{{ formatCurrency(scannedUser.situationFinanciere.fraisInscriptionSession || 0) }} + {{ formatCurrency(scannedUser.situationFinanciere.fraisScolariteSession || 0) }}</p>
+                    <p class="font-semibold" style="color:#0F172A;font-size:13px;">MONTANT EXIGIBLE À CE JOUR</p>
+                    <p style="color:#64748B;font-size:11px;">Selon les échéances arrivées à leur date limite</p>
                   </div>
-                  <p class="font-bold text-right" style="color:#0F172A;font-size:14px;">{{ formatCurrency(scannedUser.situationFinanciere.sommeGlobale) }}</p>
+                  <p class="font-bold text-right" style="color:#0F172A;font-size:14px;">{{ formatCurrency(scannedUser.situationFinanciere.montantAttenduDate) }}</p>
                 </div>
                 <div class="flex items-start justify-between gap-4 mt-2">
-                  <p class="font-semibold" style="color:#0F172A;font-size:13px;">MONTANT PAYÉ</p>
-                  <p class="font-bold text-right" style="color:#166534;font-size:14px;">{{ formatCurrency(scannedUser.situationFinanciere.montantPaye) }}</p>
+                  <p class="font-semibold" style="color:#0F172A;font-size:13px;">DÉJÀ RÉGLÉ SUR LES ÉCHÉANCES DUES</p>
+                  <p class="font-bold text-right" style="color:#166534;font-size:14px;">{{ formatCurrency(montantPayeExigible(scannedUser.situationFinanciere)) }}</p>
                 </div>
                 <div style="border-top:1px solid #BFDBFE;margin:12px 0;"></div>
                 <div class="flex items-start justify-between gap-4">
                   <div>
-                    <p class="font-extrabold" style="color:#0F172A;font-size:13px;">RESTE</p>
-                    <p style="color:#64748B;font-size:11px;">{{ formatCurrency(scannedUser.situationFinanciere.sommeGlobale) }} - {{ formatCurrency(scannedUser.situationFinanciere.montantPaye) }}</p>
+                    <p class="font-extrabold" style="color:#0F172A;font-size:13px;">RESTE EXIGIBLE</p>
+                    <p style="color:#64748B;font-size:11px;">{{ formatCurrency(scannedUser.situationFinanciere.montantAttenduDate) }} - {{ formatCurrency(montantPayeExigible(scannedUser.situationFinanciere)) }}</p>
                   </div>
-                  <p class="text-right font-extrabold" style="color:#DC2626;font-size:16px;">{{ formatCurrency(scannedUser.situationFinanciere.resteAPayer) }}</p>
+                  <p class="text-right font-extrabold" style="color:#DC2626;font-size:16px;">{{ formatCurrency(montantRestantExigible(scannedUser.situationFinanciere)) }}</p>
                 </div>
               </div>
-              <p *ngIf="lignesSituationFinanciere(scannedUser.situationFinanciere).length > 0"
+              <p *ngIf="scannedUser.situationFinanciere.modeCalcul !== 'recouvrement' && lignesSituationFinanciere(scannedUser.situationFinanciere).length > 0"
                  class="text-center italic mt-3" style="color:#475569;font-size:12px;">
                 Vérification : {{ formatCurrency(totalPayeLignesSituation(scannedUser.situationFinanciere)) }} = {{ formatCurrency(scannedUser.situationFinanciere.montantPaye) }}
               </p>
@@ -836,7 +855,25 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 {{ libelleStatutFinancierDernierPointage }}
               </span>
             </div>
-            <div *ngIf="situation.echeancesInscription?.length || situation.echeances?.length"
+            <div *ngIf="situation.modeCalcul === 'recouvrement'"
+              class="mt-3 rounded-xl p-4" style="background-color:#EFF6FF;border:1px solid #BFDBFE;">
+              <p class="font-bold mb-3" style="color:#1E3A8A;font-size:14px;">
+                Recouvrement programmé — prise d’effet le {{ situation.dateRecouvrement | date:'dd/MM/yyyy':'UTC' }}
+              </p>
+              <div class="pointage-finance-line">
+                <span>Montant demandé</span>
+                <strong>{{ formatCurrency(situation.sommeGlobale) }}</strong>
+              </div>
+              <div class="pointage-finance-line">
+                <span>Montant payé</span>
+                <strong>{{ formatCurrency(situation.montantPaye) }}</strong>
+              </div>
+              <div class="pointage-finance-line">
+                <span>Reste à payer</span>
+                <strong>{{ formatCurrency(situation.resteAPayer) }}</strong>
+              </div>
+            </div>
+            <div *ngIf="situation.modeCalcul !== 'recouvrement' && (situation.echeancesInscription?.length || situation.echeances?.length)"
               class="mt-3 overflow-x-auto rounded-lg" style="border:1px solid #E2E8F0;">
               <table class="min-w-full text-sm">
                 <thead>
@@ -875,29 +912,29 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
               </table>
             </div>
 
-            <div class="mt-4 rounded-xl p-4" style="background-color:#EFF6FF;border:1px solid #BFDBFE;">
+            <div *ngIf="situation.modeCalcul !== 'recouvrement'" class="mt-4 rounded-xl p-4" style="background-color:#EFF6FF;border:1px solid #BFDBFE;">
               <p class="font-bold mb-3" style="color:#1E3A8A;font-size:14px;letter-spacing:0.05em;">RÉCAPITULATIF</p>
               <div class="flex items-start justify-between gap-4">
                 <div>
-                  <p class="font-semibold" style="color:#0F172A;font-size:13px;">MONTANT GLOBAL</p>
-                  <p style="color:#64748B;font-size:11px;">{{ formatCurrency(situation.fraisInscriptionSession || 0) }} + {{ formatCurrency(situation.fraisScolariteSession || 0) }}</p>
+                  <p class="font-semibold" style="color:#0F172A;font-size:13px;">MONTANT EXIGIBLE À CE JOUR</p>
+                  <p style="color:#64748B;font-size:11px;">Selon les échéances arrivées à leur date limite</p>
                 </div>
-                <p class="font-bold text-right" style="color:#0F172A;font-size:14px;">{{ formatCurrency(situation.sommeGlobale) }}</p>
+                <p class="font-bold text-right" style="color:#0F172A;font-size:14px;">{{ formatCurrency(situation.montantAttenduDate) }}</p>
               </div>
               <div class="flex items-start justify-between gap-4 mt-2">
-                <p class="font-semibold" style="color:#0F172A;font-size:13px;">MONTANT PAYÉ</p>
-                <p class="font-bold text-right" style="color:#166534;font-size:14px;">{{ formatCurrency(situation.montantPaye) }}</p>
+                <p class="font-semibold" style="color:#0F172A;font-size:13px;">DÉJÀ RÉGLÉ SUR LES ÉCHÉANCES DUES</p>
+                <p class="font-bold text-right" style="color:#166534;font-size:14px;">{{ formatCurrency(montantPayeExigible(situation)) }}</p>
               </div>
               <div style="border-top:1px solid #BFDBFE;margin:12px 0;"></div>
               <div class="flex items-start justify-between gap-4">
                 <div>
-                  <p class="font-extrabold" style="color:#0F172A;font-size:13px;">RESTE</p>
-                  <p style="color:#64748B;font-size:11px;">{{ formatCurrency(situation.sommeGlobale) }} - {{ formatCurrency(situation.montantPaye) }}</p>
+                  <p class="font-extrabold" style="color:#0F172A;font-size:13px;">RESTE EXIGIBLE</p>
+                  <p style="color:#64748B;font-size:11px;">{{ formatCurrency(situation.montantAttenduDate) }} - {{ formatCurrency(montantPayeExigible(situation)) }}</p>
                 </div>
-                <p class="text-right font-extrabold" style="color:#DC2626;font-size:16px;">{{ formatCurrency(situation.resteAPayer) }}</p>
+                <p class="text-right font-extrabold" style="color:#DC2626;font-size:16px;">{{ formatCurrency(montantRestantExigible(situation)) }}</p>
               </div>
             </div>
-            <p *ngIf="lignesSituationFinanciere(situation).length > 0"
+            <p *ngIf="situation.modeCalcul !== 'recouvrement' && lignesSituationFinanciere(situation).length > 0"
                class="text-center italic mt-3" style="color:#475569;font-size:12px;">
               Vérification : {{ formatCurrency(totalPayeLignesSituation(situation)) }} = {{ formatCurrency(situation.montantPaye) }}
             </p>

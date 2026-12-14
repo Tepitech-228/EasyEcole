@@ -38,4 +38,6 @@ export interface PointageSituationFinanciere {
   moisEnCours: PointageEcheanceFinanciere | null;
   echeancesInscription?: PointageEcheanceFinanciere[];
   echeances: PointageEcheanceFinanciere[];
+  modeCalcul?: 'echeancier' | 'recouvrement';
+  dateRecouvrement?: string;
 }

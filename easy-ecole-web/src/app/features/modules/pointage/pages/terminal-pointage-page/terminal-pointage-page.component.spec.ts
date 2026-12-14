@@ -134,6 +134,13 @@ describe('TerminalPointagePageComponent', () => {
     expect(fixture.nativeElement.querySelector('.pointage-state-card--solde')).not.toBeNull();
   });
 
+  it('formats FCFA amounts without decimal fractions', () => {
+    const formatted = fixture.componentInstance.formatCurrency(44999.9);
+
+    expect(formatted.replace(/\D/g, '')).toBe('45000');
+    expect(formatted).not.toMatch(/[.,]\d/);
+  });
+
   it('fills the entire scanned student card with the financial status color', () => {
     const component = fixture.componentInstance as any;
     const cases = [

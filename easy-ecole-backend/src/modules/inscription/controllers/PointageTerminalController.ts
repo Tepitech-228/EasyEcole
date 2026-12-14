@@ -553,11 +553,9 @@ export default class PointageTerminalController {
                 if (!dossierEtudiant) {
                     motifRefus = "Aucun dossier d’inscription actif pour cet étudiant.";
                 } else {
-                    situationFinanciere = SituationFinanciereService.calculer(dossierEtudiant);
+                    const situation = SituationFinanciereService.calculer(dossierEtudiant);
                     const paiement = await VerificationPaiementService.verifierDossierAvecRecouvrement(dossierEtudiant);
-                    situationFinanciere.statutPointage = paiement.statut;
-                    situationFinanciere.messagePointage = paiement.message;
-                    situationFinanciere.estAJour = paiement.statut !== "rouge";
+                    situationFinanciere = SituationFinanciereService.appliquerResultatVerification(situation, paiement);
                     if (dossierEtudiant.statut === "suspendu" || dossierEtudiant.statut === "archive") {
                         motifRefus = paiement.message;
                     } else {
