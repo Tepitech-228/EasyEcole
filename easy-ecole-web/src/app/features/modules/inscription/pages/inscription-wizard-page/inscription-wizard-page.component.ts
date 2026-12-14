@@ -488,6 +488,7 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
           etablissementId: valeursActuelles.etablissementId
             || (demande?.etablissementId ? String(demande.etablissementId) : '')
         }
+        this.formaterNomPrenoms()
         this.siteIdConfirme = Number(this.infos.etablissementId) || null
         this.sauvegarder()
       },
@@ -495,6 +496,16 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
         this.errorMessage = 'Les données personnelles enregistrées n’ont pas pu être chargées pour le récapitulatif.'
       }
     })
+  }
+
+  formaterNomPrenoms(): void {
+    this.infos.nom = this.infos.nom.trim().toLocaleUpperCase('fr-FR')
+    this.infos.prenoms = this.infos.prenoms
+      .trim()
+      .toLocaleLowerCase('fr-FR')
+      .replace(/(^|[\s'-’])([a-zà-öø-ÿ])/gi, (_match, separator: string, letter: string) =>
+        separator + letter.toLocaleUpperCase('fr-FR'))
+    this.sauvegarder()
   }
 
   /**

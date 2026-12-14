@@ -261,12 +261,14 @@
 
     <div class="form-row">
       <div class="form-group">
-        <label>Nom</label>
-        <input class="form-control" [(ngModel)]="infos.nom" (ngModelChange)="sauvegarder()" />
+        <label>Nom (EN MAJUSCULES)</label>
+        <input class="form-control" [(ngModel)]="infos.nom" (ngModelChange)="sauvegarder()"
+               (blur)="formaterNomPrenoms()" autocomplete="family-name" />
       </div>
       <div class="form-group">
-        <label>Prénoms</label>
-        <input class="form-control" [(ngModel)]="infos.prenoms" (ngModelChange)="sauvegarder()" />
+        <label>Prénoms (Première lettre en majuscule)</label>
+        <input class="form-control" [(ngModel)]="infos.prenoms" (ngModelChange)="sauvegarder()"
+               (blur)="formaterNomPrenoms()" autocomplete="given-name" />
       </div>
       <div class="form-group">
         <label>Matricule étudiant *</label>
@@ -398,7 +400,7 @@
         </tr>
         <tr>
           <th>Nom complet</th>
-          <td>{{ infos.prenoms }} {{ infos.nom }}</td>
+          <td>{{ infos.nom }} {{ infos.prenoms }}</td>
         </tr>
         <tr><th>Matricule étudiant</th><td>{{ infos.matriculeEtudiant || '—' }}</td></tr>
         <tr>
