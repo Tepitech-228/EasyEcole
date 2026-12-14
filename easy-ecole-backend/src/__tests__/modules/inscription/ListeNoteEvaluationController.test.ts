@@ -189,6 +189,33 @@ describe('ListeNoteEvaluationController.createListeNoteEvaluation', () => {
     expect(res.status).toHaveBeenCalledWith(201);
   });
 
+  it('permet à un administrateur de créer une évaluation', async () => {
+    ListeNoteEvaluation.findOne.mockResolvedValue(null);
+    TypeNoteEvaluation.findByPk.mockResolvedValue({ categorie: 'examen', libelle: 'Examen' });
+    Cours.findByPk.mockResolvedValue({ id: 2, etablissementId: 3, enseignantId: 8 });
+    Ecue.findByPk.mockResolvedValue({ id: 4, coursId: 2, enseignantId: 9 });
+    const res = mockResponse();
+
+    await ListeNoteEvaluationController.createListeNoteEvaluation(mockRequest({
+      utilisateurRole: RolesUtilisateur.ADMIN,
+      etablissementId: 3,
+      body: {
+        typeNoteEvaluationId: 1,
+        coursId: 2,
+        ecueId: 4,
+        anneeAcademiqueId: 3,
+        date: '2026-10-03',
+      },
+    }), res);
+
+    const evaluation = ListeNoteEvaluation.mock.results[0].value;
+    expect(evaluation.ecueId).toBe(4);
+    expect(evaluation.statutGestion).toBe('brouillon');
+    expect(evaluation.datePublication).toBeNull();
+    expect(evaluation.save).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+  });
+
   it('permet à un enseignant affecté de créer et saisir un devoir ECUE', async () => {
     ListeNoteEvaluation.findOne.mockResolvedValue(null);
     TypeNoteEvaluation.findByPk.mockResolvedValue({ categorie: 'devoir', libelle: 'Devoir' });

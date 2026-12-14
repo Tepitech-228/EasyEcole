@@ -272,7 +272,7 @@ export default class NoteEvaluationController {
 
     static async upsert(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
+            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
                 return res.status(403).json({ success: false, message: "Accès refusé" });
             }
 
@@ -388,7 +388,7 @@ export default class NoteEvaluationController {
 
     static async bulkUpsert(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
+            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
                 return res.status(403).json({ success: false, message: "Accès refusé" });
             }
 
@@ -577,7 +577,7 @@ export default class NoteEvaluationController {
 
     static async delete(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
+            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
                 return res.status(403).json({ success: false, message: "Accès refusé" });
             }
 

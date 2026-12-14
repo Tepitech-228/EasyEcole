@@ -9,7 +9,6 @@ import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur"
 import ListeNoteEvaluationController from "../controllers/ListeNoteEvaluationController"
 import Authenticate from "../../../core/middlewares/Authenticate"
 import { AuthSuperviseurGeneral } from "../../../core/middlewares/AuthSuperviseurGeneral"
-import { AuthSecretariatGeneral } from "../../../core/middlewares/AuthSecretariatGeneral"
 
 const router = express.Router()
 
@@ -89,7 +88,7 @@ router
  *         description: Liste de notes créée
  */
     .post('/', ListeNoteEvaluationController.createListeNoteEvaluation)
-    .post('/:id/publier', [AuthSecretariatGeneral], ListeNoteEvaluationController.publier)
+    .post('/:id/publier', ListeNoteEvaluationController.publier)
     .post('/:id/bloquer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.bloquerSaisie)
     .post('/:id/debloquer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.debloquerSaisie)
     .post('/:id/cloturer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.cloturerDefinitivement)
@@ -141,7 +140,7 @@ router
  *       200:
  *         description: Liste de notes mise à jour
  */
-    .put('/:id', [AuthSecretariatGeneral], ListeNoteEvaluationController.updateListeNoteEvaluation)
+    .put('/:id', ListeNoteEvaluationController.updateListeNoteEvaluation)
 
 /**
  * @openapi
@@ -161,7 +160,7 @@ router
  *       200:
  *         description: Liste de notes supprimée
  */
-    .delete('/:id', [AuthSecretariatGeneral], ListeNoteEvaluationController.deleteListeNoteEvaluation)
+    .delete('/:id', ListeNoteEvaluationController.deleteListeNoteEvaluation)
 
 /**
  * @openapi

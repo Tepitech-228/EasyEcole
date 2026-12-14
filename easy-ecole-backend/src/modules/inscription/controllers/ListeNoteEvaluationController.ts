@@ -115,8 +115,9 @@ function estSuperviseur(req: Request): boolean {
     return req.utilisateurRole === RolesUtilisateur.SUPERVISEUR_GENERAL;
 }
 
-function estSecretariatGeneral(req: Request): boolean {
-    return req.utilisateurRole === RolesUtilisateur.INSTITUTION;
+function peutGererEvaluations(req: Request): boolean {
+    return req.utilisateurRole === RolesUtilisateur.INSTITUTION
+        || req.utilisateurRole === RolesUtilisateur.ADMIN;
 }
 
 function evaluationOuvertePourSaisie(evaluation: ListeNoteEvaluation): boolean {
@@ -296,8 +297,8 @@ export default class ListeNoteEvaluationController {
     static async createListeNoteEvaluation(req: Request, res: Response): Promise<Response> {
 
         const estEnseignant = req.utilisateurRole === RolesUtilisateur.ENSEIGNANT;
-        if (!estSecretariatGeneral(req) && !estEnseignant) {
-            return res.status(403).json({ success: false, message: "La création est réservée aux enseignants et au Secrétariat général" })
+        if (!peutGererEvaluations(req) && !estEnseignant) {
+            return res.status(403).json({ success: false, message: "La création est réservée aux enseignants, à l’administration et au Secrétariat général" })
         }
         if (estEnseignant && !req.etablissementId) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
@@ -383,7 +384,7 @@ export default class ListeNoteEvaluationController {
     }
 
     static async updateListeNoteEvaluation(req: Request, res: Response): Promise<Response> {
-        if (!estSecretariatGeneral(req)) return res.status(403).json({ success: false, message: "Modification réservée au Secrétariat général" });
+        if (!peutGererEvaluations(req)) return res.status(403).json({ success: false, message: "Modification réservée à l’administration et au Secrétariat général" });
         const listeNoteEvaluation = await ListeNoteEvaluation.findByPk(req.params.id);
         if (listeNoteEvaluation != null) {
             if (listeNoteEvaluation.statutGestion !== 'brouillon') {
@@ -421,7 +422,7 @@ export default class ListeNoteEvaluationController {
     }
 
     static async deleteListeNoteEvaluation(req: Request, res: Response): Promise<Response> {
-        if (!estSecretariatGeneral(req)) return res.status(403).json({ success: false, message: "Suppression réservée au Secrétariat général" });
+        if (!peutGererEvaluations(req)) return res.status(403).json({ success: false, message: "Suppression réservée à l’administration et au Secrétariat général" });
 
         let listeNoteEvaluation: ListeNoteEvaluation | null = await ListeNoteEvaluation.findOne({ where: { id: req.params.id } });
         if (listeNoteEvaluation) {
@@ -441,7 +442,7 @@ export default class ListeNoteEvaluationController {
     }
 
     static async publier(req: Request, res: Response): Promise<Response> {
-            if (!estSecretariatGeneral(req)) return res.status(403).json({ success: false, message: "Publication réservée au Secrétariat général" });
+            if (!peutGererEvaluations(req)) return res.status(403).json({ success: false, message: "Publication réservée à l’administration et au Secrétariat général" });
             try {
                 if (!Number.isSafeInteger(Number(req.params.id)) || Number(req.params.id) <= 0) {
                     return res.status(400).json({ success: false, message: "Identifiant d’évaluation invalide" });
