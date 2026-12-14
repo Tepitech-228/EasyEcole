@@ -23,6 +23,7 @@ const router = express.Router()
 router
     // Référentiel stable → cache Redis 300 s (liste)
     .get('/', [cache(300)], CoursController.getAllCours)
+    .get('/ecues-pour-evaluation', CoursController.getEcuesPourEvaluation)
 
 /**
  * @openapi

@@ -124,6 +124,48 @@ export default class CoursController {
         }
     }
 
+    static async getEcuesPourEvaluation(req: Request, res: Response): Promise<Response> {
+        if ((req as any).utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
+            return res.status(403).json({ success: false, message: "Cette liste est réservée aux enseignants." });
+        }
+
+        const utilisateurId = Number((req as any).utilisateurId);
+        const etablissementId = Number((req as any).etablissementId);
+        if (!Number.isSafeInteger(utilisateurId) || utilisateurId <= 0
+            || !Number.isSafeInteger(etablissementId) || etablissementId <= 0) {
+            return res.status(403).json({
+                success: false,
+                message: "Sélectionnez un site actif pour afficher vos ECUE.",
+            });
+        }
+
+        try {
+            const enseignant = await Enseignant.findOne({
+                where: { utilisateurId },
+                attributes: ["id"],
+            });
+            if (!enseignant) return res.status(200).json([]);
+
+            const ecues = await Ecue.findAll({
+                where: { enseignantId: enseignant.id },
+                include: [{
+                    association: Ecue.associations.cours,
+                    where: { etablissementId },
+                    required: true,
+                    attributes: [],
+                }],
+                order: [["libelle", "ASC"]],
+            });
+            return res.status(200).json(ecues);
+        } catch (error) {
+            console.error("[Cours] Impossible de charger les ECUE affectés à l’enseignant:", error);
+            return res.status(500).json({
+                success: false,
+                message: "Impossible de charger les ECUE disponibles pour créer une évaluation.",
+            });
+        }
+    }
+
     static async getCours(req: Request, res: Response): Promise<Response> {
         let options: FindOptions<InferAttributes<Cours>> = {}
         const etablissementId = Number((req as any).etablissementId);

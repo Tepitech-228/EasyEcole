@@ -17,28 +17,22 @@
     <form [formGroup]="evaluationForm" id="evaluationForm">
         <div class="grid grid-cols-6 md:gap-x-24 gap-x-0 gap-y-10 mb-8">
             <div class="md:col-span-4 col-span-full">
-                <label for="coursId" class="mb-2 block text-sm leading-6 text-gray-600">Cours</label>
-                <select id="coursId" formControlName="coursId" (change)="onCoursChange()"
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-                    <option value="" disabled>Sélectionner un cours</option>
-                    <option *ngFor="let c of cours" [value]="c.id">{{ c.code }} — {{ c.intitule }}</option>
-                </select>
-                <div *ngIf="evaluationForm.get('coursId')!.invalid && (evaluationForm.get('coursId')!.dirty || evaluationForm.get('coursId')!.touched)">
-                    <app-form-message *ngIf="evaluationForm.get('coursId')!.errors?.['required']"
-                        text="Veuillez sélectionner un cours"></app-form-message>
-                </div>
-            </div>
-            <div class="md:col-span-4 col-span-full">
                 <label for="ecueId" class="mb-2 block text-sm leading-6 text-gray-600">ECUE</label>
-                <select id="ecueId" formControlName="ecueId" [disabled]="!evaluationForm.get('coursId')!.value"
+                <select id="ecueId" formControlName="ecueId" [disabled]="ecuesLoading || !!ecuesErreur || !ecues.length"
                     class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
                     <option value="" disabled>Sélectionner un ECUE</option>
-                    <option *ngFor="let ecue of ecuesDisponibles" [value]="ecue.id">
+                    <option *ngFor="let ecue of ecues" [value]="ecue.id">
                         {{ ecue.code }} — {{ ecue.libelle }}
                     </option>
                 </select>
-                <p *ngIf="evaluationForm.get('coursId')!.value && !ecuesDisponibles.length"
-                    class="mt-1 text-xs text-amber-700">Aucun ECUE n’est associé à ce cours.</p>
+                <p *ngIf="ecuesLoading" class="mt-1 text-xs text-gray-500" role="status">Chargement des ECUE…</p>
+                <p *ngIf="ecuesErreur" class="mt-1 text-xs text-red-700" role="alert">{{ ecuesErreur }}</p>
+                <p *ngIf="!ecuesLoading && !ecuesErreur && !ecues.length" class="mt-1 text-xs text-amber-700" role="status">
+                    <ng-container *ngIf="rolesValue.isEnseignant; else aucunEcueDisponible">
+                        Aucun ECUE ne vous est affecté sur le site actif.
+                    </ng-container>
+                    <ng-template #aucunEcueDisponible>Aucun ECUE n’est disponible.</ng-template>
+                </p>
                 <div *ngIf="evaluationForm.get('ecueId')!.invalid && (evaluationForm.get('ecueId')!.dirty || evaluationForm.get('ecueId')!.touched)">
                     <app-form-message *ngIf="evaluationForm.get('ecueId')!.errors?.['required']"
                         text="Veuillez sélectionner un ECUE"></app-form-message>

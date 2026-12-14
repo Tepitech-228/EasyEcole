@@ -5,6 +5,7 @@ import { environment } from 'src/environments/environment';
 import { Enseignant } from '../../auth/models/Enseignant.model';
 import { Cours } from '../models/Cours.model';
 import { CoursParticipant } from '../models/CoursParticipant.model';
+import { Ecue } from '../models/Ecue.model';
 
 export interface CoursGetAllParams {
   page?: number;
@@ -42,6 +43,10 @@ export class CoursService {
     if (parcoursId) params = params.set('parcoursId', parcoursId);
     if (etablissementId) params = params.set('etablissementId', etablissementId);
     return this.httpClient.get<Cours[]>(this.SERVICE_URL, { params });
+  }
+
+  getEcuesPourEvaluation(): Observable<Ecue[]> {
+    return this.httpClient.get<Ecue[]>(`${this.SERVICE_URL}/ecues-pour-evaluation`);
   }
 
   getAllPaginated(params?: CoursGetAllParams): Observable<PaginatedResponse<Cours>> {
