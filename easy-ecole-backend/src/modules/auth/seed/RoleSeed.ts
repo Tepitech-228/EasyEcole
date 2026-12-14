@@ -98,7 +98,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
         'menu.finances.bordereaux', 'menu.finances.validation-bordereaux', 'menu.finances.impayes',
         'menu.reporting', 'menu.reporting.paiements',
         'menu.parametres', 'menu.parametres.mon-profil', 'menu.parametres.mon-compte',
-        'action.inscription.bordereau.valider',
+        'action.inscription.bordereau.valider', 'action.inscription.bordereau.affectation',
         'action.inscription.echeance.generer', 'action.inscription.echeance.modifier',
         'action.finances.paiement.enregistrer', 'action.finances.paiement.annuler',
         'action.finances.comptabilite.consulter',
@@ -250,20 +250,20 @@ export class RoleSeed {
                     ? 0
                     : await RolePermission.count({ where: { roleId: role.id } });
                 const synchroniserPermissionsRecouvrement = roleData.nom === 'ESA Compta' && existingPermissionCount > 0;
-                const synchroniserPermissionAuditBordereau = roleData.nom === 'Comptable' && existingPermissionCount > 0;
+                const synchroniserPermissionsAuditBordereau = roleData.nom === 'Comptable' && existingPermissionCount > 0;
                 const synchroniserPermissionReaffectation = roleData.nom === 'Superviseur Général' && existingPermissionCount > 0;
                 const synchroniserAffectationsEcue = (roleData.nom === 'Directeur' || roleData.nom === 'Superviseur Général') && existingPermissionCount > 0;
                 if (
                     existingPermissionCount > 0
                     && roleData.nom !== 'Surveillant'
                     && !synchroniserPermissionsRecouvrement
-                    && !synchroniserPermissionAuditBordereau
+                    && !synchroniserPermissionsAuditBordereau
                     && !synchroniserPermissionReaffectation
                     && !synchroniserAffectationsEcue
                 ) continue;
 
-                const permissionKeys = synchroniserPermissionAuditBordereau
-                    ? ['action.inscription.bordereau.valider']
+                const permissionKeys = synchroniserPermissionsAuditBordereau
+                    ? ['action.inscription.bordereau.valider', 'action.inscription.bordereau.affectation']
                     : roleData.nom === 'Superviseur Général' && existingPermissionCount > 0
                     ? ['action.inscription.cursus.modifier', 'menu.cours.affectations-ecue', 'action.inscription.ecue.modifier']
                     : roleData.nom === 'Directeur' && existingPermissionCount > 0

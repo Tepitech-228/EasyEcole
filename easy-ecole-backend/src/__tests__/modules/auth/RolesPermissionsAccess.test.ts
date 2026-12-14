@@ -26,8 +26,15 @@ describe('ROLE_PERMISSIONS d’administration', () => {
     ]))
   })
 
-  it('accorde au rôle Comptable le droit d’authentifier les bordereaux', () => {
-    expect(ROLE_PERMISSIONS['Comptable']).toContain('action.inscription.bordereau.valider')
+  it('accorde au rôle Comptable les droits de prise en charge et validation des bordereaux', () => {
+    expect(ROLE_PERMISSIONS['Comptable']).toEqual(expect.arrayContaining([
+      'action.inscription.bordereau.affectation',
+      'action.inscription.bordereau.valider',
+    ]))
+    expect(REF_ROLE_PERMISSIONS).toContainEqual({
+      roleNom: 'Comptable',
+      permissionKey: 'action.inscription.bordereau.affectation',
+    })
     expect(REF_ROLE_PERMISSIONS).toContainEqual({
       roleNom: 'Comptable',
       permissionKey: 'action.inscription.bordereau.valider',
