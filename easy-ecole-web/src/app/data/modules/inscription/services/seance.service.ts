@@ -70,4 +70,42 @@ export class SeanceService {
   getRetardsEnseignants(): Observable<any[]> {
     return this.httpClient.get<any[]>(`${this.SERVICE_URL}/retards-enseignants`)
   }
+
+  getApprobations(etablissementId?: number): Observable<{
+    success: boolean;
+    data: EmploiDuTempsApprobation[];
+    apercu: Seance[];
+  }> {
+    let params = new HttpParams()
+    if (etablissementId) params = params.set('etablissementId', String(etablissementId))
+    return this.httpClient.get<{
+      success: boolean;
+      data: EmploiDuTempsApprobation[];
+      apercu: Seance[];
+    }>(`${this.SERVICE_URL}/approbations`, { params })
+  }
+
+  soumettreEmploiDuTemps(etablissementId?: number): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/approbations`, { etablissementId })
+  }
+
+  approuverEmploiDuTemps(id: number, etablissementId?: number): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/approbations/${id}/approuver`, { etablissementId })
+  }
+
+  demanderCorrectionEmploiDuTemps(id: number, commentaire: string, etablissementId?: number): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/approbations/${id}/correction`, { commentaire, etablissementId })
+  }
+}
+
+export interface EmploiDuTempsApprobation {
+  id: number;
+  etablissementId: number;
+  statut: 'en_attente' | 'a_corriger' | 'publie' | 'obsolet';
+  soumisPar: number;
+  soumisLe: string;
+  traitePar: number | null;
+  traiteLe: string | null;
+  commentaire: string | null;
+  publieLe: string | null;
 }

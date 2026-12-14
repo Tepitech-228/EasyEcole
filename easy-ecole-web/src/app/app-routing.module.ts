@@ -156,6 +156,13 @@ const routes: Routes = [
         canLoad: [AuthGuard]
       },
 
+      // Espace direction
+      {
+        path: 'direction',
+        loadChildren: () => import('./features/modules/direction/direction.module').then(m => m.DirectionModule),
+        canLoad: [AuthGuard]
+      },
+
       // Module "Communication"
       {
         path: 'communication',

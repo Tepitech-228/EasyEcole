@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { createHash } from "crypto";
 import { CountOptions, FindOptions, InferAttributes, Op, literal, fn, col } from "sequelize";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { JoursSemaine } from "../../../core/enums/JoursSemaine";
@@ -23,9 +24,11 @@ import { Apprenant } from "../../auth/models/Apprenant";
 import { ParentEnfant } from "../../parent/models/ParentEnfant";
 import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
 import { SeancePointage } from "../models/SeancePointage";
+import { ApprobationEmploiDuTemps } from "../models/ApprobationEmploiDuTemps";
 import { Etablissement } from "../../etablissement/models/Etablissement";
 import { getSurveillantSiteId } from "../../../core/helpers/SurveillantSiteScope";
 import { normaliserHeureDebut } from "../services/SeancePointageRulesService";
+import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 
 function dateIso(value: unknown): string {
     return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
@@ -88,6 +91,236 @@ export default class SeanceController {
             attributes: ['id'],
         });
         return affectation ? etablissementId : null;
+    }
+
+    private static async chargerEmpreintePlanning(etablissementId: number, transaction?: any): Promise<{ empreinte: string; nombreSeances: number }> {
+        const seances = await Seance.findAll({
+            where: { etablissementId },
+            attributes: [
+                'id', 'titre', 'jourSemaine', 'salle', 'dateDebut', 'dateFin', 'heureDebut', 'heureFin',
+                'description', 'coursId', 'enseignantId', 'salleDeClasseId', 'regime', 'creneauId',
+                'classeGroupeId', 'niveauEtudeId', 'parcoursId', 'anneeAcademiqueId', 'semestreAcademiqueId'
+            ],
+            order: [['id', 'ASC']],
+            transaction,
+            ...(transaction ? { lock: transaction.LOCK.UPDATE } : {}),
+        });
+        const date = (value: unknown): string => value instanceof Date
+            ? value.toISOString().slice(0, 10)
+            : String(value ?? '').slice(0, 10);
+        const heure = (value: unknown): string => String(value ?? '').slice(0, 8);
+        const contenu = seances.map(seance => ({
+            id: Number(seance.id),
+            titre: seance.titre ?? null,
+            jourSemaine: seance.jourSemaine,
+            salle: seance.salle,
+            dateDebut: date(seance.dateDebut),
+            dateFin: date(seance.dateFin),
+            heureDebut: heure(seance.heureDebut),
+            heureFin: heure(seance.heureFin),
+            description: seance.description ?? null,
+            coursId: Number(seance.coursId),
+            enseignantId: Number(seance.enseignantId),
+            salleDeClasseId: seance.salleDeClasseId ?? null,
+            regime: seance.regime ?? null,
+            creneauId: seance.creneauId ?? null,
+            classeGroupeId: seance.classeGroupeId ?? null,
+            niveauEtudeId: seance.niveauEtudeId ?? null,
+            parcoursId: seance.parcoursId ?? null,
+            anneeAcademiqueId: seance.anneeAcademiqueId ?? null,
+            semestreAcademiqueId: seance.semestreAcademiqueId ?? null,
+        }));
+        return {
+            empreinte: createHash('sha256').update(JSON.stringify(contenu)).digest('hex'),
+            nombreSeances: seances.length,
+        };
+    }
+
+    static async getApprobationsEmploiDuTemps(req: Request, res: Response): Promise<Response> {
+        const role = req.utilisateurRole;
+        if (![RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL].includes(role as RolesUtilisateur)) {
+            return res.status(403).json({ success: false, message: "Accès réservé à la direction et au pilotage pédagogique" });
+        }
+        try {
+            const etablissementId = await SeanceController.sitePlanningId(req, req.query.etablissementId);
+            if (etablissementId === null) {
+                return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
+            }
+            const approbations = await ApprobationEmploiDuTemps.findAll({
+                where: { etablissementId },
+                order: [['id', 'DESC']],
+                limit: 50,
+            });
+            const courante = approbations[0];
+            if (courante?.statut === 'en_attente') {
+                const { empreinte } = await SeanceController.chargerEmpreintePlanning(etablissementId);
+                if (empreinte !== courante.empreintePlanning) {
+                    await courante.update({
+                        statut: 'obsolet',
+                        commentaire: "Le planning a été modifié après sa soumission.",
+                    });
+                    courante.statut = 'obsolet';
+                    courante.commentaire = "Le planning a été modifié après sa soumission.";
+                }
+            }
+            const apercu = courante?.statut === 'en_attente'
+                ? await Seance.findAll({
+                    where: { etablissementId },
+                    include: [
+                        { association: Seance.associations.cours },
+                        { association: Seance.associations.enseignant, include: [Enseignant.associations.utilisateur] },
+                        { association: Seance.associations.salleDeClasse, required: false },
+                    ],
+                    order: [['dateDebut', 'ASC'], ['heureDebut', 'ASC']],
+                })
+                : [];
+            return res.status(200).json({ success: true, data: approbations, apercu });
+        } catch (error) {
+            console.error("[Seance] Impossible de charger les approbations d'emploi du temps", error);
+            return res.status(500).json({ success: false, message: "Impossible de charger le suivi des approbations" });
+        }
+    }
+
+    static async soumettreEmploiDuTemps(req: Request, res: Response): Promise<Response> {
+        if (!SeanceController.peutGererPlanning(req)) {
+            return res.status(403).json({ success: false, message: "Soumission réservée au superviseur général ou à l'administrateur" });
+        }
+        try {
+            const etablissementId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
+            if (etablissementId === null) {
+                return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
+            }
+            const { empreinte, nombreSeances } = await SeanceController.chargerEmpreintePlanning(etablissementId);
+            if (nombreSeances === 0) {
+                return res.status(409).json({ success: false, message: "Ajoutez au moins une séance avant de soumettre l'emploi du temps." });
+            }
+            const derniere = await ApprobationEmploiDuTemps.findOne({
+                where: { etablissementId },
+                order: [['id', 'DESC']],
+            });
+            if (derniere?.statut === 'en_attente' && derniere.empreintePlanning === empreinte) {
+                return res.status(409).json({ success: false, message: "Cet emploi du temps est déjà en attente d'approbation." });
+            }
+            if (derniere?.statut === 'en_attente') {
+                await derniere.update({ statut: 'obsolet', commentaire: "Le planning a été modifié après sa soumission." });
+            }
+            const approbation = await ApprobationEmploiDuTemps.create({
+                etablissementId,
+                statut: 'en_attente',
+                empreintePlanning: empreinte,
+                soumisPar: Number(req.utilisateurId),
+                soumisLe: new Date(),
+                traitePar: null,
+                traiteLe: null,
+                commentaire: null,
+                publieLe: null,
+            });
+            return res.status(201).json({ success: true, data: approbation, nombreSeances });
+        } catch (error) {
+            console.error("[Seance] Impossible de soumettre l'emploi du temps", error);
+            return res.status(500).json({ success: false, message: "Impossible de soumettre l'emploi du temps à la direction" });
+        }
+    }
+
+    static async approuverEmploiDuTemps(req: Request, res: Response): Promise<Response> {
+        if (req.utilisateurRole !== RolesUtilisateur.INSTITUTION) {
+            return res.status(403).json({ success: false, message: "Seul le Directeur peut approuver et publier l'emploi du temps" });
+        }
+        try {
+            const etablissementId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
+            if (etablissementId === null) {
+                return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
+            }
+            const result = await DatabaseConnection.getInstance().sequelize.transaction(async transaction => {
+                const approbation = await ApprobationEmploiDuTemps.findByPk(req.params.id, {
+                    transaction,
+                    lock: transaction.LOCK.UPDATE,
+                });
+                if (!approbation || Number(approbation.etablissementId) !== etablissementId) {
+                    return { status: 404 as const, body: { success: false, message: "Demande d'approbation introuvable." } };
+                }
+                if (approbation.statut !== 'en_attente') {
+                    return { status: 409 as const, body: { success: false, message: "Cette demande n'est plus en attente d'approbation." } };
+                }
+                const { empreinte, nombreSeances } = await SeanceController.chargerEmpreintePlanning(etablissementId, transaction);
+                if (nombreSeances === 0 || empreinte !== approbation.empreintePlanning) {
+                    await approbation.update({
+                        statut: 'obsolet',
+                        commentaire: "Le planning a changé depuis sa soumission. Il doit être soumis de nouveau.",
+                    }, { transaction });
+                    return { status: 409 as const, body: { success: false, message: "Le planning a changé depuis sa soumission. Soumettez-le de nouveau." } };
+                }
+                const maintenant = new Date();
+                await Seance.update({ publieeLe: maintenant }, { where: { etablissementId }, transaction });
+                await approbation.update({
+                    statut: 'publie',
+                    traitePar: Number(req.utilisateurId),
+                    traiteLe: maintenant,
+                    commentaire: null,
+                    publieLe: maintenant,
+                }, { transaction });
+                return { status: 200 as const, approbationId: approbation.id };
+            });
+            if ('body' in result) return res.status(result.status).json(result.body);
+            let notifications: { enseignantsNotifies: number; etudiantsNotifies: number; parentsNotifies: number } | null = null;
+            let avertissement: string | undefined;
+            try {
+                notifications = await SeanceController.notifierPublicationEmploiDuTemps(etablissementId);
+            } catch (error) {
+                console.error("[Seance] L'emploi du temps est publié, mais les notifications n'ont pas toutes été envoyées", error);
+                avertissement = "L'emploi du temps est publié, mais une partie des notifications n'a pas pu être envoyée.";
+            }
+            return res.status(200).json({
+                success: true,
+                message: "Emploi du temps approuvé et publié automatiquement.",
+                approbationId: result.approbationId,
+                notifications,
+                avertissement,
+            });
+        } catch (error) {
+            console.error("[Seance] Impossible d'approuver l'emploi du temps", error);
+            return res.status(500).json({ success: false, message: "Impossible d'approuver et publier l'emploi du temps" });
+        }
+    }
+
+    static async demanderCorrectionEmploiDuTemps(req: Request, res: Response): Promise<Response> {
+        if (req.utilisateurRole !== RolesUtilisateur.INSTITUTION) {
+            return res.status(403).json({ success: false, message: "Seul le Directeur peut demander une correction" });
+        }
+        const commentaire = String(req.body.commentaire || '').trim();
+        if (!commentaire || commentaire.length > 1000) {
+            return res.status(400).json({ success: false, message: "Un commentaire de correction (1 à 1000 caractères) est requis." });
+        }
+        try {
+            const etablissementId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
+            if (etablissementId === null) {
+                return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
+            }
+            const result = await DatabaseConnection.getInstance().sequelize.transaction(async transaction => {
+                const approbation = await ApprobationEmploiDuTemps.findByPk(req.params.id, {
+                    transaction,
+                    lock: transaction.LOCK.UPDATE,
+                });
+                if (!approbation || Number(approbation.etablissementId) !== etablissementId) {
+                    return { status: 404 as const, body: { success: false, message: "Demande d'approbation introuvable." } };
+                }
+                if (approbation.statut !== 'en_attente') {
+                    return { status: 409 as const, body: { success: false, message: "Cette demande n'est plus en attente de décision." } };
+                }
+                await approbation.update({
+                    statut: 'a_corriger',
+                    traitePar: Number(req.utilisateurId),
+                    traiteLe: new Date(),
+                    commentaire,
+                }, { transaction });
+                return { status: 200 as const };
+            });
+            if ('body' in result) return res.status(result.status).json(result.body);
+            return res.status(200).json({ success: true });
+        } catch (error) {
+            console.error("[Seance] Impossible d'enregistrer la demande de correction", error);
+            return res.status(500).json({ success: false, message: "Impossible d'enregistrer la demande de correction" });
+        }
     }
 
     private static async scopeApprenantSeances(utilisateurId: number): Promise<any> {
@@ -846,13 +1079,8 @@ export default class SeanceController {
         seance.semestreAcademiqueId = req.body.semestreAcademiqueId ?? null
 
         await seance.save()
-            .then((seance) => {
-                return res.status(201).send(seance);
-            })
-            .catch((error) => {
-                return res.status(400).json({ success: false, error: error });
-            });
-
+            .then((seance) => res.status(201).send(seance))
+            .catch((error) => res.status(400).json({ success: false, error }));
         return null
     }
 
@@ -965,14 +1193,13 @@ export default class SeanceController {
         const seanceWhere: any = { id: req.params.id, etablissementId };
         let seance: Seance | null = await Seance.findOne({ where: seanceWhere });
         if (seance) {
-            await seance.destroy()
-                .then(() => {
-                    return res.status(200).json({ success: true, message: "Seance supprimée" });
-                })
-                .catch((error) => {
-                    console.error('Erreur', error);
-                    return res.status(500).json({ success: false, message: 'Erreur interne' });
-                });
+            try {
+                await seance.destroy();
+                return res.status(200).json({ success: true, message: "Séance supprimée" });
+            } catch (error) {
+                console.error("[Seance] Impossible de supprimer la séance", error);
+                return res.status(500).json({ success: false, message: "La séance n'a pas pu être supprimée." });
+            }
         }
         else {
             return res.status(404).json({ success: false, message: "Seance non trouvée" });
@@ -1006,129 +1233,126 @@ export default class SeanceController {
     }
 
     static async publierEmploiDuTemps(req: Request, res: Response): Promise<Response> {
-        if (!SeanceController.peutGererPlanning(req)) {
-            return res.status(403).json({ success: false, message: "Réservé au superviseur général ou à l'administrateur" });
-        }
+        return res.status(409).json({
+            success: false,
+            message: "La publication est automatique après approbation du Directeur. Soumettez d'abord l'emploi du temps à la validation.",
+        });
+    }
 
-        try {
-            const etablissementId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
-            if (etablissementId === null) {
-                return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
-            }
-            const where = { etablissementId };
-            const seances = await Seance.findAll({
-                where,
-                include: [
-                    { association: Seance.associations.cours },
-                    { association: Seance.associations.enseignant, include: [Enseignant.associations.utilisateur] }
-                ]
-            });
-            await Seance.update({ publieeLe: new Date() }, { where });
+    private static async notifierPublicationEmploiDuTemps(etablissementId: number): Promise<{
+        enseignantsNotifies: number;
+        etudiantsNotifies: number;
+        parentsNotifies: number;
+    }> {
+        const seances = await Seance.findAll({
+            where: { etablissementId },
+            include: [
+                { association: Seance.associations.cours },
+                { association: Seance.associations.enseignant, include: [Enseignant.associations.utilisateur] }
+            ]
+        });
+        const enseignantsNotifications: {
+            id: number;
+            nom: string;
+            email: string;
+            nbSeances: number;
+            seances: Seance[];
+        }[] = [];
+        const etudiantsNotifications: { id: number; nom: string; nbSeances: number }[] = [];
 
-            const enseignantsNotifications: {
-                id: number;
-                nom: string;
-                email: string;
-                nbSeances: number;
-                seances: Seance[];
-            }[] = [];
-            const etudiantsNotifications: { id: number; nom: string; nbSeances: number }[] = [];
-
-            for (const seance of seances) {
-                const enseignant = (seance as any).enseignant;
-                const utilisateur = enseignant?.utilisateur;
-                if (utilisateur?.id) {
-                    let notificationEnseignant = enseignantsNotifications.find(item => item.id === utilisateur.id);
-                    if (!notificationEnseignant) {
-                        notificationEnseignant = {
-                            id: utilisateur.id,
-                            nom: `${utilisateur.prenoms || ''} ${utilisateur.nom || ''}`.trim(),
-                            email: utilisateur.email || '',
-                            nbSeances: 0,
-                            seances: [],
-                        };
-                        enseignantsNotifications.push(notificationEnseignant);
-                    }
-                    notificationEnseignant.nbSeances++;
-                    notificationEnseignant.seances.push(seance);
+        for (const seance of seances) {
+            const enseignant = (seance as any).enseignant;
+            const utilisateur = enseignant?.utilisateur;
+            if (utilisateur?.id) {
+                let notificationEnseignant = enseignantsNotifications.find(item => item.id === utilisateur.id);
+                if (!notificationEnseignant) {
+                    notificationEnseignant = {
+                        id: utilisateur.id,
+                        nom: `${utilisateur.prenoms || ''} ${utilisateur.nom || ''}`.trim(),
+                        email: utilisateur.email || '',
+                        nbSeances: 0,
+                        seances: [],
+                    };
+                    enseignantsNotifications.push(notificationEnseignant);
                 }
+                notificationEnseignant.nbSeances++;
+                notificationEnseignant.seances.push(seance);
+            }
 
-                const cours = (seance as any).cours;
-                const classeId = Number(seance.classeGroupeId ?? cours?.classeId);
-                if (classeId) {
-                    const cursusList = await CursusApprenant.findAll({
-                        where: { classeId },
-                        include: [{ association: CursusApprenant.associations.utilisateur }]
-                    });
-                    for (const cursus of cursusList) {
-                        const user = (cursus as any).utilisateur;
-                        if (user?.id) {
-                            const existing = etudiantsNotifications.find(e => e.id === user.id);
-                            if (existing) {
-                                existing.nbSeances++;
-                            } else {
-                                etudiantsNotifications.push({
-                                    id: user.id,
-                                    nom: `${user.prenoms} ${user.nom}`,
-                                    nbSeances: 1
-                                });
-                            }
+            const cours = (seance as any).cours;
+            const classeId = Number(seance.classeGroupeId ?? cours?.classeId);
+            if (classeId) {
+                const cursusList = await CursusApprenant.findAll({
+                    where: { classeId },
+                    include: [{ association: CursusApprenant.associations.utilisateur }]
+                });
+                for (const cursus of cursusList) {
+                    const user = (cursus as any).utilisateur;
+                    if (user?.id) {
+                        const existing = etudiantsNotifications.find(e => e.id === user.id);
+                        if (existing) {
+                            existing.nbSeances++;
+                        } else {
+                            etudiantsNotifications.push({
+                                id: user.id,
+                                nom: `${user.prenoms} ${user.nom}`,
+                                nbSeances: 1
+                            });
                         }
                     }
                 }
             }
-
-            const enseignantIds = enseignantsNotifications.map(e => e.id);
-            const etudiantIds = etudiantsNotifications.map(e => e.id);
-            const apprenants = await Apprenant.findAll({ where: { utilisateurId: { [Op.in]: etudiantIds } }, attributes: ['id', 'utilisateurId'] });
-            const parents = apprenants.length
-                ? await ParentEnfant.findAll({ where: { apprenantId: { [Op.in]: apprenants.map(a => a.id) } }, attributes: ['parentUtilisateurId'] })
-                : [];
-            const parentIds = Array.from(new Set(parents.map(parent => Number(parent.parentUtilisateurId))));
-
-            if (enseignantIds.length > 0) {
-                await NotificationHelper.envoyerNotificationMultiples(
-                    enseignantIds,
-                    'edt_publie',
-                    'Emploi du temps publié',
-                    `Votre emploi du temps a été mis à jour. ${enseignantsNotifications.length > 0 ? `Vous avez ${enseignantsNotifications.find(e => enseignantIds.includes(e.id))?.nbSeances || 0} séance(s).` : ''}`,
-                    false
-                );
-            }
-            for (const enseignant of enseignantsNotifications) {
-                await SeanceController.notifierEnseignantParEmail(enseignant);
-            }
-
-            if (etudiantIds.length > 0) {
-                await NotificationHelper.envoyerNotificationMultiples(
-                    etudiantIds,
-                    'edt_publie',
-                    'Emploi du temps publié',
-                    `Votre emploi du temps a été mis à jour. Consultez-le dans la rubrique Cours.`,
-                    false
-                );
-            }
-
-            if (parentIds.length > 0) {
-                await NotificationHelper.envoyerNotificationMultiples(
-                    parentIds,
-                    'edt_publie',
-                    'Emploi du temps publié',
-                    'L’emploi du temps de votre enfant a été publié ou mis à jour. Consultez son planning.',
-                    false
-                );
-            }
-
-            return res.status(200).json({
-                success: true,
-                message: 'Emploi du temps publié avec succès',
-                enseignantsNotifies: enseignantIds.length,
-                etudiantsNotifies: etudiantIds.length,
-                parentsNotifies: parentIds.length
-            });
-        } catch (error) {
-            return res.status(500).json({ success: false, error });
         }
+
+        const enseignantIds = enseignantsNotifications.map(e => e.id);
+        const etudiantIds = etudiantsNotifications.map(e => e.id);
+        const apprenants = await Apprenant.findAll({
+            where: { utilisateurId: { [Op.in]: etudiantIds } },
+            attributes: ['id', 'utilisateurId']
+        });
+        const parents = apprenants.length
+            ? await ParentEnfant.findAll({
+                where: { apprenantId: { [Op.in]: apprenants.map(a => a.id) } },
+                attributes: ['parentUtilisateurId']
+            })
+            : [];
+        const parentIds = Array.from(new Set(parents.map(parent => Number(parent.parentUtilisateurId))));
+
+        if (enseignantIds.length > 0) {
+            await NotificationHelper.envoyerNotificationMultiples(
+                enseignantIds,
+                'edt_publie',
+                'Emploi du temps publié',
+                `Votre emploi du temps a été mis à jour. ${enseignantsNotifications.find(e => enseignantIds.includes(e.id))?.nbSeances || 0} séance(s).`,
+                false
+            );
+        }
+        for (const enseignant of enseignantsNotifications) {
+            await SeanceController.notifierEnseignantParEmail(enseignant);
+        }
+        if (etudiantIds.length > 0) {
+            await NotificationHelper.envoyerNotificationMultiples(
+                etudiantIds,
+                'edt_publie',
+                'Emploi du temps publié',
+                "Votre emploi du temps a été mis à jour. Consultez-le dans la rubrique Cours.",
+                false
+            );
+        }
+        if (parentIds.length > 0) {
+            await NotificationHelper.envoyerNotificationMultiples(
+                parentIds,
+                'edt_publie',
+                'Emploi du temps publié',
+                "L’emploi du temps de votre enfant a été publié ou mis à jour. Consultez son planning.",
+                false
+            );
+        }
+        return {
+            enseignantsNotifies: enseignantIds.length,
+            etudiantsNotifies: etudiantIds.length,
+            parentsNotifies: parentIds.length,
+        };
     }
 
     private static async notifierEnseignantParEmail(enseignant: {

@@ -20,7 +20,6 @@ import { Classe } from 'src/app/data/modules/inscription/models/Classe.model';
 import { SalleDeClasse } from 'src/app/data/modules/inscription/models/SalleDeClasse.model';
 import { SalleDeClasseService } from 'src/app/data/modules/inscription/services/salle-de-classe.service';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
-import { NotificationService } from 'src/app/data/modules/elearning/services/notification.service';
 import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 import { saveAs } from 'file-saver';
 
@@ -85,9 +84,10 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   conflitModeCreation: boolean = false
   forceSave: boolean = false
 
-  publierLoading: boolean = false
-  showPublierSuccess: boolean = false
-  publierMessage: string = ''
+  soumissionLoading: boolean = false
+  showSoumissionMessage: boolean = false
+  soumissionReussie: boolean = false
+  soumissionMessage: string = ''
 
   // Import
   showImportPreview: boolean = false
@@ -145,7 +145,6 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     private authService: AuthService,
     private classeService: ClasseService,
     private salleDeClasseService: SalleDeClasseService,
-    private notificationService: NotificationService,
   ) {
     super()
     this.calendarOptions = {
@@ -860,21 +859,23 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     }
   }
 
-  publierEmploiDuTemps(): void {
-    this.publierLoading = true;
-    this.showPublierSuccess = false;
-    this.notificationService.publierEmploiDuTemps(this.siteCiblePlanningId).subscribe({
+  soumettreEmploiDuTemps(): void {
+    this.soumissionLoading = true;
+    this.showSoumissionMessage = false;
+    this.seanceService.soumettreEmploiDuTemps(this.siteCiblePlanningId).subscribe({
       next: (res) => {
-        this.publierLoading = false;
-        this.showPublierSuccess = true;
-        this.publierMessage = `Emploi du temps publié ! ${res.enseignantsNotifies} enseignant(s) et ${res.etudiantsNotifies} étudiant(s) notifié(s).`;
-        setTimeout(() => this.showPublierSuccess = false, 5000);
+        this.soumissionLoading = false;
+        this.showSoumissionMessage = true;
+        this.soumissionReussie = true;
+        this.soumissionMessage = res.message || "Emploi du temps soumis à l’approbation du Directeur.";
+        setTimeout(() => this.showSoumissionMessage = false, 5000);
       },
       error: (err) => {
-        this.publierLoading = false;
-        this.showPublierSuccess = true;
-        this.publierMessage = 'Erreur lors de la publication.';
-        setTimeout(() => this.showPublierSuccess = false, 5000);
+        this.soumissionLoading = false;
+        this.showSoumissionMessage = true;
+        this.soumissionReussie = false;
+        this.soumissionMessage = err.error?.message || "L'emploi du temps n'a pas pu être soumis à la direction.";
+        setTimeout(() => this.showSoumissionMessage = false, 5000);
       }
     });
   }
