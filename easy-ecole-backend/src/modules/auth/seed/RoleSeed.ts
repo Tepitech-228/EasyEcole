@@ -285,6 +285,11 @@ export class RoleSeed {
                 if (permissionKeys.length > 0) {
                     const permissions = await Permission.findAll({ where: { key: permissionKeys } });
                     for (const perm of permissions) {
+                        if (synchroniserPermissionsAuditBordereau) {
+                            await RolePermission.restore({
+                                where: { roleId: role.id, permissionId: perm.id },
+                            });
+                        }
                         await RolePermission.findOrCreate({
                             where: { roleId: role.id, permissionId: perm.id },
                             defaults: { roleId: role.id, permissionId: perm.id }

@@ -1,8 +1,11 @@
-import { ROLE_PERMISSIONS } from '../../../modules/auth/seed/RoleSeed'
+import { ROLE_PERMISSIONS, RoleSeed } from '../../../modules/auth/seed/RoleSeed'
 import { REF_ROLE_PERMISSIONS } from '../../../core/data/reference-data'
 import { MENU_CONFIG } from '../../../modules/menu/menu.config'
 import { RolesUtilisateur } from '../../../core/enums/RolesUtilisateur'
 import { getInstitutionAdministrativeMenuGrants } from '../../../modules/menu/administrativeMenuGrants'
+import { Permission } from '../../../modules/auth/models/Permission'
+import { Role } from '../../../modules/auth/models/Role'
+import { RolePermission } from '../../../modules/auth/models/RolePermission'
 
 describe('ROLE_PERMISSIONS d’administration', () => {
   it('ne propose pas le pôle Stockage des fichiers dans le menu des profils', () => {
@@ -39,6 +42,37 @@ describe('ROLE_PERMISSIONS d’administration', () => {
       roleNom: 'Comptable',
       permissionKey: 'action.inscription.bordereau.valider',
     })
+  })
+
+  it('restaure les droits d’audit supprimés du rôle Comptable au démarrage', async () => {
+    const role = Role.build({ nom: 'Comptable' })
+    role.id = '1'
+    jest.spyOn(Role, 'findOrCreate').mockResolvedValue([role, false])
+    jest.spyOn(RolePermission, 'count').mockResolvedValue(1)
+    jest.spyOn(Permission, 'findAll').mockImplementation(async options => {
+      if (!options?.where) return []
+      const where = options.where as { key: string[] }
+      return where.key.map(key => ({
+        id: key,
+        key,
+        libelle: key,
+        module: 'Inscription',
+        type: 'action',
+        parentKey: null,
+      } as Permission))
+    })
+    const restore = jest.spyOn(RolePermission, 'restore').mockResolvedValue(undefined)
+    jest.spyOn(RolePermission, 'findOrCreate').mockResolvedValue([{} as RolePermission, false])
+
+    await RoleSeed.init()
+
+    expect(restore).toHaveBeenCalledWith({
+      where: { roleId: '1', permissionId: 'action.inscription.bordereau.affectation' },
+    })
+    expect(restore).toHaveBeenCalledWith({
+      where: { roleId: '1', permissionId: 'action.inscription.bordereau.valider' },
+    })
+    jest.restoreAllMocks()
   })
 
   it('donne au rôle Institution accès aux pôles Évaluation et Santé sans outrepasser les restrictions', () => {
