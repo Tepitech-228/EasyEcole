@@ -67,6 +67,9 @@ export class Bordereau extends Model<InferAttributes<Bordereau>, InferCreationAt
   declare quitusId: CreationOptional<ForeignKey<Quitus['id']>>
   declare typeOperationId: CreationOptional<ForeignKey<TypeOperationBordereau['id']> | null>
   declare numeroBordereau: CreationOptional<string | null>
+  declare ocrNumeroBordereau: CreationOptional<string | null>
+  declare ocrDatePaiement: CreationOptional<string | null>
+  declare ocrMontant: CreationOptional<number | null>
   declare numeroSequence: CreationOptional<number>
   declare moyenPaiement: CreationOptional<'virement' | 'especes' | 'mobile_money' | 'cheque' | 'autre' | 'depot_banque' | null>
   declare banque: CreationOptional<'ib_bank' | 'ecobank' | 'orabank' | null>
@@ -227,6 +230,21 @@ Bordereau.init({
   },
   numeroBordereau: {
     type: new DataTypes.STRING(100),
+    allowNull: true,
+    defaultValue: null
+  },
+  ocrNumeroBordereau: {
+    type: new DataTypes.STRING(100),
+    allowNull: true,
+    defaultValue: null
+  },
+  ocrDatePaiement: {
+    type: DataTypes.DATEONLY,
+    allowNull: true,
+    defaultValue: null
+  },
+  ocrMontant: {
+    type: DataTypes.FLOAT.UNSIGNED,
     allowNull: true,
     defaultValue: null
   },

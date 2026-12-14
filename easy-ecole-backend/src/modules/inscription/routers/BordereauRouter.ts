@@ -10,6 +10,8 @@ import { normaliserImages } from "../../../core/helpers/NormaliserImage";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { creerHandlersAffectationBordereau } from "../controllers/BordereauAffectationController";
 import { enrichirConflitNumeroBordereau, trouverBordereauAvecNumero } from "../services/BordereauNumeroUniciteService";
+import { analyserFichierBordereau, OcrBordereauIndisponibleError } from "../services/BordereauOcrValidationService";
+import fs from "fs/promises";
 
 const AuthAffectationAudit = (req: Request, res: Response, next: express.NextFunction) => {
   const rolesAutorises = [
@@ -60,6 +62,46 @@ const upload = multer({
     },
     limits: { fileSize: 20 * 1024 * 1024 },
 });
+
+const validerJustificatifBordereau = async (req: Request, res: Response, next: express.NextFunction): Promise<void> => {
+    const fichiers = ((req as any).files?.fichier || []) as Express.Multer.File[];
+    const fichier = fichiers[0];
+    if (!fichier) return next();
+
+    try {
+        const resultat = await analyserFichierBordereau(fichier.path);
+        if (resultat.valide) {
+            (req as any).ocrBordereau = resultat.extraction;
+            return next();
+        }
+
+        await fs.unlink(fichier.path).catch(error => {
+            console.error("[BORDEREAU][OCR] Échec du nettoyage du fichier refusé:", error);
+        });
+        res.status(422).json({
+            success: false,
+            code: "BORDEREAU_DOCUMENT_NON_RECONNU",
+            message: "Le fichier ne semble pas être un bordereau bancaire conforme au modèle attendu.",
+            errors: resultat.motifs,
+        });
+    } catch (error) {
+        await fs.unlink(fichier.path).catch(cleanupError => {
+            console.error("[BORDEREAU][OCR] Échec du nettoyage du fichier après erreur:", cleanupError);
+        });
+        if (error instanceof OcrBordereauIndisponibleError) {
+            res.status(503).json({ success: false, message: error.message });
+            return;
+        }
+        console.error("[BORDEREAU][OCR] Échec de lecture du justificatif:", error);
+        res.status(422).json({
+            success: false,
+            code: "BORDEREAU_DOCUMENT_ILLISIBLE",
+            message: "Le justificatif n’a pas pu être lu. Envoyez une photo nette ou un PDF lisible du bordereau.",
+            errors: ["Le document est illisible ou son format ne peut pas être contrôlé."],
+        });
+    }
+};
+
 const router = express.Router()
 
 router
@@ -205,6 +247,7 @@ router
     .post('/', [
         upload.fields([{name: 'fichier', maxCount: 1}]),
         normaliserImages({ dimensionMax: 2400, qualite: 88 }),
+        validerJustificatifBordereau,
     ], BordereauController.createBordereau)
      /**
       * @openapi

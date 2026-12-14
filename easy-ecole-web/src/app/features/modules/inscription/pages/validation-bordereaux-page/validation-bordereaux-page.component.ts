@@ -595,8 +595,9 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
         this.apiErrorMessage = ''
         this.validationForm.reset({
           referenceBancaire: this.referencesBancaires.find(reference => reference === bordereau.referenceBancaire) || '',
-          numeroBordereau: bordereau.numeroBordereau || '',
-          datePaiement: bordereau.datePaiement ? new Date(bordereau.datePaiement).toISOString().split('T')[0] : '',
+          numeroBordereau: bordereau.ocrNumeroBordereau || bordereau.numeroBordereau || '',
+          datePaiement: bordereau.ocrDatePaiement
+            || (bordereau.datePaiement ? new Date(bordereau.datePaiement).toISOString().split('T')[0] : ''),
           commentaire: bordereau.commentaire || ''
         })
         this.openPdfModal(bordereau)

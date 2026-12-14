@@ -806,7 +806,7 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
     this.compositionLoading = false
     this.bourseInfo = null
     this.saisieForm.reset({
-      montantPaiement: bordereau.montant || null,
+      montantPaiement: bordereau.ocrMontant ?? bordereau.montant ?? null,
       matriculeEtudiant: matriculeExistant,
       referenceBancaire: this.referencesBancaires.find(reference => reference === bordereau.referenceBancaire) || '',
       numeroBordereau: bordereau.numeroBordereau || '',
