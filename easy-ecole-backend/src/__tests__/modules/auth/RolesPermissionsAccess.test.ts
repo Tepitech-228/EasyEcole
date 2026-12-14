@@ -26,6 +26,14 @@ describe('ROLE_PERMISSIONS d’administration', () => {
     ]))
   })
 
+  it('accorde au rôle Comptable le droit d’authentifier les bordereaux', () => {
+    expect(ROLE_PERMISSIONS['Comptable']).toContain('action.inscription.bordereau.valider')
+    expect(REF_ROLE_PERMISSIONS).toContainEqual({
+      roleNom: 'Comptable',
+      permissionKey: 'action.inscription.bordereau.valider',
+    })
+  })
+
   it('donne au rôle Institution accès aux pôles Évaluation et Santé sans outrepasser les restrictions', () => {
     const grants = getInstitutionAdministrativeMenuGrants(MENU_CONFIG)
 

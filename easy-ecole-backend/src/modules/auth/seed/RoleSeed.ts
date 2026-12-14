@@ -250,17 +250,21 @@ export class RoleSeed {
                     ? 0
                     : await RolePermission.count({ where: { roleId: role.id } });
                 const synchroniserPermissionsRecouvrement = roleData.nom === 'ESA Compta' && existingPermissionCount > 0;
+                const synchroniserPermissionAuditBordereau = roleData.nom === 'Comptable' && existingPermissionCount > 0;
                 const synchroniserPermissionReaffectation = roleData.nom === 'Superviseur Général' && existingPermissionCount > 0;
                 const synchroniserAffectationsEcue = (roleData.nom === 'Directeur' || roleData.nom === 'Superviseur Général') && existingPermissionCount > 0;
                 if (
                     existingPermissionCount > 0
                     && roleData.nom !== 'Surveillant'
                     && !synchroniserPermissionsRecouvrement
+                    && !synchroniserPermissionAuditBordereau
                     && !synchroniserPermissionReaffectation
                     && !synchroniserAffectationsEcue
                 ) continue;
 
-                const permissionKeys = roleData.nom === 'Superviseur Général' && existingPermissionCount > 0
+                const permissionKeys = synchroniserPermissionAuditBordereau
+                    ? ['action.inscription.bordereau.valider']
+                    : roleData.nom === 'Superviseur Général' && existingPermissionCount > 0
                     ? ['action.inscription.cursus.modifier', 'menu.cours.affectations-ecue', 'action.inscription.ecue.modifier']
                     : roleData.nom === 'Directeur' && existingPermissionCount > 0
                     ? ['menu.cours.affectations-ecue', 'action.inscription.ecue.modifier']
