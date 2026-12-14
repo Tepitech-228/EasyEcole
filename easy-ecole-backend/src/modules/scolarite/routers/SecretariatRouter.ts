@@ -8,10 +8,20 @@ import Authenticate from "../../../core/middlewares/Authenticate"
 import { AuthSecretariat } from "../../../core/middlewares/AuthSecretariat"
 import { AuthRecouvrement } from "../../../core/middlewares/AuthRecouvrement"
 import { cache } from "../../../core/middlewares/CacheMiddleware"
+import { RequireSecretaire } from "../../../core/middlewares/RequireSecretaire"
+import rateLimit from "express-rate-limit"
 
 const router = express.Router()
 
 router.use(Authenticate)
+
+const printLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, code: 'TOO_MANY_PRINT_REQUESTS', message: 'Trop de demandes d’impression, réessayez plus tard' }
+})
 
 // Lectures agrégées coûteuses → cache Redis 60 s (clé par utilisateur)
 router.get('/dashboard/stats', [AuthSecretariat, cache(60)], SecretariatDashboardController.getStats)
@@ -38,8 +48,11 @@ router.get('/demandesDocument/file-impression', [AuthSecretariat], DemandeDocume
 router.get('/demandesDocument/:id', [AuthSecretariat], DemandeDocumentController.getDemandeDocument)
 router.put('/demandesDocument/:id/preparer', [AuthSecretariat], DemandeDocumentController.preparerDocument)
 router.put('/demandesDocument/:id/generer', [AuthSecretariat], DemandeDocumentController.genererDocument)
-router.put('/demandesDocument/:id/imprimer', [AuthSecretariat], DemandeDocumentController.imprimerDocument)
-router.put('/demandesDocument/:id/remettre', [AuthSecretariat], DemandeDocumentController.remettreDocument)
+router.post('/documents/:id/imprimer', [RequireSecretaire, printLimiter], DemandeDocumentController.imprimerDocument)
+router.post('/documents/impression-lot', [RequireSecretaire, printLimiter], DemandeDocumentController.imprimerLot)
+router.post('/documents/:id/reimprimer', [RequireSecretaire, printLimiter], DemandeDocumentController.reimprimerDocument)
+router.put('/demandesDocument/:id/imprimer', [RequireSecretaire, printLimiter], DemandeDocumentController.imprimerDocument)
+router.put('/demandesDocument/:id/remettre', [RequireSecretaire], DemandeDocumentController.remettreDocument)
 router.put('/demandesDocument/:id/rejeter', [AuthSecretariat], DemandeDocumentController.rejeterDemande)
 
 router.get('/typesDocument', [AuthSecretariat], DocumentController.getAllTypesDocument)

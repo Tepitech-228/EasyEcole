@@ -1,6 +1,7 @@
 export interface TypeDocument {
   id?: string;
   libelle: string;
+  docGenTypeCode?: string;
   frais: number;
   format?: string;
   categorie?: string;

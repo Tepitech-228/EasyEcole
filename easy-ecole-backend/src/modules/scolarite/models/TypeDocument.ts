@@ -5,6 +5,7 @@ import { MODULE_MODEL_PREFIX, MODULE_TABLE_PREFIX } from "../ScolariteModule";
 export class TypeDocument extends Model<InferAttributes<TypeDocument>, InferCreationAttributes<TypeDocument>> {
   declare id: CreationOptional<number>
   declare libelle: string
+  declare docGenTypeCode: CreationOptional<string | null>
   declare frais: number
   declare format: CreationOptional<string>
   declare categorie: CreationOptional<string | null>
@@ -27,6 +28,11 @@ TypeDocument.init({
   libelle: {
     type: new DataTypes.STRING,
     allowNull: false
+  },
+  docGenTypeCode: {
+    type: new DataTypes.STRING(20),
+    allowNull: true,
+    defaultValue: null
   },
   frais: {
     type: DataTypes.FLOAT.UNSIGNED,

@@ -7,6 +7,7 @@ import { SharedModule } from 'src/app/shared/shared.module';
 
 const routes: Routes = [
   { path: '', component: VerificationDocumentPageComponent },
+  { path: ':token', component: VerificationDocumentPageComponent },
   { path: 'document/:matricule/:reference', component: VerificationDocumentPageComponent }
 ];
 

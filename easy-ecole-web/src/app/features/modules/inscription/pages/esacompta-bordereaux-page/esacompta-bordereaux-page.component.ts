@@ -473,7 +473,11 @@ export class EsacomptaBordereauxPageComponent extends BaseComponentClass impleme
       params.valideParId = this.selectedAuditeurId
     }
 
-    this.bordereauService.getAImputer(params).subscribe({
+    const bordereauxRequest = this.activeStatut === 'rejete'
+      ? this.bordereauService.getAll(params)
+      : this.bordereauService.getAImputer(params)
+
+    bordereauxRequest.subscribe({
       next: (res: any) => {
         if (requestId !== this.dataRequestId) return
         this.bordereaux = res.data || res

@@ -1,4 +1,6 @@
 import { Component, OnInit } from '@angular/core';
+import { DocGenTemplate } from 'src/app/data/modules/docgen/models/DocGenTemplate.model';
+import { DocGenTemplateService } from 'src/app/data/modules/docgen/services/docgen-template.service';
 import { TypeDocument } from 'src/app/data/modules/scolarite/models/TypeDocument.model';
 import { TypeDocumentService } from 'src/app/data/modules/scolarite/services/type-document.service';
 
@@ -9,19 +11,57 @@ import { TypeDocumentService } from 'src/app/data/modules/scolarite/services/typ
 })
 export class TypesDocumentsPageComponent implements OnInit {
   types: TypeDocument[] = [];
+  officialTemplates: DocGenTemplate[] = [];
   loading = false;
+  loadingTemplates = false;
   saving = false;
   errorMessage = '';
+  templatesErrorMessage = '';
   successMessage = '';
   savingActivationId: string | null = null;
   formOpen = false;
   editingId: string | null = null;
+  selectedTemplateId = '';
   form: TypeDocument = { libelle: '', frais: 0, piecesRequises: [] };
 
-  constructor(private typeDocumentService: TypeDocumentService) {}
+  constructor(
+    private typeDocumentService: TypeDocumentService,
+    private templateService: DocGenTemplateService
+  ) {}
 
   ngOnInit(): void {
     this.loadTypes();
+    this.loadOfficialTemplates();
+  }
+
+  get availableOfficialTemplates(): DocGenTemplate[] {
+    return this.officialTemplates.filter(template => {
+      const code = template.type?.code;
+      const label = template.libelle?.trim().toLocaleLowerCase();
+      return !this.types.some(type =>
+        (code && type.docGenTypeCode === code)
+        || (label && (type.libelle || '').trim().toLocaleLowerCase() === label)
+      );
+    });
+  }
+
+  get selectedTemplate(): DocGenTemplate | undefined {
+    return this.officialTemplates.find(template => String(template.id) === this.selectedTemplateId);
+  }
+
+  loadOfficialTemplates(): void {
+    this.loadingTemplates = true;
+    this.templatesErrorMessage = '';
+    this.templateService.getOfficial().subscribe({
+      next: templates => {
+        this.officialTemplates = templates || [];
+        this.loadingTemplates = false;
+      },
+      error: () => {
+        this.loadingTemplates = false;
+        this.templatesErrorMessage = 'Impossible de charger les formulaires officiels.';
+      }
+    });
   }
 
   loadTypes(): void {
@@ -41,6 +81,7 @@ export class TypesDocumentsPageComponent implements OnInit {
 
   openCreate(): void {
     this.editingId = null;
+    this.selectedTemplateId = '';
     this.form = { libelle: '', frais: 0, piecesRequises: [] };
     this.formOpen = true;
     this.errorMessage = '';
@@ -62,9 +103,13 @@ export class TypesDocumentsPageComponent implements OnInit {
   }
 
   save(): void {
-    const libelle = this.form.libelle?.trim();
-    if (!libelle) {
-      this.errorMessage = 'Le libellé du document est obligatoire.';
+    const selectedTemplate = this.editingId ? undefined : this.selectedTemplate;
+    const templateCode = selectedTemplate?.type?.code;
+    const libelle = (selectedTemplate?.libelle || this.form.libelle)?.trim();
+    if (!libelle || (!this.editingId && !templateCode)) {
+      this.errorMessage = this.editingId
+        ? 'Le libellé du document est obligatoire.'
+        : 'Sélectionnez un formulaire officiel valide.';
       return;
     }
 
@@ -95,6 +140,8 @@ export class TypesDocumentsPageComponent implements OnInit {
       })
       : this.typeDocumentService.create({
         libelle,
+        docGenTypeCode: templateCode,
+        format: 'PDF',
         frais: 0,
         piecesRequises: pieces
       });
@@ -103,7 +150,9 @@ export class TypesDocumentsPageComponent implements OnInit {
       next: () => {
         this.saving = false;
         this.formOpen = false;
-        this.successMessage = this.editingId ? 'Type de document modifié.' : 'Type de document créé.';
+        this.successMessage = this.editingId
+          ? 'Type de document modifié.'
+          : `Type de document créé depuis le formulaire ${templateCode}.`;
         this.loadTypes();
       },
       error: (err) => {

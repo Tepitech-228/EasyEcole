@@ -1,19 +1,27 @@
 <div class="page-container types-documents-page">
-  <app-header-title title="Types de documents" subtitle="Configurez les documents proposés aux étudiants et les pièces requises"></app-header-title>
+  <app-header-title title="Types de documents" subtitle="Choisissez les formulaires officiels proposés aux étudiants et configurez les pièces requises"></app-header-title>
 
   <div *ngIf="errorMessage" class="notice notice-error">{{ errorMessage }}</div>
   <div *ngIf="successMessage" class="notice notice-success">{{ successMessage }}</div>
+  <div *ngIf="templatesErrorMessage" class="notice notice-error">{{ templatesErrorMessage }}</div>
+  <p *ngIf="loadingTemplates" class="muted">Chargement des formulaires officiels...</p>
+  <p *ngIf="!loadingTemplates && !templatesErrorMessage && officialTemplates.length > 0 && availableOfficialTemplates.length === 0" class="muted">
+    Tous les formulaires officiels sont déjà proposés aux étudiants.
+  </p>
+  <p *ngIf="!loadingTemplates && !templatesErrorMessage && officialTemplates.length === 0" class="muted">
+    Aucun template officiel n'est disponible dans DocGen.
+  </p>
 
   <section class="toolbar">
     <div>
       <p class="eyebrow">Paramétrage du secrétariat</p>
       <h2>Documents disponibles</h2>
-      <p class="muted">Les types actifs apparaissent dans le formulaire de demande étudiant.</p>
+      <p class="muted">Les types actifs apparaissent dans le formulaire de demande étudiant. Les nouveaux types sont liés aux formulaires officiels.</p>
       <p class="muted">Un document actif dont le tarif est à 0 FCFA est proposé gratuitement aux étudiants. Configurez son tarif avant tout encaissement s’il doit être payant.</p>
     </div>
-    <button type="button" class="primary-action" (click)="openCreate()">
+    <button type="button" class="primary-action" (click)="openCreate()" [disabled]="loadingTemplates || availableOfficialTemplates.length === 0">
       <span class="material-symbols-outlined">add</span>
-      Nouveau document
+      Ajouter un formulaire officiel
     </button>
   </section>
 
@@ -22,7 +30,7 @@
     <div *ngIf="!loading && types.length === 0" class="empty-state">
       <span class="material-symbols-outlined empty-icon">description</span>
       <strong>Aucun type de document</strong>
-      <span>Créez le premier document disponible à la demande.</span>
+      <span>Ajoutez un formulaire officiel pour le proposer à la demande.</span>
     </div>
     <div *ngIf="!loading && types.length > 0" class="table-scroll">
       <table>
@@ -39,6 +47,7 @@
               <div class="document-cell">
                 <span class="document-icon material-symbols-outlined">description</span>
                 <span>{{ type.libelle }}</span>
+                <span *ngIf="type.docGenTypeCode" class="template-code">{{ type.docGenTypeCode }}</span>
               </div>
             </td>
             <td>
@@ -72,14 +81,28 @@
       <div class="modal-header">
         <div>
           <p class="eyebrow">Configuration</p>
-          <h2>{{ editingId ? 'Modifier le document' : 'Nouveau document' }}</h2>
+          <h2>{{ editingId ? 'Modifier le document' : 'Ajouter un formulaire officiel' }}</h2>
         </div>
         <button type="button" class="close-action" (click)="closeForm()" aria-label="Fermer">
           <span class="material-symbols-outlined">close</span>
         </button>
       </div>
-      <label class="field-label" for="document-label">Libellé du document</label>
-      <input id="document-label" class="field-input" [(ngModel)]="form.libelle" placeholder="Ex. Attestation de scolarité">
+      <div *ngIf="!editingId">
+        <label class="field-label" for="official-template">Formulaire officiel</label>
+        <select id="official-template" class="field-input" [(ngModel)]="selectedTemplateId">
+          <option value="">Choisir un formulaire officiel...</option>
+          <option *ngFor="let template of availableOfficialTemplates" [value]="template.id">
+            {{ template.type?.code }} — {{ template.libelle }}
+          </option>
+        </select>
+        <p *ngIf="selectedTemplate" class="muted">
+          Modèle DocGen {{ selectedTemplate.type?.code }} · version {{ selectedTemplate.version || 1 }}
+        </p>
+      </div>
+      <ng-container *ngIf="editingId">
+        <label class="field-label" for="document-label">Libellé du document</label>
+        <input id="document-label" class="field-input" [(ngModel)]="form.libelle">
+      </ng-container>
       <div class="mt-5">
         <div class="flex items-center justify-between">
           <div>
@@ -103,7 +126,7 @@
       </div>
       <div class="modal-actions">
         <button type="button" class="secondary-action" (click)="closeForm()">Annuler</button>
-        <button type="button" class="primary-action" [disabled]="saving" (click)="save()">
+        <button type="button" class="primary-action" [disabled]="saving || (!editingId && !selectedTemplate)" (click)="save()">
           <span class="material-symbols-outlined">save</span>
           {{ saving ? 'Enregistrement...' : 'Enregistrer' }}
         </button>

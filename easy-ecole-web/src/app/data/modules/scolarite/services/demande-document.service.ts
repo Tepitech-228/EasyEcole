@@ -97,11 +97,31 @@ export class DemandeDocumentService {
   }
 
   confirmerImpression(id: string): Observable<DemandeDocument> {
-    return this.httpClient.put<DemandeDocument>(`${this.SERVICE_URL}/${id}/imprimer`, {});
+    return this.httpClient.post<DemandeDocument>(
+      `${environment.API_MODULES.SCOLARITE}/secretariat/documents/${id}/imprimer`,
+      {}
+    );
   }
 
-  confirmerRemise(id: string): Observable<DemandeDocument> {
-    return this.httpClient.put<DemandeDocument>(`${this.SERVICE_URL}/${id}/remettre`, {});
+  confirmerRemise(id: string, retirantNom: string, signaturePath?: string): Observable<DemandeDocument> {
+    return this.httpClient.put<DemandeDocument>(
+      `${environment.API_MODULES.SCOLARITE}/secretariat/demandesDocument/${id}/remettre`,
+      { retirantNom, signaturePath: signaturePath || null }
+    );
+  }
+
+  reimprimer(id: string, motif: string): Observable<any> {
+    return this.httpClient.post<any>(
+      `${environment.API_MODULES.SCOLARITE}/secretariat/documents/${id}/reimprimer`,
+      { motif }
+    );
+  }
+
+  imprimerLot(documentIds: number[]): Observable<any> {
+    return this.httpClient.post<any>(
+      `${environment.API_MODULES.SCOLARITE}/secretariat/documents/impression-lot`,
+      { documentIds }
+    );
   }
 
   rejeter(id: string, motif: string): Observable<DemandeDocument> {

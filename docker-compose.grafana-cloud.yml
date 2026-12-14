@@ -1,0 +1,100 @@
+services:
+  backend:
+    environment:
+      PROMETHEUS_METRICS_ENABLED: "true"
+      PROMETHEUS_METRICS_HOST: "0.0.0.0"
+      PROMETHEUS_METRICS_PORT: "9464"
+      PROMETHEUS_METRICS_SERVICE: "api"
+      PROMETHEUS_METRICS_TOKEN: ${EASY_ECOLE_API_METRICS_TOKEN:?Set EASY_ECOLE_API_METRICS_TOKEN in the deployment secrets}
+    networks:
+      - monitoring
+
+  worker:
+    environment:
+      PROMETHEUS_METRICS_ENABLED: "true"
+      PROMETHEUS_METRICS_HOST: "0.0.0.0"
+      PROMETHEUS_METRICS_PORT: "9464"
+      PROMETHEUS_METRICS_SERVICE: "worker"
+      PROMETHEUS_METRICS_TOKEN: ${EASY_ECOLE_API_METRICS_TOKEN:?Set EASY_ECOLE_API_METRICS_TOKEN in the deployment secrets}
+    networks:
+      - monitoring
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.100.0
+    command:
+      - --redis.addr=redis://redis:6379
+    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 50
+    security_opt:
+      - no-new-privileges:true
+    expose:
+      - "9121"
+    networks:
+      - data
+      - monitoring
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.13.1
+    user: "65534:65534"
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|var/lib/docker/.+|var/lib/containerd/.+)($|/)
+    restart: unless-stopped
+    read_only: true
+    mem_limit: 128m
+    pids_limit: 50
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+    expose:
+      - "9100"
+    networks:
+      - monitoring
+
+  alloy:
+    image: grafana/alloy:v1.22.1
+    command:
+      - run
+      - --server.http.listen-addr=127.0.0.1:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    restart: unless-stopped
+    mem_limit: 256m
+    pids_limit: 100
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      GRAFANA_CLOUD_PROMETHEUS_URL: ${GRAFANA_CLOUD_PROMETHEUS_URL:-https://prometheus-prod-76-prod-eu-west-8.aws-eu-west-3-0.grafana.net/api/prom/push}
+      GRAFANA_CLOUD_PROMETHEUS_USER: ${GRAFANA_CLOUD_PROMETHEUS_USER:-3850577}
+      GRAFANA_CLOUD_API_TOKEN: ${GRAFANA_CLOUD_API_TOKEN:?Set a Grafana Cloud token with metrics write permission}
+      EASY_ECOLE_API_METRICS_TOKEN: ${EASY_ECOLE_API_METRICS_TOKEN:?Set EASY_ECOLE_API_METRICS_TOKEN in the deployment secrets}
+      GRAFANA_ENVIRONMENT: ${GRAFANA_ENVIRONMENT:-production}
+      GRAFANA_INSTANCE: ${GRAFANA_INSTANCE:-easyecole}
+    volumes:
+      - ./monitoring/alloy.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data
+    networks:
+      - app
+      - monitoring
+    depends_on:
+      - backend
+      - worker
+      - redis-exporter
+      - node-exporter
+
+volumes:
+  alloy_data:
+
+networks:
+  monitoring:
+    driver: bridge
+    internal: true

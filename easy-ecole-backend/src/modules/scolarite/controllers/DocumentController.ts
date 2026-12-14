@@ -2,6 +2,9 @@ import { Request, Response } from "express";
 import { FindOptions, InferAttributes } from "sequelize";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { ROLES_RECOUVREMENT } from "../../../core/middlewares/AuthRecouvrement";
+import { DocGenTemplate } from "../../docgen/models/DocGenTemplate";
+import { DocGenType } from "../../docgen/models/DocGenType";
+import { OFFICIAL_TEMPLATE_TYPE_CODES } from "../../docgen/seed/official-template-pages";
 import { TypeDocument } from "../models/TypeDocument";
 
 function validerPiecesRequises(value: unknown): Array<{ cle: string; libelle: string; obligatoire: boolean }> | null {
@@ -121,10 +124,43 @@ export default class DocumentController {
             return res.status(403).json({ success: false, message: "La définition des tarifs est réservée au service de recouvrement" });
         }
 
+        let docGenTypeCode: string | undefined;
+        let officialTemplateLabel: string | undefined;
+        if (req.body.docGenTypeCode !== undefined) {
+            if (typeof req.body.docGenTypeCode !== 'string'
+                || !OFFICIAL_TEMPLATE_TYPE_CODES.has(req.body.docGenTypeCode)) {
+                return res.status(400).json({ success: false, message: "Le formulaire officiel sélectionné est invalide" });
+            }
+            docGenTypeCode = req.body.docGenTypeCode;
+            try {
+                const [existingType, docGenType] = await Promise.all([
+                    TypeDocument.findOne({ where: { docGenTypeCode } }),
+                    DocGenType.findOne({ where: { code: docGenTypeCode } })
+                ]);
+                if (existingType) {
+                    return res.status(409).json({ success: false, message: "Ce formulaire officiel est déjà proposé aux étudiants" });
+                }
+                if (!docGenType) {
+                    return res.status(400).json({ success: false, message: "Le type DocGen du formulaire est introuvable" });
+                }
+                const template = await DocGenTemplate.findOne({
+                    where: { typeId: docGenType.id, isDefault: true }
+                });
+                if (!template) {
+                    return res.status(409).json({ success: false, message: "Aucun template officiel actif n'est disponible pour ce formulaire" });
+                }
+                officialTemplateLabel = template.libelle;
+            } catch (error) {
+                console.error('[SCOLARITE][createTypeDocument] validation du template DocGen impossible:', error);
+                return res.status(500).json({ success: false, message: "Impossible de vérifier le formulaire officiel" });
+            }
+        }
+
         let type: TypeDocument = new TypeDocument();
-        type.libelle = req.body.libelle
+        type.libelle = officialTemplateLabel || req.body.libelle
         type.frais = req.body.frais || 0
         type.format = req.body.format
+        if (docGenTypeCode) type.docGenTypeCode = docGenTypeCode;
         const piecesRequises = validerPiecesRequises(req.body.piecesRequises);
         if (req.body.piecesRequises !== undefined && piecesRequises === null) {
             return res.status(400).json({ success: false, message: "La liste des pièces requises est invalide" });

@@ -15,6 +15,10 @@ import { NiveauEtude } from "../../inscription/models/NiveauEtude";
 import { Classe } from "../../inscription/models/Classe";
 import { AnneeAcademique } from "../../inscription/models/AnneeAcademique";
 import { DemandeInscription } from "../../inscription/models/DemandeInscription";
+import crypto from "crypto";
+import QRCode from "qrcode";
+import { PDFDocument, rgb, StandardFonts, degrees } from "pdf-lib";
+import { getPdfPath, readPdf } from "../../../core/services/PdfStorageService";
 
 /**
  * Erreur métier du workflow secrétariat.
@@ -29,13 +33,57 @@ export class ErreurWorkflow extends Error {
 }
 
 export class SecretariatWorkflowService {
+    private static async ajouterSecuritePdf(relativePath: string, numeroSerie: string, token: string, duplicata: boolean): Promise<void> {
+        const content = readPdf(relativePath);
+        if (!content) throw new ErreurWorkflow('FICHIER_ABSENT', 'Le PDF approuvé est introuvable', 409);
+
+        const pdf = await PDFDocument.load(content);
+        const qrUrl = `${process.env.PUBLIC_APP_URL || ''}/verification/document/${encodeURIComponent(token)}`;
+        const qrPng = await QRCode.toBuffer(qrUrl, { width: 96, margin: 1 });
+        const qrImage = await pdf.embedPng(qrPng);
+        const font = await pdf.embedFont(StandardFonts.Helvetica);
+
+        for (const page of pdf.getPages()) {
+            const { width, height } = page.getSize();
+            page.drawImage(qrImage, { x: width - 78, y: 22, width: 56, height: 56 });
+            page.drawText(`Serie ${numeroSerie}`, {
+                x: width - 78,
+                y: 14,
+                size: 7,
+                font,
+                color: rgb(0.25, 0.25, 0.25)
+            });
+            if (duplicata) {
+                page.drawText('DUPLICATA', {
+                    x: width / 2 - 130,
+                    y: height / 2,
+                    size: 48,
+                    font,
+                    rotate: degrees(-35),
+                    color: rgb(0.75, 0.75, 0.75),
+                    opacity: 0.35
+                });
+            }
+        }
+
+        const absolutePath = getPdfPath(relativePath);
+        fs.writeFileSync(absolutePath, await pdf.save());
+    }
 
     /**
      * Journal de traçabilité — fait partie intégrante de la transaction métier :
      * si l'écriture du journal échoue, l'action entière est annulée (et inversement).
      */
-    private static async journaliser(action: string, utilisateurId: number | null, demandeDocumentId: number | null, details: string | null, transaction?: Transaction): Promise<void> {
-        await JournalSecretariat.create({ action, utilisateurId, demandeDocumentId, details }, { transaction });
+    private static async journaliser(action: string, utilisateurId: number | null, demandeDocumentId: number | null, details: string | null, transaction?: Transaction, options?: { ipAddress?: string | null; motif?: string | null; nombreImpressions?: number }): Promise<void> {
+        await JournalSecretariat.create({
+            action,
+            utilisateurId,
+            demandeDocumentId,
+            details,
+            ipAddress: options?.ipAddress || null,
+            motif: options?.motif || null,
+            nombreImpressions: options?.nombreImpressions || 0
+        }, { transaction });
     }
 
     /**
@@ -115,9 +163,47 @@ export class SecretariatWorkflowService {
         // contient plus qu'un chemin relatif, jamais un nom de fichier isolé.
         const typeDocument = demande.typeDocument;
         let fichierPDF: string;
+        let docgenDocumentId: number | null = null;
         try {
             const libelleNormalise = (typeDocument?.libelle || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-            if (libelleNormalise.includes('releve') && libelleNormalise.includes('note')) {
+            if (typeDocument?.docGenTypeCode) {
+                const cursusWhere: Record<string, number> = {
+                    utilisateurId: Number(demande.etudiantId),
+                };
+                if (demande.parcoursId) cursusWhere.parcoursId = Number(demande.parcoursId);
+                if (demande.anneeAcademiqueId) cursusWhere.anneeAcademiqueId = Number(demande.anneeAcademiqueId);
+                const cursus = await CursusApprenant.findOne({
+                    where: cursusWhere,
+                    order: [['updatedAt', 'DESC']],
+                });
+                const demandeInscription = ['API001', 'API002'].includes(typeDocument.docGenTypeCode)
+                    ? await DemandeInscription.findOne({
+                        where: { utilisateurId: demande.etudiantId },
+                        order: [['createdAt', 'DESC']],
+                    })
+                    : null;
+                const generated = await DocGenGeneratorService.generer({
+                    typeCode: typeDocument.docGenTypeCode,
+                    sourceType: 'demande_document',
+                    metadata: { demandeDocumentId: demande.id },
+                    utilisateurId: utilisateurId || undefined,
+                    params: {
+                        etudiantId: demande.etudiantId,
+                        cursusApprenantId: cursus?.id,
+                        demandeId: demandeInscription?.id,
+                        autorisationDocumentId: demande.id,
+                        anneeAcademiqueId: demande.anneeAcademiqueId || cursus?.anneeAcademiqueId,
+                        semestre: demande.semestre || undefined,
+                    },
+                }, req);
+                const saved = savePdf(fs.readFileSync(generated.filePath), {
+                    fileName: path.basename(generated.filePath),
+                    type: 'scolarite',
+                    subcategory: 'documents',
+                });
+                fichierPDF = saved.relativePath;
+                docgenDocumentId = generated.documentId || null;
+            } else if (libelleNormalise.includes('releve') && libelleNormalise.includes('note')) {
                 if (!demande.anneeAcademiqueId || !demande.semestre) {
                     throw new Error("L'année académique et le semestre du relevé sont absents");
                 }
@@ -138,6 +224,7 @@ export class SecretariatWorkflowService {
                     subcategory: 'documents',
                 });
                 fichierPDF = saved.relativePath;
+                docgenDocumentId = releve.documentId || null;
             } else {
                 const coordonnees = await this.construireCoordonneesEtudiant(demande);
                 const tmpDir = path.join(process.cwd(), 'storage', 'tmp', 'scolarite-documents');
@@ -166,7 +253,8 @@ export class SecretariatWorkflowService {
             const updated = await demande.update({
                 statut: 'document_pret',
                 dateGeneration: new Date(),
-                fichierPDF
+                fichierPDF,
+                ...(docgenDocumentId ? { docgenDocumentId } : {})
             }, { transaction });
 
             await this.journaliser('DOCUMENT_GENERE', utilisateurId, demande.id, `Document généré: ${fichierPDF}`, transaction);
@@ -195,22 +283,87 @@ export class SecretariatWorkflowService {
         }
     }
 
-    static async confirmerImpression(demande: DemandeDocument, utilisateurId: number | null): Promise<DemandeDocument> {
-        if (demande.statut !== 'document_pret') {
-            throw new ErreurWorkflow('STATUT_INVALIDE', "Le document doit être prêt avant impression");
+    static async confirmerImpression(demande: DemandeDocument, utilisateurId: number | null, ipAddress?: string | null): Promise<DemandeDocument> {
+        if (!['approuve', 'document_pret'].includes(demande.statut)) {
+            throw new ErreurWorkflow('STATUT_INVALIDE', "Le document doit être approuvé avant impression", 409);
         }
         if (!demande.fichierPDF) {
-            throw new ErreurWorkflow('FICHIER_ABSENT', "Aucun fichier généré pour cette demande");
+            throw new ErreurWorkflow('FICHIER_ABSENT', "Aucun fichier généré pour cette demande", 409);
         }
 
-        const nbImpressions = (demande.nbImpressions || 0) + 1;
         const transaction = await DatabaseConnection.getInstance().sequelize.transaction();
         try {
+            const locked = await DemandeDocument.findByPk(demande.id, { transaction, lock: transaction.LOCK.UPDATE });
+            if (!locked) throw new ErreurWorkflow('DEMANDE_NOT_FOUND', 'Demande introuvable', 404);
+            if (!['approuve', 'document_pret'].includes(locked.statut)) {
+                throw new ErreurWorkflow('STATUT_INVALIDE', 'Le document n’est plus imprimable', 409);
+            }
+            if (!locked.fichierPDF) throw new ErreurWorkflow('FICHIER_ABSENT', 'Aucun fichier généré pour cette demande', 409);
+
+            const nbImpressions = (locked.nbImpressions || 0) + 1;
+            const random = crypto.randomBytes(18).toString('hex').toUpperCase();
+            const numeroSerie = locked.numeroSerie || `ESE-${new Date().getUTCFullYear()}-${random}`;
+            const verificationHash = locked.verificationHash || crypto.createHash('sha256').update(random).digest('hex');
+            await this.ajouterSecuritePdf(locked.fichierPDF, numeroSerie, random, false);
             const updated = await demande.update({
+                statut: 'imprime',
                 dateImpression: new Date(),
-                nbImpressions
+                nbImpressions,
+                numeroSerie,
+                verificationHash
             }, { transaction });
-            await this.journaliser('DOCUMENT_IMPRIME', utilisateurId, demande.id, `Impression #${nbImpressions}`, transaction);
+            await this.journaliser(
+                'DOCUMENT_IMPRIME',
+                utilisateurId,
+                demande.id,
+                `Impression #${nbImpressions}`,
+                transaction,
+                { ipAddress: ipAddress || null, nombreImpressions: 1 }
+            );
+            await transaction.commit();
+            return Object.assign(updated, { verificationToken: random });
+        } catch (e) {
+            await transaction.rollback();
+            throw e;
+        }
+    }
+
+    static async confirmerReimpression(demande: DemandeDocument, utilisateurId: number | null, motif: string, ipAddress?: string | null): Promise<DemandeDocument> {
+        const motifNettoye = String(motif || '').trim();
+        if (motifNettoye.length < 5) {
+            throw new ErreurWorkflow('MOTIF_REQUIS', 'Un motif d’au moins 5 caractères est obligatoire', 400);
+        }
+
+        const transaction = await DatabaseConnection.getInstance().sequelize.transaction();
+        try {
+            const locked = await DemandeDocument.findByPk(demande.id, { transaction, lock: transaction.LOCK.UPDATE });
+            if (!locked) throw new ErreurWorkflow('DEMANDE_NOT_FOUND', 'Demande introuvable', 404);
+            if (!['imprime', 'remis'].includes(locked.statut)) {
+                throw new ErreurWorkflow('STATUT_INVALIDE', 'La réimpression exige un document imprimé ou remis', 409);
+            }
+            if (!locked.fichierPDF) throw new ErreurWorkflow('FICHIER_ABSENT', 'Aucun fichier généré pour cette demande', 409);
+
+            const nbImpressions = (locked.nbImpressions || 0) + 1;
+            const reprintToken = crypto.randomBytes(18).toString('hex').toUpperCase();
+            await this.ajouterSecuritePdf(
+                locked.fichierPDF,
+                locked.numeroSerie || `ESE-${new Date().getUTCFullYear()}-${locked.id}`,
+                reprintToken,
+                true
+            );
+            const updated = await locked.update({
+                nbImpressions,
+                dateImpression: new Date(),
+                verificationHash: crypto.createHash('sha256').update(reprintToken).digest('hex')
+            }, { transaction });
+            await this.journaliser(
+                'DOCUMENT_REIMPRIME',
+                utilisateurId,
+                locked.id,
+                `Duplicata — motif: ${motifNettoye}`,
+                transaction,
+                { ipAddress: ipAddress || null, motif: motifNettoye, nombreImpressions: 1 }
+            );
             await transaction.commit();
             return updated;
         } catch (e) {
@@ -219,21 +372,47 @@ export class SecretariatWorkflowService {
         }
     }
 
-    static async confirmerRemise(demande: DemandeDocument, utilisateurId: number | null): Promise<DemandeDocument> {
-        const statutsAutorises = ['document_pret', 'paye', 'en_preparation'];
-        if (!statutsAutorises.includes(demande.statut)) {
-            throw new ErreurWorkflow('STATUT_INVALIDE', "Le document ne peut pas être remis dans son état actuel");
+    static async confirmerRemise(demande: DemandeDocument, utilisateurId: number | null, retirantNom: string, signaturePath?: string | null, ipAddress?: string | null): Promise<DemandeDocument> {
+        const nom = String(retirantNom || '').trim();
+        if (nom.length < 2) {
+            throw new ErreurWorkflow('RETIRANT_REQUIS', 'Le nom du retirant est obligatoire', 400);
+        }
+        if (!['imprime', 'remis'].includes(demande.statut)) {
+            throw new ErreurWorkflow('STATUT_INVALIDE', "Seul un document imprimé peut être marqué remis", 409);
         }
 
         const transaction = await DatabaseConnection.getInstance().sequelize.transaction();
         try {
-            const updated = await demande.update({
-                statut: 'remise',
+            const locked = await DemandeDocument.findByPk(demande.id, { transaction, lock: transaction.LOCK.UPDATE });
+            if (!locked) throw new ErreurWorkflow('DEMANDE_NOT_FOUND', 'Demande introuvable', 404);
+            if (!['imprime', 'remis'].includes(locked.statut)) {
+                throw new ErreurWorkflow('STATUT_INVALIDE', 'Seul un document imprimé peut être marqué remis', 409);
+            }
+            const updated = await locked.update({
+                statut: 'remis',
                 dateRemise: new Date(),
-                remisParId: utilisateurId
+                remisParId: utilisateurId,
+                retirantNom: nom,
+                signatureRemisePath: signaturePath || null
             }, { transaction });
-            await this.journaliser('DOCUMENT_REMIS', utilisateurId, demande.id,
-                `Document remis à l'étudiant ${demande.etudiant?.nom || ''} ${demande.etudiant?.prenoms || ''}`.trim(), transaction);
+            await DatabaseConnection.getInstance().sequelize.query(
+                `INSERT INTO scol_document_remises
+                 (demandeDocumentId, utilisateurId, retirantNom, dateRemise, signaturePath, createdAt, updatedAt)
+                 VALUES (:demandeDocumentId, :utilisateurId, :retirantNom, :dateRemise, :signaturePath, NOW(), NOW())`,
+                {
+                    replacements: {
+                        demandeDocumentId: locked.id,
+                        utilisateurId,
+                        retirantNom: nom,
+                        dateRemise: new Date(),
+                        signaturePath: signaturePath || null
+                    },
+                    transaction
+                }
+            );
+            await this.journaliser('DOCUMENT_REMIS', utilisateurId, locked.id,
+                `Document remis à ${nom}${signaturePath ? ' avec signature' : ''}`, transaction,
+                { ipAddress: ipAddress || null });
             await transaction.commit();
             return updated;
         } catch (e) {

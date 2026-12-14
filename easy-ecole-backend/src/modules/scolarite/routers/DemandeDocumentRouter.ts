@@ -3,6 +3,7 @@ import multer from "multer"
 
 import DemandeDocumentController from "../controllers/DemandeDocumentController"
 import { AuthSecretariat } from "../../../core/middlewares/AuthSecretariat"
+import { RequireSecretaire } from "../../../core/middlewares/RequireSecretaire"
 
 const router = express.Router()
 const uploadPiece = multer({
@@ -231,7 +232,7 @@ router
       *       200:
       *         description: Impression confirmée
       */
-     .put('/:id/imprimer', DemandeDocumentController.imprimerDocument)
+     .put('/:id/imprimer', [RequireSecretaire], DemandeDocumentController.imprimerDocument)
      /**
       * @openapi
       * /scolarite/demandesDocument/{id}/remettre:
@@ -248,7 +249,7 @@ router
       *       200:
       *         description: Document remis
       */
-     .put('/:id/remettre', DemandeDocumentController.remettreDocument)
+     .put('/:id/remettre', [RequireSecretaire], DemandeDocumentController.remettreDocument)
      /**
       * @openapi
       * /scolarite/demandesDocument/{id}/rejeter:

@@ -42,6 +42,14 @@ jest.mock('../../../modules/auth/models/Utilisateur', () => ({
   Utilisateur: { findByPk: jest.fn(), findAll: jest.fn() },
 }))
 
+jest.mock('../../../modules/auth/models/SiteUtilisateur', () => ({
+  SiteUtilisateur: { findOne: jest.fn() },
+}))
+
+jest.mock('../../../modules/etablissement/models/Etablissement', () => ({
+  Etablissement: { findOne: jest.fn() },
+}))
+
 jest.mock('../../../modules/inscription/services/EtudiantUploadStorageService', () => ({
   EtudiantUploadStorageService: {
     store: jest.fn(() => 'storage/documents/uploads/2026-2027/Site/LICENCE/L1/Informatique/Etudiants/Etudiant_Test_123/Bordereaux/INSCRIPTION/DEMANDE_42/Version_01/bordereau.pdf'),
@@ -161,6 +169,8 @@ const { Bordereau } = require('../../../modules/inscription/models/Bordereau')
 const { DemandeInscription } = require('../../../modules/inscription/models/DemandeInscription')
 const { DossierEtudiant } = require('../../../modules/inscription/models/DossierEtudiant')
 const { Utilisateur } = require('../../../modules/auth/models/Utilisateur')
+const { SiteUtilisateur } = require('../../../modules/auth/models/SiteUtilisateur')
+const { Etablissement } = require('../../../modules/etablissement/models/Etablissement')
 const BordereauAffectationService = require('../../../modules/inscription/services/BordereauAffectationService').BordereauAffectationService
 const { DatabaseConnection } = require('../../../core/helpers/DatabaseConnection')
 const { Op } = require('sequelize')
@@ -168,6 +178,10 @@ const { Op } = require('sequelize')
 import Ctrl from '../../../modules/inscription/controllers/BordereauController'
 
 describe('BordereauController.getAllBordereaux', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+  })
+
   it('limits cabinet accounts to the active site', async () => {
     const req = mockRequest({ utilisateurRole: 'cabinet_comptable', utilisateurId: 12, etablissementId: 42 } as any)
     const res = mockResponse()
@@ -177,6 +191,83 @@ describe('BordereauController.getAllBordereaux', () => {
 
     const where = Bordereau.findAndCountAll.mock.calls[0][0].where
     expect(where[Op.and][0]).toEqual({ etablissementId: 42 })
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  it('filters cabinet accounts by another assigned site', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'cabinet_comptable',
+      utilisateurId: 12,
+      etablissementId: 42,
+      query: { etablissementId: '43' },
+    } as any)
+    const res = mockResponse()
+    Etablissement.findOne.mockResolvedValue({ id: 43 })
+    SiteUtilisateur.findOne.mockResolvedValue({ id: 7 })
+    Bordereau.findAndCountAll.mockResolvedValue({ rows: [], count: 0 })
+
+    await Ctrl.getAllBordereaux(req, res)
+
+    expect(SiteUtilisateur.findOne).toHaveBeenCalledWith({
+      where: { utilisateurId: 12, etablissementId: 43 },
+      attributes: ['id'],
+    })
+    const where = Bordereau.findAndCountAll.mock.calls[0][0].where
+    expect(where[Op.and][0]).toEqual({ etablissementId: 43 })
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  it('rejects a selected site that is not assigned to a cabinet account', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'cabinet_comptable',
+      utilisateurId: 12,
+      etablissementId: 42,
+      query: { etablissementId: '43' },
+    } as any)
+    const res = mockResponse()
+    Etablissement.findOne.mockResolvedValue({ id: 43 })
+    SiteUtilisateur.findOne.mockResolvedValue(null)
+
+    await Ctrl.getAllBordereaux(req, res)
+
+    expect(Bordereau.findAndCountAll).not.toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(403)
+  })
+
+  it('rejects malformed site filter values', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'cabinet_comptable',
+      utilisateurId: 12,
+      etablissementId: 42,
+      query: { etablissementId: '1 OR 1=1' },
+    } as any)
+    const res = mockResponse()
+
+    await Ctrl.getAllBordereaux(req, res)
+
+    expect(Etablissement.findOne).not.toHaveBeenCalled()
+    expect(Bordereau.findAndCountAll).not.toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(400)
+  })
+
+  it('filters by bordereau or échéance type before pagination', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'admin',
+      utilisateurId: 99,
+      query: { type: 'inscription' },
+    } as any)
+    const res = mockResponse()
+    Bordereau.findAndCountAll.mockResolvedValue({ rows: [], count: 0 })
+
+    await Ctrl.getAllBordereaux(req, res)
+
+    const where = Bordereau.findAndCountAll.mock.calls[0][0].where
+    expect(where[Op.and][1]).toEqual({
+      [Op.or]: [
+        { type: 'inscription' },
+        { '$echeance.type$': 'inscription' },
+      ],
+    })
     expect(res.status).toHaveBeenCalledWith(200)
   })
 
@@ -210,7 +301,7 @@ describe('BordereauController.getAllBordereaux', () => {
     expect(res.status).toHaveBeenCalledWith(403)
   })
 
-  it('limits ESA_COMPTA to its recouvrement assignments at the active site', async () => {
+  it('limits ESA_COMPTA to its audit and recouvrement assignments at the active site', async () => {
     const req = mockRequest({ utilisateurRole: 'esa_compta', utilisateurId: 15, etablissementId: 3 } as any)
     const res = mockResponse()
     Bordereau.findAndCountAll.mockResolvedValue({ rows: [], count: 0 })
@@ -223,18 +314,62 @@ describe('BordereauController.getAllBordereaux', () => {
     const scope = where[Op.and][1]
     expect(scope[Op.or]).toEqual([
       {
+        statut: 'en_attente',
+        auditAssigneAId: 15,
+      },
+      {
         statut: { [Op.in]: ['valide', 'en_saisie_comptable'] },
         recouvrementAssigneAId: 15,
       },
       { statut: 'traite', saisiParId: 15 },
+      { statut: 'rejete' },
     ])
     expect(res.status).toHaveBeenCalledWith(200)
   })
 
-  it('keeps admin visibility without enrolling the admin in audit assignment', async () => {
+  it('lets cabinet accounts see bordereaux they rejected', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'cabinet_comptable',
+      utilisateurId: 12,
+      etablissementId: 42,
+      query: { statut: 'rejete' },
+    } as any)
+    const res = mockResponse()
+    Bordereau.findAndCountAll.mockResolvedValue({ rows: [], count: 0 })
+
+    await Ctrl.getAllBordereaux(req, res)
+
+    const where = Bordereau.findAndCountAll.mock.calls[0][0].where
+    expect(where[Op.and][0]).toEqual({ etablissementId: 42 })
+    expect(where[Op.and][1][Op.or]).toContainEqual({ statut: 'rejete' })
+    expect(where.statut).toBe('rejete')
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  it('lets ESA_COMPTA accounts see rejected bordereaux at their active site', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'esa_compta',
+      utilisateurId: 15,
+      etablissementId: 3,
+      query: { statut: 'rejete' },
+    } as any)
+    const res = mockResponse()
+    Bordereau.findAndCountAll.mockResolvedValue({ rows: [], count: 0 })
+
+    await Ctrl.getAllBordereaux(req, res)
+
+    const where = Bordereau.findAndCountAll.mock.calls[0][0].where
+    expect(where[Op.and][0]).toEqual({ etablissementId: 3 })
+    expect(where[Op.and][1][Op.or]).toContainEqual({ statut: 'rejete' })
+    expect(where.statut).toBe('rejete')
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  it('enrolls admin accounts in the audit assignment queue', async () => {
     const req = mockRequest({
       utilisateurRole: 'admin',
       utilisateurId: 99,
+      etablissementId: 3,
       query: { statut: 'en_attente' },
     } as any)
     const res = mockResponse()
@@ -242,11 +377,35 @@ describe('BordereauController.getAllBordereaux', () => {
 
     await Ctrl.getAllBordereaux(req, res)
 
-    expect(BordereauAffectationService.actualiserPresenceEtRepartir).not.toHaveBeenCalled()
-    expect(Bordereau.findAndCountAll).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ statut: 'en_attente' }),
-    }))
-    expect(Bordereau.findAndCountAll.mock.calls[0][0].where.auditAssigneAId).toBeUndefined()
+    expect(BordereauAffectationService.actualiserPresenceEtRepartir)
+      .toHaveBeenCalledWith('audit', 99, 3)
+    const where = Bordereau.findAndCountAll.mock.calls[0][0].where
+    expect(where[Op.and][1]).toEqual({
+      statut: 'en_attente',
+      auditAssigneAId: 99,
+    })
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  it('enrolls ESA Compta accounts in the audit assignment queue', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'esa_compta',
+      utilisateurId: 15,
+      etablissementId: 3,
+      query: { statut: 'en_attente' },
+    } as any)
+    const res = mockResponse()
+    Bordereau.findAndCountAll.mockResolvedValue({ rows: [], count: 0 })
+
+    await Ctrl.getAllBordereaux(req, res)
+
+    expect(BordereauAffectationService.actualiserPresenceEtRepartir)
+      .toHaveBeenCalledWith('audit', 15, 3)
+    const where = Bordereau.findAndCountAll.mock.calls[0][0].where
+    expect(where[Op.and][1]).toEqual({
+      statut: 'en_attente',
+      auditAssigneAId: 15,
+    })
     expect(res.status).toHaveBeenCalledWith(200)
   })
 

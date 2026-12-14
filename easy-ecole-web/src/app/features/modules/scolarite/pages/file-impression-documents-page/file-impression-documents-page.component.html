@@ -1,57 +1,493 @@
-<div class="page-container">
-  <app-header-title title="Documents à imprimer" subtitle="Suivez les documents validés par le comité et confirmez leur impression"></app-header-title>
+<div class="print-queue-page">
+  <app-header-title
+    [title]="searchMode ? 'Recherche élève' : vue === 'queue' ? 'À imprimer' : vue === 'reprints' ? 'Réimpressions' : 'Impressions et remises'"
+    [subtitle]="searchMode ? 'Recherchez un élève par nom, prénom ou matricule parmi ses documents approuvés et imprimés.' : vue === 'queue' ? 'Documents approuvés par le Comité d’orientation, prêts à être imprimés.' : vue === 'reprints' ? 'Historique des documents ayant fait l’objet d’une réimpression.' : 'Suivi des documents imprimés et de leur remise aux étudiants.'">
+  </app-header-title>
 
-  <app-custom-alert *ngIf="errorMessage" [show]="true" [title]="errorMessage" type="danger" [inline]="true"></app-custom-alert>
-  <app-custom-alert *ngIf="successMessage" [show]="true" [title]="successMessage" type="success" [inline]="true"></app-custom-alert>
-
-  <div class="mb-5 flex flex-wrap gap-2">
-    <button type="button" (click)="changerFile('a_imprimer')" class="rounded-lg border px-4 py-2 text-sm font-semibold"
-      [class.border-indigo-600]="etat === 'a_imprimer'" [class.bg-indigo-600]="etat === 'a_imprimer'"
-      [class.text-white]="etat === 'a_imprimer'">
-      À imprimer
-    </button>
-    <button type="button" (click)="changerFile('imprimes')" class="rounded-lg border px-4 py-2 text-sm font-semibold"
-      [class.border-indigo-600]="etat === 'imprimes'" [class.bg-indigo-600]="etat === 'imprimes'"
-      [class.text-white]="etat === 'imprimes'">
-      Déjà imprimés
-    </button>
-    <button type="button" class="secondary-action ml-auto" (click)="chargerFile()">Actualiser</button>
+  <div class="toast-stack" aria-live="polite" aria-atomic="true">
+    <div *ngIf="successMessage" class="toast toast-success" role="status">
+      <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+      <span>{{ successMessage }}</span>
+      <button type="button" class="toast-close" aria-label="Fermer le message" (click)="fermerToast()">×</button>
+    </div>
+    <div *ngIf="errorMessage" class="toast toast-error" role="alert">
+      <span class="material-symbols-outlined" aria-hidden="true">error</span>
+      <span>{{ errorMessage }}</span>
+      <button type="button" class="toast-close" aria-label="Fermer le message" (click)="fermerToast()">×</button>
+    </div>
   </div>
 
-  <section class="card">
-    <div *ngIf="loading" class="p-6 text-center text-gray-500">Chargement de la file…</div>
-    <div *ngIf="!loading && demandes.length === 0" class="p-8 text-center text-gray-500">
-      {{ etat === 'a_imprimer' ? 'Aucun document en attente d’impression.' : 'Aucun document imprimé.' }}
+  <nav class="queue-tabs" role="tablist" aria-label="File des documents">
+    <button
+      type="button"
+      role="tab"
+      class="queue-tab"
+      [class.is-active]="etat === 'a_imprimer'"
+      [attr.aria-selected]="etat === 'a_imprimer'"
+      (click)="changerFile('a_imprimer')">
+      <span class="material-symbols-outlined" aria-hidden="true">print</span>
+      <span>À imprimer</span>
+      <span class="tab-count">{{ etat === 'a_imprimer' ? total : '' }}</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="queue-tab"
+      [class.is-active]="etat === 'imprimes'"
+      [attr.aria-selected]="etat === 'imprimes'"
+      (click)="changerFile('imprimes')">
+      <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+      <span>Impressions et remises</span>
+      <span class="tab-count">{{ etat === 'imprimes' ? total : '' }}</span>
+    </button>
+    <a *ngIf="etat === 'imprimes' && vue !== 'reprints'" class="refresh-button" routerLink="/scolarite/secretariat/reimpressions">
+      <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
+      Réimpressions
+    </a>
+    <a *ngIf="vue === 'reprints'" class="refresh-button" routerLink="/scolarite/secretariat/impressions-remises">
+      <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+      Historique complet
+    </a>
+    <button type="button" class="refresh-button" (click)="chargerFile()" [disabled]="loading">
+      <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+      Actualiser
+    </button>
+    <button
+      *ngIf="vue === 'history'"
+      type="button"
+      class="refresh-button"
+      (click)="exporterHistorique()"
+      [disabled]="exportLoading || loading || total === 0">
+      <span class="material-symbols-outlined" aria-hidden="true">download</span>
+      {{ exportLoading ? 'Export…' : 'Exporter CSV' }}
+    </button>
+  </nav>
+
+  <section class="filter-panel" aria-label="Filtres des documents">
+    <div class="filter-grid">
+      <label class="filter-field">
+        <span>Type de document</span>
+        <select [(ngModel)]="filtres.typeDocumentId" [disabled]="loading">
+          <option value="">Tous les types</option>
+          <option *ngFor="let option of optionsTypes" [value]="option.id">{{ option.libelle }}</option>
+        </select>
+      </label>
+      <label class="filter-field">
+        <span>Classe</span>
+        <select [(ngModel)]="filtres.classeId" [disabled]="loading">
+          <option value="">Toutes les classes</option>
+          <option *ngFor="let option of optionsClasses" [value]="option.id">{{ option.libelle }}</option>
+        </select>
+      </label>
+      <label class="filter-field">
+        <span>Filière</span>
+        <select [(ngModel)]="filtres.parcoursId" [disabled]="loading">
+          <option value="">Toutes les filières</option>
+          <option *ngFor="let option of optionsFilieres" [value]="option.id">{{ option.libelle }}</option>
+        </select>
+      </label>
+      <label class="filter-field">
+        <span>Niveau</span>
+        <select [(ngModel)]="filtres.niveauEtudeId" [disabled]="loading">
+          <option value="">Tous les niveaux</option>
+          <option *ngFor="let option of optionsNiveaux" [value]="option.id">{{ option.libelle }}</option>
+        </select>
+      </label>
+      <label class="filter-field">
+        <span>Pôle / établissement</span>
+        <select [(ngModel)]="filtres.etablissementId" [disabled]="loading">
+          <option value="">Tous les pôles</option>
+          <option *ngFor="let option of optionsEtablissements" [value]="option.id">{{ option.libelle }}</option>
+        </select>
+      </label>
+      <label class="filter-field">
+        <span>{{ etat === 'a_imprimer' ? 'Approbation depuis' : 'Impression depuis' }}</span>
+        <input type="date" [(ngModel)]="filtres.dateDebut" [disabled]="loading">
+      </label>
+      <label class="filter-field">
+        <span>Jusqu’au</span>
+        <input type="date" [(ngModel)]="filtres.dateFin" [disabled]="loading">
+      </label>
+      <label *ngIf="etat === 'imprimes' && vue !== 'reprints'" class="filter-field">
+        <span>Statut</span>
+        <select [(ngModel)]="filtres.statut" [disabled]="loading">
+          <option value="">Tous les statuts</option>
+          <option value="imprime">À remettre</option>
+          <option value="remis">Remis</option>
+        </select>
+      </label>
+      <label class="filter-field filter-search">
+        <span>Élève, prénom ou matricule</span>
+        <input
+          type="search"
+          [(ngModel)]="recherche"
+          (input)="onRechercheInput()"
+          (keydown.enter)="appliquerFiltres()"
+          placeholder="Ex. ESA-2025-0001"
+          [disabled]="loading">
+      </label>
     </div>
-    <div *ngFor="let demande of demandes" class="flex flex-col gap-4 border-b p-5 last:border-b-0 md:flex-row md:items-center md:justify-between">
+    <div class="filter-actions">
+      <span class="filter-hint">Les documents affichés ont été approuvés par le comité.</span>
       <div>
-        <p class="font-semibold text-gray-800">{{ demande.typeDocument?.libelle || 'Document' }}</p>
-        <p class="text-sm text-gray-600">{{ demande.etudiant?.nom }} {{ demande.etudiant?.prenoms }}</p>
-        <p class="text-xs text-gray-500">Demande n° {{ demande.numeroDemande || demande.id }} · Généré le {{ demande.dateGeneration | date:'short' }}</p>
-        <p *ngIf="etat === 'imprimes'" class="text-xs text-green-700">
-          Dernière impression : {{ demande.dateImpression | date:'short' }} · {{ demande.nbImpressions || 0 }} impression(s)
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" class="secondary-action" (click)="ouvrirDocument(demande)" [disabled]="actionId === demande.id">
-          {{ actionId === demande.id ? 'Ouverture…' : 'Ouvrir le PDF' }}
+        <button type="button" class="button button-secondary" (click)="reinitialiserFiltres()" [disabled]="loading">
+          Réinitialiser
         </button>
-        <button *ngIf="etat === 'a_imprimer'" type="button" class="primary-action"
-          (click)="confirmerImpression(demande)" [disabled]="actionId === demande.id">
-          Confirmer l’impression
-        </button>
-        <button *ngIf="etat === 'imprimes'" type="button" class="secondary-action"
-          (click)="confirmerImpression(demande)" [disabled]="actionId === demande.id">
-          Confirmer la réimpression
+        <button type="button" class="button button-primary filter-apply" (click)="appliquerFiltres()" [disabled]="loading">
+          <span class="material-symbols-outlined" aria-hidden="true">search</span>
+          Appliquer les filtres
         </button>
       </div>
     </div>
   </section>
-  <div *ngIf="totalPages > 1" class="mt-4 flex items-center justify-between">
-    <span class="text-sm text-gray-500">{{ total }} document(s) · Page {{ page }} sur {{ totalPages }}</span>
-    <div class="flex gap-2">
-      <button type="button" class="secondary-action" (click)="changerPage(page - 1)" [disabled]="page === 1 || loading">Précédent</button>
-      <button type="button" class="secondary-action" (click)="changerPage(page + 1)" [disabled]="page === totalPages || loading">Suivant</button>
+
+  <section *ngIf="searchMode && recherche.trim() && demandes.length > 0" class="student-summary" aria-label="Fiche élève en lecture seule">
+    <span class="student-summary-icon material-symbols-outlined" aria-hidden="true">person</span>
+    <div>
+      <p class="eyebrow">Fiche élève · lecture seule</p>
+      <h2>{{ demandes[0].etudiant?.nom }} {{ demandes[0].etudiant?.prenoms }}</h2>
+      <p>{{ matricule(demandes[0]) }} · {{ demandes[0].filiere || 'Filière non renseignée' }} · {{ demandes[0].niveau || demandes[0].classe || 'Niveau non renseigné' }}</p>
+      <small>{{ total }} document(s) dans l’onglet « {{ etat === 'a_imprimer' ? 'À imprimer' : 'Impressions et remises' }} »</small>
     </div>
+  </section>
+
+  <div class="queue-summary">
+    <div>
+      <p class="eyebrow">{{ searchMode ? 'Recherche documentaire' : etat === 'a_imprimer' ? 'File du secrétariat' : vue === 'reprints' ? 'Duplicatas' : 'Historique du secrétariat' }}</p>
+      <h2>{{ searchMode ? 'Documents de l’élève' : etat === 'a_imprimer' ? 'Documents approuvés' : vue === 'reprints' ? 'Documents réimprimés' : 'Impressions et remises' }}</h2>
+    </div>
+    <p class="result-count"><strong>{{ total }}</strong> document{{ total === 1 ? '' : 's' }}</p>
+  </div>
+
+  <div class="queue-layout" [class.with-preview]="selectedPreview">
+    <section class="table-card" aria-label="Liste des documents">
+      <div *ngIf="loading" class="table-skeleton" aria-label="Chargement des documents">
+        <div class="skeleton-toolbar"></div>
+        <div *ngFor="let row of [1, 2, 3, 4, 5, 6]" class="skeleton-row">
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div *ngIf="!loading && errorMessage" class="state-panel state-error">
+        <span class="material-symbols-outlined" aria-hidden="true">cloud_off</span>
+        <h3>La file n’a pas pu être chargée</h3>
+        <p>{{ errorMessage }}</p>
+        <button type="button" class="button button-secondary" (click)="chargerFile()">Réessayer</button>
+      </div>
+
+      <div *ngIf="!loading && !errorMessage && demandes.length === 0" class="state-panel">
+        <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+        <h3>{{ etat === 'a_imprimer' ? 'Aucun document en attente d’impression' : vue === 'reprints' ? 'Aucune réimpression enregistrée' : 'Aucune impression pour ces filtres' }}</h3>
+        <p>{{ etat === 'a_imprimer' ? 'Les nouveaux documents approuvés apparaîtront ici.' : 'Essayez de modifier ou de réinitialiser les filtres.' }}</p>
+        <button *ngIf="etat === 'imprimes'" type="button" class="button button-secondary" (click)="reinitialiserFiltres()">
+          Réinitialiser les filtres
+        </button>
+      </div>
+
+      <div *ngIf="!loading && !errorMessage && demandes.length > 0" class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th *ngIf="etat === 'a_imprimer'" class="check-column">
+                <input
+                  type="checkbox"
+                  [checked]="tousSelectionnes"
+                  aria-label="Tout sélectionner sur cette page"
+                  (click)="$event.stopPropagation()"
+                  (change)="toggleToutesLesLignes($event)">
+              </th>
+              <th scope="col" [attr.aria-sort]="sortKey === 'etudiant' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'">
+                <button type="button" class="sort-button" (click)="trier('etudiant')">Élève <span aria-hidden="true">↕</span></button>
+              </th>
+              <th scope="col" [attr.aria-sort]="sortKey === 'filiere' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'">
+                <button type="button" class="sort-button" (click)="trier('filiere')">Filière / niveau <span aria-hidden="true">↕</span></button>
+              </th>
+              <th scope="col" [attr.aria-sort]="sortKey === 'type' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'">
+                <button type="button" class="sort-button" (click)="trier('type')">Document <span aria-hidden="true">↕</span></button>
+              </th>
+              <th scope="col" [attr.aria-sort]="sortKey === 'date' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'">
+                <button type="button" class="sort-button" (click)="trier('date')">{{ etat === 'a_imprimer' ? 'Approbation' : 'Impression' }} <span aria-hidden="true">↕</span></button>
+              </th>
+              <th scope="col" [attr.aria-sort]="sortKey === 'pv' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'">
+                <button type="button" class="sort-button" (click)="trier('pv')">Référence PV <span aria-hidden="true">↕</span></button>
+              </th>
+              <th scope="col" [attr.aria-sort]="sortKey === 'statut' ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'">
+                <button type="button" class="sort-button" (click)="trier('statut')">Statut <span aria-hidden="true">↕</span></button>
+              </th>
+              <th *ngIf="etat === 'imprimes'" scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              *ngFor="let demande of demandesTriees"
+              tabindex="0"
+              [class.row-selected]="estSelectionne(demande)"
+              [attr.aria-label]="'Ouvrir l’aperçu : ' + (demande.etudiant?.nom || '') + ' ' + (demande.etudiant?.prenoms || '')"
+              (click)="ouvrirApercu(demande)"
+              (keydown.enter)="ouvrirApercu(demande)">
+              <td *ngIf="etat === 'a_imprimer'" class="check-column" (click)="$event.stopPropagation()">
+                <input
+                  type="checkbox"
+                  [checked]="estSelectionne(demande)"
+                  [attr.aria-label]="'Sélectionner le document de ' + (demande.etudiant?.nom || '')"
+                  (change)="toggleSelection(demande, $event)">
+              </td>
+              <td>
+                <div class="student-cell">
+                  <span class="student-name">{{ demande.etudiant?.nom }} {{ demande.etudiant?.prenoms }}</span>
+                  <span class="student-id">{{ matricule(demande) }}</span>
+                </div>
+              </td>
+              <td>
+                <div class="program-cell">
+                  <span>{{ demande.filiere || 'Filière non renseignée' }}</span>
+                  <small>{{ demande.niveau || demande.classe || 'Niveau non renseigné' }}</small>
+                </div>
+              </td>
+              <td>
+                <span class="document-name">{{ demande.typeDocument?.libelle || 'Document' }}</span>
+                <small class="document-reference">Demande {{ demande.numeroDemande || demande.id }}</small>
+              </td>
+              <td>
+                <span class="date-value">{{ (etat === 'a_imprimer' ? (demande.approvedAt || demande.dateGeneration || demande.date) : (demande.dateImpression || demande.dateGeneration)) | date:'dd/MM/yyyy' }}</span>
+                <small *ngIf="etat === 'a_imprimer' ? (demande.approvedAt || demande.dateGeneration) : demande.dateImpression">
+                  {{ (etat === 'a_imprimer' ? (demande.approvedAt || demande.dateGeneration) : demande.dateImpression) | date:'HH:mm' }}
+                </small>
+                <small *ngIf="etat === 'imprimes'">{{ demande.nbImpressions || 0 }} impression(s)</small>
+              </td>
+              <td><span class="pv-reference">{{ demande.pvReference || '—' }}</span></td>
+              <td>
+                <span class="status-badge"
+                  [class.status-approved]="demande.statut === 'approuve' || demande.statut === 'document_pret'"
+                  [class.status-printed]="demande.statut === 'imprime'"
+                  [class.status-delivered]="demande.statut === 'remis' || demande.statut === 'remise'">
+                  <span class="status-dot"></span>
+                  {{ libelleStatut(demande) }}
+                </span>
+              </td>
+              <td *ngIf="etat === 'imprimes'" class="row-actions" (click)="$event.stopPropagation()">
+                <button
+                  *ngIf="demande.statut === 'imprime'"
+                  type="button"
+                  class="button button-small button-secondary"
+                  [disabled]="actionId === demande.id"
+                  (click)="ouvrirModalRemise(demande)">
+                  Marquer remis
+                </button>
+                <button
+                  type="button"
+                  class="button button-small button-secondary"
+                  [disabled]="actionId === demande.id"
+                  (click)="ouvrirModalReimpression(demande)">
+                  Duplicata
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <nav *ngIf="!loading && !errorMessage && totalPages > 1" class="pagination" aria-label="Pagination">
+        <span>Page {{ page }} sur {{ totalPages }}</span>
+        <div>
+          <button type="button" class="button button-secondary" (click)="changerPage(page - 1)" [disabled]="page <= 1">Précédent</button>
+          <button type="button" class="button button-secondary" (click)="changerPage(page + 1)" [disabled]="page >= totalPages">Suivant</button>
+        </div>
+      </nav>
+    </section>
+
+    <aside *ngIf="selectedPreview" class="preview-panel" aria-label="Aperçu du document" aria-live="polite">
+      <header class="preview-header">
+        <div>
+          <p class="eyebrow">Aperçu en lecture seule</p>
+          <h2>{{ selectedPreview.typeDocument?.libelle || 'Document' }}</h2>
+        </div>
+        <button type="button" class="icon-button" aria-label="Fermer l’aperçu" (click)="fermerApercu()">×</button>
+      </header>
+      <div class="approval-box">
+        <h3>Approbation</h3>
+        <dl>
+          <div><dt>Approuvé par</dt><dd>{{ selectedPreview.approbateur || 'Comité d’orientation' }}</dd></div>
+          <div><dt>Date</dt><dd>{{ (selectedPreview.approvedAt || selectedPreview.dateGeneration) | date:'dd/MM/yyyy à HH:mm' }}</dd></div>
+          <div><dt>Référence PV</dt><dd>{{ selectedPreview.pvReference || 'Non renseignée' }}</dd></div>
+          <div><dt>Statut</dt><dd>{{ libelleStatut(selectedPreview) }}</dd></div>
+          <div><dt>Élève</dt><dd>{{ selectedPreview.etudiant?.nom }} {{ selectedPreview.etudiant?.prenoms }}</dd></div>
+          <div><dt>Matricule</dt><dd>{{ matricule(selectedPreview) }}</dd></div>
+        </dl>
+      </div>
+      <div class="preview-document">
+        <div *ngIf="previewLoading" class="preview-message">Chargement de l’aperçu PDF…</div>
+        <div *ngIf="previewError" class="preview-message preview-error">{{ previewError }}</div>
+        <iframe *ngIf="previewUrl" [src]="previewUrl" title="Aperçu PDF en lecture seule"></iframe>
+      </div>
+      <footer class="preview-actions">
+        <button type="button" class="button button-secondary" (click)="fermerApercu()">Fermer</button>
+        <button
+          type="button"
+          class="button button-primary"
+          [disabled]="!estImprimable(selectedPreview)"
+          [title]="estImprimable(selectedPreview) ? 'Préparer l’impression' : 'Seuls les documents approuvés peuvent être imprimés'"
+          (click)="imprimerDepuisApercu()">
+          Imprimer
+        </button>
+      </footer>
+    </aside>
+  </div>
+
+  <div *ngIf="etat === 'a_imprimer' && selectedIds.length > 0 && !selectedPreview" class="selection-bar" role="region" aria-label="Actions sur la sélection">
+    <span><strong>{{ selectedIds.length }}</strong> document{{ selectedIds.length === 1 ? '' : 's' }} sélectionné{{ selectedIds.length === 1 ? '' : 's' }}</span>
+    <button type="button" class="button button-primary" (click)="ouvrirModalLot()">
+      <span class="material-symbols-outlined" aria-hidden="true">print</span>
+      Imprimer la sélection
+    </button>
+  </div>
+
+  <div *ngIf="batchModalOpen" class="modal-backdrop" (click)="fermerModalLot()">
+    <section class="workflow-modal" role="dialog" aria-modal="true" aria-labelledby="batch-title" (click)="$event.stopPropagation()">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Impression par lot · étape {{ batchStep }} sur 3</p>
+          <h2 id="batch-title">Imprimer la sélection</h2>
+        </div>
+        <button type="button" class="icon-button" aria-label="Fermer" [disabled]="batchBusy" (click)="fermerModalLot()">×</button>
+      </header>
+      <div class="step-indicator" aria-hidden="true">
+        <span [class.is-current]="batchStep === 1" [class.is-complete]="batchStep > 1">1</span>
+        <i></i>
+        <span [class.is-current]="batchStep === 2" [class.is-complete]="batchStep > 2">2</span>
+        <i></i>
+        <span [class.is-current]="batchStep === 3">3</span>
+      </div>
+
+      <div *ngIf="batchStep === 1" class="modal-content">
+        <p class="modal-intro"><strong>{{ selectedIds.length }} document(s)</strong> seront marqués comme imprimés après confirmation.</p>
+        <h3>Récapitulatif par type</h3>
+        <ul class="type-summary">
+          <li *ngFor="let lot of lotsParType"><span>{{ lot.libelle }}</span><strong>{{ lot.nombre }}</strong></li>
+        </ul>
+        <p class="notice-inline">Vérifiez que les documents ont été envoyés à l’imprimante avant de confirmer l’enregistrement.</p>
+      </div>
+
+      <div *ngIf="batchStep === 2" class="modal-content">
+        <p class="modal-intro">Vérifiez l’aperçu du premier document, puis imprimez le lot avec l’imprimante prévue.</p>
+        <div class="batch-preview">
+          <div *ngIf="batchLoadingPreview" class="preview-message">Chargement de l’aperçu…</div>
+          <iframe *ngIf="batchPreviewUrl" [src]="batchPreviewUrl" title="Aperçu du premier document du lot"></iframe>
+          <p *ngIf="!batchLoadingPreview && !batchPreviewUrl && !batchErrorMessage" class="preview-message">Aucun document sélectionné.</p>
+        </div>
+      </div>
+
+      <div *ngIf="batchStep === 3" class="modal-content">
+        <div class="batch-result" [class.result-warning]="batchResult?.erreurs?.length">
+          <span class="material-symbols-outlined" aria-hidden="true">{{ batchResult?.erreurs?.length ? 'warning' : 'check_circle' }}</span>
+          <h3>{{ batchResult?.imprimes || 0 }} document(s) enregistré(s) comme imprimé(s)</h3>
+          <p *ngIf="!batchResult?.erreurs?.length">Aucune erreur pour ce lot.</p>
+          <p *ngIf="batchResult?.erreurs?.length">{{ batchResult?.erreurs?.length }} document(s) restent dans la file « À imprimer ».</p>
+        </div>
+        <ul *ngIf="batchResult?.erreurs?.length" class="batch-errors">
+          <li *ngFor="let erreur of (batchResult?.erreurs || [])">
+            <strong>Document #{{ erreur.documentId }}</strong>
+            <span>{{ erreur.message }}</span>
+          </li>
+        </ul>
+      </div>
+
+      <p *ngIf="batchErrorMessage" class="notice-inline notice-error">{{ batchErrorMessage }}</p>
+
+      <footer class="modal-footer">
+        <button type="button" class="button button-secondary" [disabled]="batchBusy" (click)="fermerModalLot()">Annuler</button>
+        <button
+          *ngIf="batchStep === 1"
+          type="button"
+          class="button button-primary"
+          [disabled]="selectedIds.length === 0"
+          (click)="passerAValidationLot()">
+          Continuer
+        </button>
+        <button
+          *ngIf="batchStep === 2"
+          type="button"
+          class="button button-primary"
+          [disabled]="batchBusy || batchLoadingPreview || !batchPreviewUrl"
+          (click)="confirmerLot()">
+          {{ batchBusy ? 'Enregistrement…' : 'Confirmer l’impression' }}
+        </button>
+        <button
+          *ngIf="batchStep === 2 && batchErrorMessage"
+          type="button"
+          class="button button-secondary"
+          [disabled]="batchBusy || batchLoadingPreview"
+          (click)="passerAValidationLot()">
+          Réessayer l’aperçu
+        </button>
+        <button
+          *ngIf="batchStep === 3 && batchResult?.erreurs?.length"
+          type="button"
+          class="button button-secondary"
+          [disabled]="batchBusy"
+          (click)="reessayerEchecs()">
+          Réessayer les échecs
+        </button>
+        <button *ngIf="batchStep === 3" type="button" class="button button-primary" (click)="fermerModalLot()">Terminer</button>
+      </footer>
+    </section>
+  </div>
+
+  <div *ngIf="deliveryModalOpen" class="modal-backdrop" (click)="deliveryModalOpen = false">
+    <section class="workflow-modal compact-modal" role="dialog" aria-modal="true" aria-labelledby="delivery-title" (click)="$event.stopPropagation()">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Remise du document</p>
+          <h2 id="delivery-title">Confirmer le retrait</h2>
+        </div>
+        <button type="button" class="icon-button" aria-label="Fermer" (click)="deliveryModalOpen = false">×</button>
+      </header>
+      <div class="modal-content">
+        <p class="modal-intro">{{ deliveryDemand?.typeDocument?.libelle }} · {{ deliveryDemand?.etudiant?.nom }} {{ deliveryDemand?.etudiant?.prenoms }}</p>
+        <label class="filter-field">
+          <span>Nom complet du retirant <b aria-hidden="true">*</b></span>
+          <input type="text" [(ngModel)]="deliveryName" maxlength="160" autocomplete="name" required>
+        </label>
+        <p class="field-help">Date de remise : {{ today | date:'dd/MM/yyyy' }}. Signature facultative, non enregistrée dans ce formulaire.</p>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" class="button button-secondary" (click)="deliveryModalOpen = false">Annuler</button>
+        <button type="button" class="button button-primary" [disabled]="!deliveryName.trim() || actionId !== null" (click)="confirmerRemise()">Confirmer la remise</button>
+      </footer>
+    </section>
+  </div>
+
+  <div *ngIf="reprintModalOpen" class="modal-backdrop" (click)="reprintModalOpen = false">
+    <section class="workflow-modal compact-modal" role="dialog" aria-modal="true" aria-labelledby="reprint-title" (click)="$event.stopPropagation()">
+      <header class="modal-header">
+        <div>
+          <p class="eyebrow">Duplicata</p>
+          <h2 id="reprint-title">Demander une réimpression</h2>
+        </div>
+        <button type="button" class="icon-button" aria-label="Fermer" (click)="reprintModalOpen = false">×</button>
+      </header>
+      <div class="modal-content">
+        <p class="modal-intro">{{ reprintDemand?.typeDocument?.libelle }} · {{ reprintDemand?.etudiant?.nom }} {{ reprintDemand?.etudiant?.prenoms }}</p>
+        <p class="notice-inline">Le document sera marqué <strong>DUPLICATA</strong>.</p>
+        <label class="filter-field">
+          <span>Motif <b aria-hidden="true">*</b></span>
+          <select [(ngModel)]="reprintCategory" required>
+            <option value="">Choisir un motif</option>
+            <option value="Document perdu">Document perdu</option>
+            <option value="Document endommagé">Document endommagé</option>
+            <option value="Erreur d’impression">Erreur d’impression</option>
+            <option value="Autre">Autre</option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>Précisions (5 caractères minimum) <b aria-hidden="true">*</b></span>
+          <textarea [(ngModel)]="reprintReason" rows="3" maxlength="255" required></textarea>
+        </label>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" class="button button-secondary" (click)="reprintModalOpen = false">Annuler</button>
+        <button type="button" class="button button-primary" [disabled]="!reprintCategory || reprintReason.trim().length < 5 || actionId !== null" (click)="confirmerReimpression()">Confirmer le duplicata</button>
+      </footer>
+    </section>
   </div>
 </div>

@@ -259,7 +259,7 @@ export default class AuthController {
     utilisateur.prenoms = prenoms;
     utilisateur.identifiant = identifiant;
     utilisateur.email = req.body.email;
-    utilisateur.motDePasse = bcrypt.hashSync(req.body.motDePasse, 12);
+    utilisateur.motDePasse = await bcrypt.hash(req.body.motDePasse, 12);
     utilisateur.contact = req.body.contact;
 
     await utilisateur.save()

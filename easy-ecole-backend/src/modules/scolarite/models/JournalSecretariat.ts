@@ -11,6 +11,9 @@ export class JournalSecretariat extends Model<InferAttributes<JournalSecretariat
     declare utilisateurId: CreationOptional<number | null>
     declare demandeDocumentId: CreationOptional<number | null>
     declare details: CreationOptional<string | null>
+    declare ipAddress: CreationOptional<string | null>
+    declare motif: CreationOptional<string | null>
+    declare nombreImpressions: CreationOptional<number>
     declare utilisateur?: NonAttribute<Utilisateur>
 
     declare readonly createdAt: CreationOptional<Date>
@@ -44,6 +47,19 @@ JournalSecretariat.init({
     details: {
         type: new DataTypes.STRING(500),
         allowNull: true
+    },
+    ipAddress: {
+        type: new DataTypes.STRING(45),
+        allowNull: true
+    },
+    motif: {
+        type: new DataTypes.STRING(255),
+        allowNull: true
+    },
+    nombreImpressions: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        defaultValue: 0
     },
     createdAt: DataTypes.DATE,
     updatedAt: DataTypes.DATE,

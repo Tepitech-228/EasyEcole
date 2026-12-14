@@ -4,6 +4,7 @@ import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Utilisateur } from 'src/app/data/modules/auth/models/Utilisateur.model';
 import { AuthService } from 'src/app/data/modules/auth/services/auth.service';
+import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 import { merge, of, Subject } from 'rxjs';
 import { catchError, debounceTime, switchMap, takeUntil } from 'rxjs/operators';
 
@@ -39,7 +40,11 @@ export class InscriptionPageComponent implements OnInit, OnDestroy {
     confirmPassword: new FormControl(null, [Validators.required, Validators.minLength(8)]),
   })
 
-  constructor(private authService: AuthService, private router: Router) { }
+  constructor(
+    private authService: AuthService,
+    private router: Router,
+    private localStorageService: LocalStorageService
+  ) { }
 
   ngOnInit(): void {
     const nomControl = this.inscriptionForm.get('nom')!
@@ -112,25 +117,18 @@ export class InscriptionPageComponent implements OnInit, OnDestroy {
     if (nom == null || prenoms == null || email == null || identifiant == null || password == null || confirmPassword == null
       || nom.length == 0 || prenoms.length == 0 || email.length == 0 || identifiant.length == 0 || password.length == 0 || confirmPassword.length == 0) {
       this.emptyError = true
-
-      setTimeout(() => {
-        this.emptyError = false
-      }, 3000)
+      setTimeout(() => { this.emptyError = false }, 3000)
       this.disableButton = false
     }
     else {
       if (password.length < 8) {
         this.passwordError = true
-        setTimeout(() => {
-          this.passwordError = false
-        }, 3000)
+        setTimeout(() => { this.passwordError = false }, 3000)
         this.disableButton = false
       }
       else if (password != confirmPassword) {
         this.confirmError = true
-        setTimeout(() => {
-          this.confirmError = false
-        }, 3000)
+        setTimeout(() => { this.confirmError = false }, 3000)
         this.disableButton = false
       }
       else {
@@ -142,46 +140,39 @@ export class InscriptionPageComponent implements OnInit, OnDestroy {
         utilisateur.motDePasse = password
 
         this.authService.register(utilisateur)
-          .subscribe(
-            {
-              next: (res) => {
-                this.disableButton = false
-                if (res.otpRequired) {
-                  this.router.navigate(['/auth/otp'], {
-                    queryParams: { email: res.email, maskedEmail: res.maskedEmail, mode: 'inscription' }
-                  })
-                } else {
-                  this.router.navigateByUrl("/auth/connexion")
-                }
-              },
-              error: (err: HttpErrorResponse) => {
-                console.log(err?.error)
-                this.disableButton = false
-                // err.error peut être undefined (réponse vide du reverse-proxy,
-                // erreur réseau, 502/504…) : accès sécurisé obligatoire, sinon
-                // une TypeError masque le vrai problème et spamme la console.
-                this.emailAlreadyUsed = !!err?.error?.emailAlreadyUsed
-                this.identifiantAlreadyUsed = !!err?.error?.identifiantAlreadyUsed
-                if (Array.isArray(err?.error?.identifiantSuggestions)) {
-                  this.identifiantSuggestions = err.error.identifiantSuggestions
-                }
-                if (this.identifiantAlreadyUsed || err?.error?.identifiantSuggestionRequired) {
-                  this.inscriptionForm.get('identifiant')?.setValue(null)
-                }
-                if (!this.emailAlreadyUsed && !this.identifiantAlreadyUsed && !err?.error?.identifiantSuggestionRequired) {
-                  this.error = true
-                }
-
-                setTimeout(() => {
-                  this.error = false
-                  this.emailAlreadyUsed = false
-                  this.identifiantAlreadyUsed = false
-                }, 3000)
-              },
-            }
-          )
+          .subscribe({
+            next: (res) => {
+              this.disableButton = false
+              // SANS OTP : connexion automatique après inscription
+              if (res.token) {
+                this.localStorageService.set(LocalStorageService.AUTH_TOKEN, res.token)
+                location.reload()
+              } else {
+                this.router.navigateByUrl("/auth/connexion")
+              }
+            },
+            error: (err: HttpErrorResponse) => {
+              console.log(err?.error)
+              this.disableButton = false
+              this.emailAlreadyUsed = !!err?.error?.emailAlreadyUsed
+              this.identifiantAlreadyUsed = !!err?.error?.identifiantAlreadyUsed
+              if (Array.isArray(err?.error?.identifiantSuggestions)) {
+                this.identifiantSuggestions = err.error.identifiantSuggestions
+              }
+              if (this.identifiantAlreadyUsed || err?.error?.identifiantSuggestionRequired) {
+                this.inscriptionForm.get('identifiant')?.setValue(null)
+              }
+              if (!this.emailAlreadyUsed && !this.identifiantAlreadyUsed && !err?.error?.identifiantSuggestionRequired) {
+                this.error = true
+              }
+              setTimeout(() => {
+                this.error = false
+                this.emailAlreadyUsed = false
+                this.identifiantAlreadyUsed = false
+              }, 3000)
+            },
+          })
       }
     }
   }
-
 }

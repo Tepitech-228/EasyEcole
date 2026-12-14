@@ -60,12 +60,53 @@ jest.mock('../../../modules/scolarite/services/DemandeDocumentWorkflowService', 
 
 const { DemandeDocument } = require('../../../modules/scolarite/models/DemandeDocument')
 const { DocumentDelivre } = require('../../../modules/scolarite/models/DocumentDelivre')
+const { CursusApprenant } = require('../../../modules/inscription/models/CursusApprenant')
 const { DossierEtudiant } = require('../../../modules/inscription/models/DossierEtudiant')
 const { Utilisateur } = require('../../../modules/auth/models/Utilisateur')
 
 beforeEach(() => jest.clearAllMocks())
 
 describe('DemandeDocumentController - contrôle d\'accès', () => {
+  it('limite la file d’impression au site actif du secrétariat', async () => {
+    DemandeDocument.associations = { typeDocument: {}, etudiant: {} }
+    CursusApprenant.findAll.mockResolvedValue([{ utilisateurId: 42 }])
+    DemandeDocument.findAndCountAll.mockResolvedValue({ rows: [], count: 0 })
+    const res = mockResponse()
+
+    await DemandeDocumentController.getFileImpression(
+      mockRequest({
+        query: { etat: 'imprimes' },
+        utilisateurRole: 'secretaire',
+        utilisateurId: 3,
+        etablissementId: 17,
+      } as any),
+      res
+    )
+
+    expect(CursusApprenant.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { etablissementId: 17 }, attributes: ['utilisateurId'] })
+    )
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  it('refuse un site demandé différent du site actif avant de lire la file', async () => {
+    const res = mockResponse()
+
+    await DemandeDocumentController.getFileImpression(
+      mockRequest({
+        query: { etablissementId: '23' },
+        utilisateurRole: 'secretaire',
+        utilisateurId: 3,
+        etablissementId: 17,
+      } as any),
+      res
+    )
+
+    expect(res.status).toHaveBeenCalledWith(403)
+    expect(CursusApprenant.findAll).not.toHaveBeenCalled()
+    expect(DemandeDocument.findAndCountAll).not.toHaveBeenCalled()
+  })
+
   it('permet au propriétaire de télécharger un document déjà remis', async () => {
     DemandeDocument.findByPk.mockResolvedValue({
       id: 500,

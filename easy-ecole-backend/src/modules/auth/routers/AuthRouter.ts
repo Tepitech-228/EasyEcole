@@ -37,33 +37,17 @@ const cleRateLimitCompte = (req: express.Request, valeur: unknown): string => {
   return compte ? `compte:${compte}` : cleRateLimitIp(req)
 }
 
-const resendOtpLimiter = rateLimit({
-  windowMs: 30000,
-  max: 1,
-  keyGenerator: (req) => cleRateLimitCompte(req, req.body?.email),
-  handler: (req, res) => {
-    res.status(429).json({ error: 'rate_limited', message: 'Attendez 30s avant de renvoyer' })
-  }
-})
+// --- OTP DÉSACTIVÉ TEMPORAIREMENT ---
+// const resendOtpLimiter = rateLimit({...})
+// const verifyOtpLimiter = rateLimit({...})
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  // Le quota est propre au compte : les utilisateurs partageant une IP
-  // (réseau d'établissement, NAT) ne consomment pas les tentatives des autres.
   keyGenerator: (req) => cleRateLimitCompte(req, req.body?.email || req.body?.identifiant),
   message: { success: false, message: 'Trop de tentatives, réessayez dans 15 minutes' }
-})
-
-const verifyOtpLimiter = rateLimit({
-  windowMs: 60000,
-  max: 5,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => cleRateLimitCompte(req, req.body?.email),
-  message: { success: false, message: 'Trop de tentatives de vérification, réessayez dans 1 minute' }
 })
 
 const passkeyLoginLimiter = rateLimit({
@@ -76,8 +60,6 @@ const passkeyLoginLimiter = rateLimit({
 
 const identifiantSuggestionsLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  // Une promotion entière peut s'inscrire derrière la même IP/NAT. Le quota
-  // doit tolérer leurs saisies simultanées sans supprimer la protection anti-abus.
   max: 1000,
   standardHeaders: true,
   legacyHeaders: false,
@@ -117,29 +99,6 @@ const upload = multer({
     limits: { fileSize: MAX_FILE_SIZE },
 })
 
-/**
- * @openapi
- * /auth/login:
- *   post:
- *     tags: [Authentification]
- *     summary: Connexion utilisateur
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               email:
- *                 type: string
- *               motDePasse:
- *                 type: string
- *     responses:
- *       200:
- *         description: Connexion réussie
- *       401:
- *         description: Identifiants invalides
- */
 router
     .post('/login', [loginLimiter], AuthController.login)
     .post('/passkeys/authentication/options', [passkeyLoginLimiter], AuthController.optionsAuthentificationPasskey)
@@ -149,173 +108,17 @@ router
     .post('/passkeys/registration/verify', [Authenticate], AuthController.verifierEnregistrementPasskey)
     .delete('/passkeys/:id', [Authenticate], AuthController.supprimerPasskey)
     .post('/register/identifiant-suggestions', [identifiantSuggestionsLimiter], AuthController.getIdentifiantSuggestions)
-    /**
-     * @openapi
-     * /auth/register:
-     *   post:
-     *     tags: [Authentification]
-     *     summary: Inscription utilisateur
-     *     requestBody:
-     *       required: true
-     *       content:
-     *         application/json:
-     *           schema:
-     *             type: object
-     *             properties:
-     *               email:
-     *                 type: string
-     *               motDePasse:
-     *                 type: string
-     *               nom:
-     *                 type: string
-     *               prenom:
-     *                 type: string
-     *     responses:
-     *       201:
-     *         description: Inscription réussie
-     *       400:
-     *         description: Données invalides
-     */
     .post('/register', AuthController.register)
-    /**
-     * @openapi
-     * /auth/register/enseignant:
-     *   post:
-     *     tags: [Authentification]
-     *     summary: Inscription d'un enseignant par l'institution
-     *     security:
-     *       - bearerAuth: []
-     *     requestBody:
-     *       required: true
-     *       content:
-     *         application/json:
-     *           schema:
-     *             type: object
-     *             properties:
-     *               email:
-     *                 type: string
-     *               nom:
-     *                 type: string
-     *               prenom:
-     *                 type: string
-     *     responses:
-     *       201:
-     *         description: Enseignant inscrit
-     *       401:
-     *         description: Non autorisé
-     */
     .post('/register/enseignant', [Authenticate, AuthInstitution, CheckPermission('action.administration.enseignant.inscrire')], AuthController.registerEnseignant)
-    /**
-     * @openapi
-     * /auth/update-profile:
-     *   post:
-     *     tags: [Authentification]
-     *     summary: Mise à jour du profil avec photo
-     *     security:
-     *       - bearerAuth: []
-     *     requestBody:
-     *       required: true
-     *       content:
-     *         multipart/form-data:
-     *           schema:
-     *             type: object
-     *             properties:
-     *               profile:
-     *                 type: string
-     *                 format: binary
-     *     responses:
-     *       200:
-     *         description: Profil mis à jour
-     *       401:
-     *         description: Non autorisé
-     */
     .post('/update-profile', [Authenticate, upload.single('profile')], AuthController.updateProfile)
-    /**
-     * @openapi
-     * /auth/send-email-confirm-link:
-     *   get:
-     *     tags: [Authentification]
-     *     summary: Envoyer le lien de confirmation email
-     *     security:
-     *       - bearerAuth: []
-     *     responses:
-     *       200:
-     *         description: Lien envoyé
-     *       401:
-     *         description: Non autorisé
-     */
     .get('/send-email-confirm-link', [Authenticate], AuthController.sendEmailConfirmLink)
-    /**
-     * @openapi
-     * /auth/confirm:
-     *   post:
-     *     tags: [Authentification]
-     *     summary: Confirmation de l'adresse email
-     *     requestBody:
-     *       required: true
-     *       content:
-     *         application/json:
-     *           schema:
-     *             type: object
-     *             properties:
-     *               token:
-     *                 type: string
-     *     responses:
-     *       200:
-     *         description: Email confirmé
-     *       400:
-     *         description: Token invalide
-     */
     .post('/confirm', AuthController.emailConfirm)
-    /**
-     * @openapi
-     * /auth/send-password-reset-link:
-     *   get:
-     *     tags: [Authentification]
-     *     summary: Envoyer le lien de réinitialisation du mot de passe
-     *     parameters:
-     *       - in: query
-     *         name: email
-     *         schema:
-     *           type: string
-     *         required: true
-     *         description: Adresse email
-     *     responses:
-     *       200:
-     *         description: Lien envoyé
-     *       404:
-     *         description: Email non trouvé
-     */
     .get('/send-password-reset-link', AuthController.sendPasswordResetLink)
-    /**
-     * @openapi
-     * /auth/reset:
-     *   put:
-     *     tags: [Authentification]
-     *     summary: Réinitialisation du mot de passe
-     *     security:
-     *       - bearerAuth: []
-     *     requestBody:
-     *       required: true
-     *       content:
-     *         application/json:
-     *           schema:
-     *             type: object
-     *             properties:
-     *               motDePasse:
-     *                 type: string
-     *               token:
-     *                 type: string
-     *     responses:
-     *       200:
-     *         description: Mot de passe réinitialisé
-     *       401:
-     *         description: Non autorisé
-     */
     .put('/reset', [Authenticate], AuthController.passwordReset)
     .post('/reset-password', AuthController.passwordResetWithToken)
     .post('/logout', [Authenticate], AuthController.logout)
-    .post('/verify-otp', [verifyOtpLimiter], AuthController.verifyOtp)
-    .post('/resend-otp', [resendOtpLimiter], AuthController.resendOtp)
+    // --- OTP DÉSACTIVÉ TEMPORAIREMENT ---
+    // .post('/verify-otp', [verifyOtpLimiter], AuthController.verifyOtp)
+    // .post('/resend-otp', [resendOtpLimiter], AuthController.resendOtp)
 
 export default router

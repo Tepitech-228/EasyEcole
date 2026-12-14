@@ -335,7 +335,12 @@ export class TraiterDemandesPageComponent extends BaseComponentClass implements 
 
   remettreDocument(demande: DemandeDocument): void {
     if (!demande.id) return;
-    this.demandeService.confirmerRemise(demande.id).subscribe({
+    const retirantNom = window.prompt('Nom du retirant :');
+    if (!retirantNom || retirantNom.trim().length < 2) {
+      this.errorMessage = 'Le nom du retirant est obligatoire.';
+      return;
+    }
+    this.demandeService.confirmerRemise(demande.id, retirantNom.trim()).subscribe({
       next: () => {
         this.successMessage = 'Document remis à l\'étudiant.';
         this.loadDemandes();

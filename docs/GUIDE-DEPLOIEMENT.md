@@ -1,350 +1,419 @@
-# Guide de déploiement — EasyEcole sur Ubuntu + Dokploy
+# Déployer EasyEcole avec Dokploy : guide complet
 
-Documentation : prérequis, installation Dokploy, configuration du projet, variables d'environnement, import BDD, domaine/HTTPS, mises à jour, sauvegardes, dépannage.
+Ce guide décrit le déploiement de **cette application** en production sur une
+VM pilotée par Dokploy. Il couvre la préparation des serveurs, la base de
+données, le stockage, la configuration Dokploy, le premier déploiement, les
+vérifications, les mises à jour et les incidents courants.
 
-## 1. Vue d'ensemble
+> Les valeurs d'exemple ne sont pas des secrets ni nécessairement celles de
+> votre infrastructure. Adaptez les adresses, les domaines et les identifiants.
+> Ne copiez jamais les mots de passe `change-me` de `.env.prod.example`.
 
-- **Hébergeur** : un serveur Ubuntu (22.04 ou 24.04, recommandé : 4 Go de RAM minimum — le build Angular est gourmand).
-- **Plateforme** : Dokploy (PaaS open-source, alternative à Vercel/Heroku) installée sur ce serveur.
-- **Architecture déployée** (projet Docker Compose à 3 services) :
-  - `db` : MySQL 8.0 (données persistantes dans le volume `mysql_data`)
-  - `backend` : API Express/Node (fichiers persistants dans les volumes `uploads` et `storage`)
-  - `frontend` : nginx servant le build Angular + proxy vers le backend
-- **Un seul domaine suffit** : le nginx du frontend redirige `/api`, `/media`, `/socket.io` (chat temps réel) et `/api-docs` vers le backend. HTTPS géré automatiquement par Dokploy (Let's Encrypt).
-- **Mises à jour** : à chaque push sur la branche configurée, Dokploy reconstruit et redéploie automatiquement.
+## 1. Comprendre l'architecture avant de déployer
 
-## 2. Prérequis serveur
+EasyEcole est déployé à partir du dépôt Git et du fichier Compose de production
+à la racine du dépôt (`docker-compose.prod.yml`). La stack comprend :
 
-```bash
-# Mettre à jour le système
-sudo apt update && sudo apt upgrade -y
-
-# Ouvrir les ports (SSH + HTTP + HTTPS)
-sudo ufw allow 22/tcp
-sudo ufw allow 80/tcp
-sudo ufw allow 443/tcp
-sudo ufw enable
-
-# Vérifier le fuseau horaire (pour les dates de l'application)
-sudo timedatectl set-timezone Africa/Abidjan   # adapter selon le pays
-```
-
-## 3. Installation de Dokploy
-
-```bash
-# Script d'installation officiel (installe Docker Engine + Dokploy)
-curl -sSL https://dokploy.com/install.sh | sh
-
-# Vérifier
-docker ps
-```
-
-Dokploy est alors accessible sur `http://<IP_DU_SERVEUR>:3000` (interface web). Créer le compte administrateur au premier accès.
-
-## 4. DNS
-
-Créer un enregistrement **A** pointant vers l'IP du serveur (chez le registrar) :
-
-| Type | Nom | Valeur |
-|---|---|---|
-| A | `app` | `<IP_DU_SERVEUR>` |
-
-Exemple : l'application sera accessible sur `https://app.easyecole.com`.
-
-## 5. Création du projet dans Dokploy
-
-1. Dans Dokploy : **Projects → Nouveau projet** (ex. `easyecole`) → **Nouveau service → Docker Compose**.
-2. **Source** : connecter le dépôt Git (GitHub/GitLab/Bitbucket), branche `main`, chemin racine du dépôt.
-3. Le fichier `docker-compose.yml` du dépôt est détecté automatiquement (6 services : `db`, `mysql-backup`, `backend`, `worker`, `redis`, `frontend`).
-4. Activer **Auto Deploy** (redéploiement automatique à chaque push).
-
-## 6. Variables d'environnement
-
-Dans Dokploy, onglet **Environment du projet** : saisir toutes les variables ci-dessous. Elles sont utilisées pour l'interpolation du fichier Compose et injectées dans les conteneurs.
-
-### Obligatoires
-
-| Variable | Valeur |
+| Service | Rôle |
 |---|---|
-| `MYSQL_ROOT_PASSWORD` | mot de passe root MySQL (générer un mot de passe fort) |
-| `DB_HOST` | `db` (nom du service Docker, PAS localhost) |
-| `DB_PORT` | `3306` |
-| `DB_NAME` | `easyecole` |
-| `DB_USER` | `root` |
-| `DB_PASS` | le même que `MYSQL_ROOT_PASSWORD` |
-| `DB_SSL` | `off` (communication interne au réseau Docker) |
-| `JWT_SECRET` | chaîne aléatoire forte (générer : `openssl rand -hex 64`) |
-| `CORS_ORIGIN` | `https://app.easyecole.com` (l'URL publique du frontend) |
-| `WEBAUTHN_ORIGIN` | `https://easyecole.esaecole.com` (origine HTTPS exacte, sans chemin) |
-| `WEBAUTHN_RP_ID` | `easyecole.esaecole.com` (nom d'hôte, sans protocole ni port) |
-| `PORT` | `3000` |
-| `HOST` | `0.0.0.0` |
-| `NODE_ENV` | `production` |
-| `TZ` | `Africa/Abidjan` (fuseau de l'établissement) |
+| `init-storage` | Prépare les répertoires et marqueurs du stockage avant le backend. S'exécute une fois par déploiement. |
+| `backend` | API Node.js, migrations applicatives et point d'entrée de l'application. |
+| `worker` | Traitements asynchrones (imports, génération et OCR). |
+| `redis` | Files de tâches et cache. |
+| `frontend` | Build Angular servi par Nginx ; transmet les appels API au backend. |
+| `mysql-backup` | Sauvegarde périodique de la base MySQL externe et des documents. |
 
-### Optionnelles (selon les services souscrits)
+**MySQL n'est pas dans cette stack.** Il doit déjà fonctionner sur un serveur
+accessible depuis la VM de l'application. Les données persistantes sont stockées
+sur l'hôte de cette VM, pas dans le système de fichiers éphémère des conteneurs.
 
-| Variable | Rôle |
+Schéma simplifié :
+
+```text
+Navigateur ── HTTPS ──> Dokploy / proxy ──> frontend:80 ──> backend:3000
+Terminaux Hikvision ── HTTP:8000 ─────────────────────────> backend:3000
+                                                    ├─────> MySQL externe:3306
+                                                    ├─────> Redis interne
+                                                    └─────> volumes de documents
+```
+
+Le proxy Dokploy reçoit le trafic du site. Le port `8000` est un accès distinct
+pour les callbacks Hikvision ; il ne remplace ni le port interne `3000` du
+backend ni le domaine du frontend.
+
+## 2. Préparer l'infrastructure
+
+Il faut au minimum :
+
+- Une VM Linux pour Dokploy et les conteneurs, avec espace disque suffisant
+  pour les images, les documents et les sauvegardes.
+- Un serveur MySQL 8 externe, une base EasyEcole et un compte applicatif.
+- Un nom de domaine contrôlé par votre organisation.
+- Un dépôt Git accessible par Dokploy et une branche destinée à la production.
+- Des sauvegardes indépendantes des seules données présentes sur la VM.
+
+### Réseau et DNS
+
+1. Faites pointer le DNS `A` du domaine choisi vers l'adresse publique de la VM
+   Dokploy. Configurez aussi `AAAA` si le serveur est réellement joignable en
+   IPv6.
+2. Autorisez `22/tcp` uniquement pour l'administration SSH, et `80/tcp` et
+   `443/tcp` pour le proxy web de Dokploy.
+3. Le port MySQL `3306/tcp` doit être joignable depuis la VM applicative ; dans
+   le pare-feu MySQL, autorisez seulement l'adresse privée de cette VM.
+4. Si les terminaux Hikvision envoient directement leurs événements, autorisez
+   `8000/tcp` uniquement depuis leurs adresses IP. Ne rendez pas ce port
+   accessible à tout Internet. Le port par défaut peut être adapté avec
+   `HIKVISION_PORT`.
+5. N'exposez pas Redis. Dokploy utilise les réseaux internes déclarés par
+   Compose pour joindre Redis et les services de la stack.
+
+Installez Dokploy en suivant sa documentation officielle pour votre version et
+créez un compte administrateur. Restreignez l'accès au tableau de bord Dokploy
+au réseau d'administration si possible. Les menus peuvent varier légèrement
+selon la version.
+
+### Préparer MySQL externe
+
+Créez une base et un utilisateur applicatif ; n'utilisez pas le compte `root`
+de MySQL pour l'application. Exemple à adapter sur le serveur MySQL :
+
+```sql
+CREATE DATABASE easyecole
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+CREATE USER 'easyecole_app'@'<IP_PRIVEE_VM_APP>'
+  IDENTIFIED BY '<MOT_DE_PASSE_LONG_ET_UNIQUE>';
+
+GRANT ALL PRIVILEGES ON easyecole.*
+  TO 'easyecole_app'@'<IP_PRIVEE_VM_APP>';
+```
+
+Adaptez les permissions aux règles de votre organisation et vérifiez que le
+pare-feu MySQL n'autorise pas de connexions inutiles. Si la base existe déjà,
+faites et vérifiez une sauvegarde **avant** le premier déploiement : le backend
+peut exécuter des migrations au démarrage.
+
+### Préparer les répertoires de l'hôte
+
+Sur la VM qui héberge les conteneurs, vérifiez que les chemins configurés dans
+Dokploy correspondent à de vrais répertoires et, si nécessaire, à des montages
+de stockage déjà actifs :
+
+```bash
+sudo ls -ld /mnt/easyecole-documents /mnt/easyecole-storage
+sudo findmnt -T /mnt/easyecole-documents
+sudo findmnt -T /mnt/easyecole-storage
+sudo ls -ld /opt/mon-app/config /opt/mon-app/keys
+```
+
+Pour une première installation, créez les répertoires manquants **uniquement
+après avoir vérifié que les chemins ne sont pas déjà des fichiers ou des points
+de montage incorrects** :
+
+```bash
+sudo install -d /mnt/easyecole-documents /mnt/easyecole-storage
+sudo install -d /opt/mon-app/config /opt/mon-app/keys
+```
+
+Les chemins par défaut du Compose sont :
+
+- `/mnt/easyecole-documents` : documents importés et générés.
+- `/mnt/easyecole-storage` : sauvegardes MySQL et archives.
+- `/opt/mon-app/config` : configuration persistante de stockage.
+- `/opt/mon-app/keys` : clés applicatives persistantes. **Ne pas supprimer ni
+  remplacer ce répertoire** ; des données chiffrées peuvent en dépendre.
+
+Si les documents résident sur un disque ou un partage réseau, montez-le sur la
+VM et vérifiez le résultat avec `findmnt` avant de lancer le déploiement.
+`init-storage` prépare l'arborescence applicative ; il ne configure pas le
+montage système du disque ou du partage.
+
+## 3. Créer le service dans Dokploy
+
+1. Dans Dokploy, créez un **Project** destiné à EasyEcole.
+2. Ajoutez un service de type **Docker Compose** et connectez le dépôt Git
+   `Tepitech-228/EasyEcole` (ou le miroir utilisé par votre organisation).
+3. Sélectionnez la branche à déployer. Utilisez une branche de test pour la
+   préproduction et une branche validée pour la production ; ne reliez pas une
+   branche de développement à la production par défaut.
+4. Définissez le répertoire du projet sur la racine du dépôt.
+5. Pour une nouvelle stack de production, sélectionnez
+   `docker-compose.prod.yml` comme fichier Compose. Si la stack existante utilise
+   déjà `docker-compose.yml`, vérifiez son chemin dans Dokploy avant de le
+   changer : ne modifiez pas le fichier Compose en même temps que vous traitez
+   un incident de déploiement.
+6. Vérifiez que le contexte de build du backend reste la racine du dépôt et que
+   le frontend est construit depuis `easy-ecole-web`. Les deux images sont
+   construites par Compose ; il n'est pas nécessaire de publier ces images à
+   part.
+
+## 4. Configurer les variables d'environnement
+
+Dans les réglages **Environment** du service Compose Dokploy, utilisez
+`.env.prod.example` comme liste de référence. Saisissez les variables dans
+Dokploy ; ne commitez pas un fichier `.env` contenant des valeurs réelles.
+Remplacez obligatoirement tous les exemples `change-me`.
+
+### Variables indispensables
+
+| Variable | Valeur à configurer |
 |---|---|
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | envoi d'e-mails (notifications, reçus) |
-| `CINETPAY_API_KEY` / `CINETPAY_MERCHANT_ID` / `CINETPAY_BASE_URL` | paiement Mobile Money |
-| `ENCRYPTION_MASTER_KEY` | clé AES-256 (64 caractères hexadécimaux) pour le chiffrement des données sensibles ; obligatoire si des identifiants de terminaux Hikvision sont enregistrés |
-| `HIKVISION_POLLING_ENABLED` | mettre `false` sur les réplicas backend qui ne doivent pas interroger les terminaux Hikvision (garder une seule instance active) |
-| `SSL_KEY` / `SSL_CERT` | uniquement si certificat HTTPS propre (non requis : Dokploy gère Let's Encrypt) |
-Les comptes existants conservent leur mot de passe. Après le déploiement, ils peuvent
-ajouter une passkey depuis **Paramètres > Mon compte**.
+| `DB_HOST` | Adresse privée ou nom DNS du serveur MySQL, joignable depuis la VM de l'application. La valeur de l'exemple `192.168.100.20` n'est pas universelle. |
+| `DB_PORT` | Port MySQL, normalement `3306`. |
+| `DB_NAME` | Nom de la base créée pour EasyEcole. |
+| `DB_USER` | Utilisateur MySQL applicatif. |
+| `DB_PASS` | Mot de passe fort, unique et conservé dans le gestionnaire de secrets de Dokploy. |
+| `JWT_SECRET` | Secret aléatoire long pour les sessions et jetons. |
+| `DOCGEN_SECRET` | Secret aléatoire distinct de `JWT_SECRET`. |
+| `CORS_ORIGIN` | Origine publique exacte du frontend, par exemple `https://ecole.example.com`. |
+| `CORS_ORIGINS` | Liste facultative d'origines autorisées séparées par des virgules; renseignez-la pour autoriser à la fois le domaine public et le serveur de test. |
+| `WEBAUTHN_ORIGIN` | Origine(s) exacte(s) utilisée(s) par les passkeys, séparées par des virgules, par exemple `https://easyecole.esaecole.com,https://142.44.185.210` (sans chemin). À défaut, l'application utilise `CORS_ORIGINS` ou `CORS_ORIGIN`. |
+| `WEBAUTHN_RP_ID` | RP ID du domaine principal, par exemple `easyecole.esaecole.com` (sans protocole ni port). L'application l'utilise pour cette origine et ses sous-domaines; pour une autre origine, elle utilise son propre nom d'hôte comme RP ID. |
 
+Les utilisateurs existants gardent leur mot de passe et peuvent créer une
+passkey après connexion, depuis **Paramètres > Mon compte**. Une passkey ne
+remplace pas le mot de passe et n'est pas créée automatiquement.
 
-`ENCRYPTION_MASTER_KEY` et `HIKVISION_POLLING_ENABLED` sont transmis au conteneur backend par `docker-compose.yml`. Le polling est activé par défaut ; sur une instance secondaire, définir explicitement `HIKVISION_POLLING_ENABLED=false`.
+Pour autoriser le site public et un serveur de test, ajoutez les deux origines
+HTTPS à `WEBAUTHN_ORIGIN` et `CORS_ORIGINS`. Chaque origine a son propre RP ID
+si elle n'est pas un sous-domaine du domaine principal. Une passkey créée sur
+l'une des origines ne fonctionne pas automatiquement sur l'autre : il faut
+l'enregistrer séparément depuis chaque adresse.
 
-> **Sécurité** : ne jamais commiter ces valeurs dans le dépôt. Le fichier `.env` est ignoré par git ; rien ne doit être saisi ailleurs que dans Dokploy.
+Exemple pour le domaine public et le serveur de test :
 
-## 7. Premier déploiement
-
-1. Cliquer sur **Deploy** dans Dokploy.
-2. Dokploy construit les deux images (backend ~5-10 min, frontend Angular ~10 min selon la machine) puis démarre les 3 conteneurs (le backend attend que MySQL soit opérationnel).
-3. Vérifier les logs de chaque service (onglet **Logs**).
-
-## 8. Domaine et HTTPS
-
-1. Dans Dokploy, service `frontend` → onglet **Domains** :
-   - Ajouter le domaine `https://app.easyecole.com`
-   - Port : `80`
-2. Dokploy obtient et renouvelle automatiquement le certificat Let's Encrypt.
-
-L'application est alors accessible sur `https://app.easyecole.com`. Le Swagger de l'API : `https://app.easyecole.com/api-docs/`.
-
-## 9. Import de la base de données initiale
-
-En production, le schéma est créé par les migrations (pas de `sync` automatique). Si une base de données existe déjà (recette), la transférer :
-
-```bash
-# Sur le poste de développement — exporter la base
-mysqldump -u root -p easyecole --single-transaction --routines --triggers > easyecole_dump.sql
-
-# Sur le serveur (SSH) — copier le dump dans le conteneur MySQL
-docker cp easyecole_dump.sql easyecole-db:/tmp/easyecole_dump.sql
-
-# Importer
-docker exec -i easyecole-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" easyecole' < /dev/null
-docker exec easyecole-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" easyecole < /tmp/easyecole_dump.sql'
-
-# Au prochain démarrage du backend, les migrations du dépôt sont appliquées
-# automatiquement et suivies dans schema_migrations.
+```dotenv
+CORS_ORIGINS=https://easyecole.esaecole.com,https://142.44.185.210
+WEBAUTHN_ORIGIN=https://easyecole.esaecole.com,https://142.44.185.210
+WEBAUTHN_RP_ID=easyecole.esaecole.com
 ```
 
-> **Jamais** `db:seed` en production : le seed écrase les données (`TRUNCATE`). Les données de référence (types d'évaluation, permissions, modèles de documents) sont initialisées par les seeds exécutés au démarrage de l'application.
+Le RP ID configuré est appliqué au domaine correspondant; l'adresse IP de test
+utilise son propre RP ID. Gardez le domaine public en première position si des
+passkeys plus anciennes ont été créées sans `WEBAUTHN_RP_ID`.
 
-## 10. Mises à jour
-
-1. Pousser le code sur la branche configurée dans Dokploy.
-2. Dokploy détecte le push et redéploie automatiquement (reconstruction des images modifiées, conteneurs recréés).
-3. Les migrations du dépôt sont appliquées automatiquement par l'entrypoint du backend avant les seeds et le démarrage de l'API. En cas d'erreur, le backend s'arrête volontairement et Dokploy marque le déploiement en échec ; consulter §12.2.
-
-## 11. Sauvegardes
-
-Le service Compose `mysql-backup` sauvegarde la base réelle `db` chaque jour à **23 h 50**, dans le fuseau défini par `TZ` (par défaut `UTC`). Au démarrage, il attend le prochain 23 h 50 au lieu de produire un dump supplémentaire à minuit ou au redémarrage. Il conserve 14 jours de sauvegardes et réessaie toutes les 15 minutes si MySQL ou l'archivage échoue. Pour déclencher une sauvegarde immédiate manuelle :
+Vous pouvez générer des secrets compatibles avec les fichiers d'environnement
+avec :
 
 ```bash
-docker exec easyecole-mysql-backup sh -c 'BACKUP_RUN_ONCE=true /usr/local/bin/mysql-backup.sh'
+openssl rand -hex 64
 ```
 
-Chaque sauvegarde contient un dump SQL compressé de `DB_NAME` (`--single-transaction`) et une archive des fichiers persistants. Les deux archives sont stockées dans le volume Docker `mysql_backups` sous `/backups/mysql`. Ce n'est pas une réplication ni une fusion de bases : le service lit directement la base `db` et produit un instantané restaurable.
+Exécutez la commande séparément pour `JWT_SECRET` et `DOCGEN_SECRET`. Ne
+réutilisez pas le même secret et ne les publiez pas dans un ticket ou dans Git.
 
-Le script vérifie le résultat de `mysqldump` et l'intégrité gzip et tar avant de publier les fichiers ; une erreur de connexion ne doit pas être considérée comme une sauvegarde valide. Pour contrôler les dernières archives :
+### Variables importantes et options
+
+- `DB_SSL=off` correspond au réseau privé de l'exemple. Si MySQL est joint à
+  travers un réseau non fiable, configurez TLS selon votre infrastructure et le
+  support de votre serveur MySQL.
+- `REDIS_URL=redis://redis:6379` doit rester l'adresse du service Redis Compose,
+  sauf si vous utilisez volontairement un Redis externe.
+- `MIGRATIONS_ON_BOOT=true`,
+  `STUDENT_UPLOAD_LAYOUT_MIGRATION_ON_BOOT=true`,
+  `STUDENT_PHOTO_MIGRATION_ON_BOOT=true` et `DB_BOOTSTRAP_SCHEMA=true` sont les
+  valeurs de déploiement prévues par le modèle. Ne les désactivez pas sans avoir
+  compris l'impact sur la base.
+- `DOCUMENTS_HOST_PATH` et `BACKUP_STORAGE_HOST_PATH` doivent désigner les
+  répertoires existant sur la VM Dokploy. Gardez les chemins par défaut sauf
+  décision explicite de déplacer le stockage.
+- `CONFIG_HOST_PATH` et `KEYS_HOST_PATH` sont aussi des chemins de l'hôte. Le
+  contenu de `KEYS_HOST_PATH` doit survivre aux redéploiements.
+- `ENCRYPTION_MASTER_KEY` est facultative. Si elle reste vide, l'application
+  crée une clé persistante sous `KEYS_HOST_PATH`. Si vous la définissez,
+  conservez-la identique : la changer peut rendre illisibles des données déjà
+  chiffrées.
+- `REQUIRE_DOCUMENTS_MOUNT=true` active le garde-fou de stockage attendu en
+  production. Ne le désactivez pas pour masquer une erreur de montage.
+- `ALLOW_ROOT_FALLBACK` contrôle le comportement si le stockage refuse l'accès
+  à l'utilisateur applicatif. Corrigez les droits ou options du montage sur
+  l'hôte plutôt que de dépendre durablement d'un processus backend privilégié.
+- `FRONTEND_PORT=8080` est le port hôte publié par Compose ; le domaine Dokploy
+  doit cibler le port **80 du conteneur `frontend`**, et non le port de l'API.
+- `HIKVISION_PORT=8000` publie sur l'hôte le port `3000` du backend. Le port
+  interne `3000` ne doit pas être modifié. Ne définissez pas `PORT` ni
+  `HIKVISION_CALLBACK_HOST` dans l'environnement de production sans valider le
+  comportement du listener ; une mauvaise valeur peut empêcher le backend de
+  démarrer. Restreignez l'accès réseau au port Hikvision.
+- Configurez `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` et `SMTP_PASS` si l'application
+  doit envoyer des courriels.
+- Si vous utilisez un tunnel Cloudflare pour les terminaux Hikvision,
+  configurez les variables `HIKVISION_TUNNEL_ACCESS_CLIENT_ID`,
+  `HIKVISION_TUNNEL_ACCESS_CLIENT_SECRET` et `HIKVISION_TUNNEL_HOSTS` selon
+  votre configuration. Ne placez pas ces secrets dans Git.
+- `TZ` règle le fuseau horaire. `ACADEMIC_YEAR` et `ACADEMIC_YEARS` sont
+  facultatifs si la détection automatique des années académiques convient.
+- Les options de sauvegarde ont des valeurs par défaut dans
+  `.env.prod.example` : rétention de 14 jours, intervalle quotidien. Définissez
+  aussi `BACKUP_SET_GTID_PURGED` selon la configuration de la base MySQL.
+
+Vérifiez une dernière fois les valeurs sans les imprimer dans un terminal
+partagé ou un journal. Dokploy doit rendre les variables disponibles à
+l'interpolation Compose avant de lancer les services.
+
+## 5. Configurer le domaine et HTTPS
+
+1. Une fois le service créé, ajoutez un domaine au service `frontend` dans
+   Dokploy.
+2. Configurez la cible vers le port `80` du conteneur `frontend`.
+3. Activez le certificat TLS géré par Dokploy après vérification du DNS et de
+   l'accessibilité des ports `80` et `443`.
+4. Utilisez la même origine HTTPS dans `CORS_ORIGIN`, par exemple
+   `https://ecole.example.com`.
+5. Pour les passkeys, définissez `WEBAUTHN_ORIGIN` sur cette même origine HTTPS
+   et `WEBAUTHN_RP_ID` sur son nom d'hôte. Pour
+   `https://easyecole.esaecole.com`, utilisez respectivement
+   `https://easyecole.esaecole.com` et `easyecole.esaecole.com`.
+6. Ne configurez pas le domaine public sur le port Hikvision `8000` ou sur le
+   port interne API `3000`.
+
+Pour une première validation, utilisez une préproduction avec son propre domaine,
+sa base de test et ses propres chemins de stockage. Ne partagez pas les secrets
+ou les volumes de production avec cette stack.
+
+## 6. Lancer le premier déploiement
+
+1. Vérifiez que la base externe est accessible depuis la VM Dokploy et que les
+   quatre répertoires d'hôte existent.
+2. Vérifiez le chemin Compose, la branche et les variables dans Dokploy.
+3. Lancez **Deploy** depuis Dokploy.
+4. Suivez les logs du build et des services. Le premier build peut durer plus
+   longtemps car Docker télécharge les dépendances et construit Angular et Node.
+5. Attendez la fin réussie de `init-storage`, puis l'état healthy du backend.
+   Le worker et le frontend dépendent de la disponibilité du backend ; leur
+   démarrage peut donc suivre celui-ci.
+6. Si le backend échoue, lisez ses logs et ceux de `init-storage` avant de
+   relancer. Ne supprimez pas les volumes pour « repartir de zéro ».
+
+Le backend peut appliquer les migrations configurées au démarrage. Sur une base
+existante, faites une sauvegarde vérifiable et convenez d'une fenêtre de
+maintenance avant le premier déploiement. La migration des passkeys est
+appliquée automatiquement au démarrage lorsque les migrations sont activées.
+
+## 7. Vérifier la mise en ligne
+
+Dans Dokploy, vérifiez l'état, les healthchecks et les journaux de :
+
+1. `init-storage` : terminé avec succès.
+2. `redis` : healthy.
+3. `backend` : healthy, sans erreur de connexion MySQL ou de migration.
+4. `worker` : démarré.
+5. `frontend` : healthy et accessible par le domaine en HTTPS.
+6. `mysql-backup` : démarré ; vérifiez ses logs pour confirmer la première
+   sauvegarde et l'emplacement de sortie.
+
+Puis vérifiez :
+
+- La page de connexion et une connexion avec un compte de test.
+- Le healthcheck `https://<votre-domaine>/api/v1/health` (ou les outils
+  Dokploy). Un `200` confirme le healthcheck mais ne prouve pas à lui seul que
+  chaque fonctionnalité métier fonctionne.
+- Les appels API dans le navigateur, les téléversements et la lecture d'un
+  document de test.
+- L'envoi de courriel, si SMTP est configuré.
+- Le callback Hikvision depuis un terminal autorisé, si cette intégration est
+  utilisée. Un `403` « terminal non autorisé » indique un problème de jeton ou
+  de configuration du terminal, pas nécessairement une panne générale du
+  backend.
+
+## 8. Déployer une mise à jour
+
+1. Validez les changements sur une branche de test.
+2. Vérifiez les migrations, les variables requises et les changements éventuels
+   de stockage.
+3. Faites une sauvegarde de la base et des documents avant toute migration à
+   risque.
+4. Fusionnez ou poussez les changements vers la branche de production.
+5. Si l'auto-déploiement est activé, vérifiez que le webhook déclenche le bon
+   projet et la bonne branche. Sinon, lancez le déploiement manuellement.
+6. Surveillez le build, `init-storage`, le backend, le worker et le frontend.
+7. Testez les parcours principaux après le déploiement.
+
+Un retour à une ancienne image ne restaure pas automatiquement une base modifiée
+par une migration. En cas de retour arrière, suivez le plan de restauration de la
+base et des fichiers avec l'administrateur de données.
+
+## 9. Sauvegardes et restauration
+
+Le service `mysql-backup` écrit dans le stockage persistant configuré par
+`BACKUP_STORAGE_HOST_PATH`. La rétention et l'intervalle sont pilotés par
+`BACKUP_RETENTION_DAYS` et `BACKUP_INTERVAL_SECONDS`.
+
+- Contrôlez régulièrement les logs et la présence de nouveaux fichiers de
+  sauvegarde sur l'hôte.
+- Une sauvegarde qui n'a jamais été restaurée n'est pas encore une procédure de
+  reprise validée. Testez une restauration sur un environnement séparé.
+- Le stockage local de la VM ne protège pas contre la perte de cette VM.
+  Copiez les sauvegardes vers un stockage indépendant, avec accès et rétention
+  adaptés.
+- Sauvegardez aussi les documents et le répertoire de clés `KEYS_HOST_PATH`.
+  Protégez ces copies comme des données sensibles.
+- Ne supprimez pas le volume Docker `redis_data` ou les répertoires montés pour
+  résoudre un incident sans identifier les données concernées.
+
+## 10. Dépannage
+
+### `mkdir /mnt/easyecole-storage: file exists`
+
+Docker ne peut pas monter le chemin parce qu'un objet portant ce nom existe sur
+**la VM hôte** et n'est pas un répertoire utilisable. Ce n'est pas une erreur
+que `init-storage` peut réparer : Docker échoue avant même de lancer ce service.
+Comme le backend dépend du succès de `init-storage`, le déploiement peut ensuite
+laisser le backend arrêté ou non redémarré.
+
+Sur la VM Dokploy, commencez par examiner l'objet sans le modifier :
 
 ```bash
-docker exec easyecole-mysql-backup sh -c 'ls -lh /backups/mysql'
-docker exec easyecole-mysql-backup sh -c 'gzip -t /backups/mysql/DERNIER_DUMP.sql.gz'
+sudo stat /mnt/easyecole-storage
+sudo file /mnt/easyecole-storage
+sudo findmnt -T /mnt/easyecole-storage
 ```
 
-Avant toute restauration, valider le dump sur une base de test distincte. Ne jamais restaurer par-dessus la base de production sans sauvegarde préalable.
+Vérifiez aussi la valeur effective de `BACKUP_STORAGE_HOST_PATH` dans
+l'environnement du service Dokploy : `.env.prod.example` est un modèle, pas la
+preuve que Dokploy utilise cette valeur. Le chemin doit être un répertoire et,
+si nécessaire, le point de montage prévu.
 
-## 12. Dépannage courant
+**Ne supprimez pas le fichier, ne le remplacez pas par un répertoire et ne
+commentez pas le volume Compose avant d'avoir identifié son contenu et sa
+provenance.** Préservez-le et faites intervenir la personne responsable de la
+VM pour corriger le chemin en conservant les données. Après réparation,
+redéployez et vérifiez les logs de `init-storage`, puis ceux du backend.
 
-| Problème | Vérification / solution |
+### Autres symptômes fréquents
+
+| Symptôme | Vérifications initiales |
 |---|---|
-| Le backend ne démarre pas | `docker logs easyecole-backend` ; vérifier `DB_HOST=db` dans les variables ; `docker exec easyecole-backend ping db` |
-| Le déploiement échoue avec « dependency backend failed to start: container easyecole-backend is unhealthy » et les logs montrent `mkdir: cannot create directory '/app/public/uploads': Permission denied` | Voir §12.1 — droits des bind mounts hôte |
-| Le backend est `unhealthy` et les logs montrent `[migrations][ERREUR] échec de la migration ...` avec `ER_PARSE_ERROR` | Voir §12.2 — syntaxe de migration incompatible avec MySQL |
-| L'application ne répond pas sur le domaine | Vérifier l'onglet Domains du service frontend (port 80) ; `docker logs easyecole-frontend` |
-| Erreur 502 / 504 sur l'API | Le backend est redémarré : attendre la fin du `depends_on` MySQL ; vérifier la mémoire du serveur (`free -h`) |
-| Le build Angular échoue (mémoire) | Dokploy : augmenter les ressources de la machine (4 Go minimum) ; la limite de heap 3072 Mo est déjà configurée dans le Dockerfile |
-| WebSocket chat ne fonctionne pas | Vérifier que le domaine frontend est en HTTPS et que Dokploy redirige bien le port 80 (le proxy `/socket.io/` est déjà configuré dans nginx.conf) |
-| Port 3306 en conflit | Le conteneur MySQL n'expose pas le port sur l'hôte : aucun conflit possible |
+| Erreur de connexion MySQL | `DB_HOST`, port, base, compte et mot de passe ; résolution DNS et pare-feu entre les deux serveurs. |
+| `CORS_ORIGIN must be set` | La variable est absente ou vide dans Dokploy ; renseignez l'origine publique du frontend. |
+| Backend unhealthy / page 502 | Logs `backend` et `init-storage`, healthcheck, connexion MySQL, migrations et montages. Le frontend dépend du backend healthy. |
+| Documents introuvables ou non persistants | Chemins d'hôte, `findmnt`, état de `init-storage`, variables `DOCUMENTS_HOST_PATH` et `BACKUP_STORAGE_HOST_PATH`. |
+| Permission denied sur le stockage | Vérifiez le propriétaire et les options du montage sur l'hôte. Si c'est un partage réseau, corrigez ses options côté hôte plutôt que de masquer l'erreur. |
+| Hikvision `403 terminal_non_autorise` | Vérifiez le jeton et l'état actif du terminal dans EasyEcole. Ce code signifie que le callback n'a pas correspondu à un terminal autorisé. |
 
-### 12.1 Déploiement bloqué : « Permission denied » sur les bind mounts
+## 11. Règles à retenir
 
-**Symptôme.** Le déploiement Dokploy s'arrête en échec :
+- Gardez les vrais secrets dans Dokploy, jamais dans Git ou une capture d'écran.
+- Ne supprimez pas les bind mounts ni les volumes persistants pour forcer un
+  déploiement.
+- N'exposez pas MySQL ou Redis à Internet.
+- N'utilisez pas `docker compose down -v` sur une stack de production.
+- Faites une sauvegarde avant les migrations et testez périodiquement la
+  restauration.
+- Après chaque déploiement, vérifiez le backend, le frontend, les traitements
+  asynchrones et les sauvegardes.
 
-```
-Error: ❌ Docker command failed
-dependency backend failed to start: container easyecole-backend is unhealthy
-```
+## 12. Fichiers de référence dans le dépôt
 
-et les logs du backend répètent toutes les ~60 s :
-
-```
-[entrypoint] mkdir: cannot create directory '/app/public/uploads': Permission denied
-```
-
-**Cause.** `/app/public`, `/app/uploads`, `/app/storage`, `/app/config`, `/app/.keys` et
-`/app/backups` sont des **bind mounts hôte** créés par Dokploy en `root:root` (755).
-Les sous-dossiers créés *dans l'image* (Dockerfile) sont **masqués** par ces montages.
-Le conteneur backend s'exécute en `USER node` (uid 1000) : il ne peut donc pas créer
-`/app/public/uploads`. L'entrypoint étant en `fail-fast`, le conteneur sort en erreur,
-reste `unhealthy` et fait échouer le déploiement.
-
-**Correctif livré dans le dépôt** (aucune action manuelle requise après redéploiement) :
-
-| Fichier | Modification |
-|---|---|
-| `easy-ecole-backend/docker-entrypoint.sh` | Nouvelle phase **0a** : démarrage en root → `mkdir` + `chown -R 1000:1000` + `chmod -R u+rwX,g+rwX` sur les répertoires montés → **ré-exécution du script en `node`** via `setpriv` (repli `runuser`) |
-| `easy-ecole-backend/Dockerfile` | Ajout de `util-linux` (garantit `setpriv` / `runuser`) dans le stage runtime |
-| `docker-compose.yml` | `user: "0:0"` sur le service `backend` **uniquement** |
-
-L'application, les seeds et les migrations continuent de tourner **en utilisateur non-root**
-(uid 1000) : seul le court passage de préparation s'exécute en root. Le service `worker`
-conserve l'`USER node` de l'image et démarre après `backend: service_healthy`, donc après
-la réparation.
-
-**Déblocage immédiat, sans reconstruction d'image** (à faire sur l'hôte pendant que le
-correctif n'est pas encore déployé) :
-
-```bash
-sudo mkdir -p /opt/mon-app/{public,uploads,storage,config,keys,backups}
-sudo chown -R 1000:1000 /opt/mon-app
-sudo chmod -R u+rwX,g+rwX /opt/mon-app
-```
-
-> `1000:1000` correspond à l'utilisateur `node` de l'image. Vérifier avec
-> `docker run --rm node:22-bookworm-slim id node` si l'image est modifiée.
-
-**Procédure de redéploiement (chemin nominal)**
-
-1. Pousser le correctif sur la branche de déploiement.
-2. Dans Dokploy, relancer le déploiement (le backend doit être **reconstruit** : l'ajout de
-   `util-linux` est dans l'image, `docker compose up` seul ne suffit pas).
-3. Contrôler les logs : les lignes attendues sont
-   `[entrypoint] Phase root : alignement des droits des repertoires montes...`
-   puis `[entrypoint] Droits alignes (uid 1000 = node). Reprise en tant que 'node'...`
-   puis `[entrypoint] Répertoires fichiers OK (public/, uploads/)`.
-4. Vérifier que le conteneur tourne bien en `node` (et non en root) :
-   `docker exec easyecole-backend ps -o user,pid,cmd` → l'application doit apparaître
-   sous `node`.
-5. Contrôler l'API : `docker exec easyecole-backend node -e "require('http').get('http://127.0.0.1:3000/api/v1/health', r => console.log(r.statusCode))"` → `200`.
-
-**Si l'erreur persiste** : les chemins hôte réels peuvent différer des valeurs par défaut.
-Vérifier les variables `PUBLIC_HOST_PATH`, `UPLOADS_HOST_PATH`, `STORAGE_HOST_PATH`,
-`CONFIG_HOST_PATH`, `KEYS_HOST_PATH`, `BACKUPS_HOST_PATH` dans Dokploy, puis appliquer le
-`chown` sur les chemins **effectivement** utilisés.
-
-### 12.2 Déploiement bloqué par une syntaxe SQL incompatible avec MySQL
-
-**Symptôme observé sur `test-ESA` (22 octobre 2026).** Le build des images Docker
-réussit, puis Dokploy échoue avec :
-
-```
-dependency failed to start: container easyecole-backend is unhealthy
-```
-
-Les logs montrent que le setup de production et les seeds se terminent, puis que le
-runner de migrations s'arrête sur une erreur SQL, par exemple :
-
-```
-[migrations][ERREUR] échec de la migration 052_elearning_assessments.sql
-[migrations][ERREUR]   code    : ER_PARSE_ERROR
-[migrations][ERREUR]   message : ... near 'IF NOT EXISTS `semestre` ...'
-```
-
-**Cause.** Les migrations `051_elearning_socle_cours_en_ligne.sql` et
-`052_elearning_assessments.sql` utilisaient des formes `ALTER TABLE ... ADD COLUMN
-IF NOT EXISTS`, `ADD KEY IF NOT EXISTS` et `FOREIGN KEY IF NOT EXISTS` qui ne sont
-pas acceptées par le serveur MySQL utilisé en production. Ces formes peuvent être
-acceptées par MariaDB, mais ne sont pas portables vers MySQL. Le runner est
-volontairement *fail-fast* : la migration en erreur n'est pas enregistrée dans
-`schema_migrations`, l'API n'est pas lancée et le healthcheck échoue.
-
-Dans l'incident observé, la migration 051 était déjà enregistrée ; le redéploiement
-suivant a donc progressé jusqu'à la 052 et a révélé le même problème à cette étape.
-Le succès de 051 ne signifiait pas encore que toute la séquence de migrations était
-passée.
-
-**Correctif.** Les migrations 051 et 052 vérifient maintenant
-`information_schema.COLUMNS`, `information_schema.STATISTICS` et
-`information_schema.TABLE_CONSTRAINTS`, puis ajoutent uniquement les éléments
-absents avec du SQL dynamique compatible MySQL. Les tables et données existantes
-sont conservées. Correctifs livrés sur `test-ESA` dans les commits `b19044dc` et
-`946d5e1b` (et le correctif 051 sur `Vpr` dans `fcda99ee`).
-
-**Vérification après redéploiement :**
-
-```bash
-docker logs --tail 250 easyecole-backend
-```
-
-Confirmer que les logs n'affichent plus `[migrations][ERREUR]` et que la version du
-schéma atteint au moins `052_elearning_assessments.sql`, puis vérifier l'API :
-
-```bash
-docker exec easyecole-backend node -e "require('http').get('http://127.0.0.1:3000/api/v1/health', r => { console.log(r.statusCode); process.exit(r.statusCode === 200 ? 0 : 1) }).on('error', e => { console.error(e.message); process.exit(1) })"
-```
-
-Ne pas supprimer ni modifier manuellement les lignes de `schema_migrations` et ne
-pas désactiver `MIGRATIONS_ON_BOOT` pour contourner l'erreur. Si une migration
-échoue encore, relever son nom et le premier message SQL d'erreur : une migration
-ultérieure peut contenir une incompatibilité similaire.
-
-### 12.2.1 Erreur MySQL `ER_TOO_LONG_IDENT` pendant le sync Sequelize
-
-**Symptôme observé après application des migrations** (22 octobre 2026) :
-
-```
-code: 'ER_TOO_LONG_IDENT'
-Identifier name 'elearning_selections_cours_utilisateur_id_cours_id_annee_academique_id' is too long
-```
-
-Le SQL fautif est émis par Sequelize pour l'index unique de
-`elearning_selections_cours`. Le nom d'index généré automatiquement à partir du
-nom de la table et des colonnes compte 70 caractères, alors que MySQL limite les
-identifiants d'index à 64 caractères. La migration 051 crée déjà l'index avec le
-nom court `uq_elearning_selections_cours`, mais le modèle Sequelize n'avait pas
-de nom explicite et cherchait donc à créer un index différent.
-
-**Correctif.** Le modèle
-[`SelectionCours`](../easy-ecole-backend/src/modules/elearning/models/SelectionCours.ts)
-déclare maintenant explicitement `uq_elearning_selections_cours`, le même nom que
-la migration 051. Sequelize reconnaît ainsi l'index existant au démarrage au lieu
-d'en créer un avec un nom trop long. Aucune suppression ni modification des lignes
-de données n'est nécessaire.
-
-Après le redéploiement, vérifier les logs pour confirmer l'absence de
-`ER_TOO_LONG_IDENT`, puis contrôler l'API et les opérations qui accèdent à la base.
-Un `GET /api/v1/health` qui répond `200` ne suffit pas à lui seul à confirmer que
-toutes les initialisations de la base ont réussi.
-
-## 13. Checklist de mise en production
-
-- [ ] Ubuntu à jour, ports 22/80/443 ouverts (ufw)
-- [ ] Dokploy installé, compte admin créé
-- [ ] DNS `app.<domaine>` → IP du serveur
-- [ ] Projet Docker Compose créé, branche `main`, Auto Deploy activé
-- [ ] Toutes les variables d'environnement saisies (section 6)
-- [ ] Premier déploiement réussi (3 conteneurs opérationnels)
-- [ ] Domaine + HTTPS ajoutés sur le service frontend
-- [ ] Dump BDD importé (si reprise d'une base existante) + migrations SQL appliquées
-- [ ] Connexion testée (admin), navigation, upload de fichier, chat
-- [ ] Sauvegarde automatique configurée (cron) et testée
-- [ ] `JWT_SECRET`, `DB_PASS`, `MYSQL_ROOT_PASSWORD` forts et uniques
-- [ ] Contact support défini (responsable qui reçoit les alertes de logs)
-
-## 14. Fichiers concernés par le déploiement (dépôt Git)
-
-| Fichier | Rôle |
-|---|---|
-| `docker-compose.yml` | Orchestration des 3 services (utilisé par Dokploy) |
-| `easy-ecole-backend/Dockerfile` | Image backend (build Babel → runtime Node 22, Chromium + ffmpeg inclus) |
-| `easy-ecole-web/Dockerfile` | Image frontend (build Angular 12 → nginx) |
-| `easy-ecole-web/nginx.conf` | Proxy `/api`, `/media`, `/socket.io`, `/api-docs` vers le backend |
-| `migrations/*.sql` | Migrations de schéma appliquées automatiquement au démarrage du backend |
-| `easy-ecole-backend/.env.example` | Référence des variables (aucun secret) |
+- `docker-compose.prod.yml` : services, ports, dépendances et volumes de
+  production.
+- `.env.prod.example` : liste des variables à renseigner, avec valeurs
+  d'exemple uniquement.
+- `scripts/init-document-storage.sh` : préparation idempotente des dossiers
+  documentaires.
+- `easy-ecole-backend/Dockerfile` et `easy-ecole-web/Dockerfile` : builds des
+  images backend et frontend.
+- `easy-ecole-backend/docker-entrypoint.sh` : contrôles de montage et droits au
+  démarrage du backend.

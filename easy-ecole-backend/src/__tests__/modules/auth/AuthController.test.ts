@@ -9,6 +9,7 @@ jest.mock('jsonwebtoken', () => ({
 
 jest.mock('bcrypt', () => ({
   compareSync: jest.fn(),
+  hash: jest.fn(),
   hashSync: jest.fn(),
 }))
 
@@ -209,10 +210,12 @@ describe('AuthController.register', () => {
     ;(Utilisateur.findOne as jest.Mock).mockImplementation(({ where }: any) => {
       return Reflect.ownKeys(where).some((key) => typeof key === 'symbol') ? { id: 2 } : null
     })
+    ;(bcrypt.hash as jest.Mock).mockResolvedValue('hashed-temp-pass')
     mockUtilSave.mockResolvedValue({ id: 1, identifiant: 'newuser', email: 'new@test.com' })
 
     await AuthController.register(req, res)
 
+    expect(bcrypt.hash).toHaveBeenCalledWith('pass123', 12)
     expect(mockUtilSave).toHaveBeenCalled()
     expect(Utilisateur.findOne).toHaveBeenCalledTimes(2)
     expect(res.status).toHaveBeenCalledWith(201)

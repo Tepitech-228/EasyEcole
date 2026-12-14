@@ -22,12 +22,34 @@ export class VerificationDocumentPageComponent implements OnInit {
   constructor(private http: HttpClient, private route: ActivatedRoute, private router: Router) { }
 
   ngOnInit(): void {
+    const token = this.route.snapshot.paramMap.get('token');
+    if (token) {
+      this.verifierParToken(token);
+      return;
+    }
     const matricule = this.route.snapshot.paramMap.get('matricule');
     const reference = this.route.snapshot.paramMap.get('reference');
     if (matricule && reference) {
       this.form.patchValue({ matricule, reference });
       this.verifier();
     }
+  }
+
+  verifierParToken(token: string): void {
+    this.loading = true;
+    this.error = null;
+    this.result = null;
+    const url = `${environment.API_URL}/verification/document/${encodeURIComponent(token)}`;
+    this.http.get(url).subscribe({
+      next: (res: any) => {
+        this.result = res;
+        this.loading = false;
+      },
+      error: (err) => {
+        this.error = err?.error?.message || 'Document introuvable ou falsifié';
+        this.loading = false;
+      }
+    });
   }
 
   get matricule() { return this.form.get('matricule'); }

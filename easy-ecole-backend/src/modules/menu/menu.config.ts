@@ -174,7 +174,7 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                      { label: 'Bordereaux à imputer', route: '/inscription/finance/bordereaux', icon: 'receipt_long', permissionKey: 'menu.finances.bordereaux-a-traiter', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN] },
                      { label: 'Bordereaux en attente', route: '/inscription/finance/bordereaux/en-attente', icon: 'receipt_long', permissionKey: 'menu.finances.bordereaux-a-traiter', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN] },
                      { label: 'Bordereaux traités', route: '/inscription/finance/bordereaux/traites', icon: 'receipt_long', permissionKey: 'menu.finances.bordereaux-a-traiter', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN] },
-                     { label: 'Bordereaux rejetés', route: '/inscription/finance/bordereaux/rejetes', icon: 'receipt_long', permissionKey: 'menu.finances.bordereaux-a-traiter', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN] },
+                     { label: 'Bordereaux rejetés', route: '/inscription/finance/bordereaux/rejetes', icon: 'receipt_long', permissionKey: 'menu.finances.bordereaux-a-traiter', allowedRoles: [RolesUtilisateur.CABINET_COMPTABLE, RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN], roleRestricted: true },
                     { label: 'Types de bordereau', route: '/inscription/finance/types-bordereaux', icon: 'category', permissionKey: 'menu.finances.types-bordereaux', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN] },
                     { label: 'Quitus à délivrer', route: '/inscription/finance/quitus', icon: 'verified_user', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN], roleRestricted: true },
                     { label: 'Quitus délivrés', route: '/inscription/finance/quitus/delivres', icon: 'task_alt', allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.ADMIN], roleRestricted: true },
@@ -549,9 +549,9 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                 label: 'Documents',
                 icon: 'description',
                 items: [
-                    { label: 'Demandes', route: '/scolarite/secretariat/demandes', icon: 'receipt_long', permissionKey: 'menu.secretariat.demandes', allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                     { label: 'File d’impression', route: '/scolarite/secretariat/file-impression', icon: 'print', allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.ADMIN] },
-                    { label: 'Autorisations provisoires', route: '/scolarite/secretariat/autorisations-provisoires', icon: 'verified', permissionKey: 'menu.secretariat.autorisations-provisoires', allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
+                    { label: 'Impressions et remises', route: '/scolarite/secretariat/impressions-remises', icon: 'inventory_2', allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.ADMIN] },
+                    { label: 'Recherche élève', route: '/scolarite/secretariat/recherche-eleve', icon: 'person_search', allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.ADMIN] },
                     { label: 'Types de documents', route: '/scolarite/secretariat/types-documents', icon: 'category', permissionKey: 'menu.secretariat.types-documents', allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                 ]
             },

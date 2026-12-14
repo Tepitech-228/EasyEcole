@@ -1,5 +1,7 @@
 ﻿import { NgModule } from '@angular/core';
 import { RouterModule, Routes } from '@angular/router';
+import { RoleGuard } from 'src/app/core/guards/role.guard';
+import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 
 import { DemandesDocumentsPageComponent } from './pages/demandes-documents-page/demandes-documents-page.component';
 import { TraiterDemandesPageComponent } from './pages/traiter-demandes-page/traiter-demandes-page.component';
@@ -23,7 +25,6 @@ import { ClotureCaissePageComponent } from './pages/cloture-caisse-page/cloture-
 import { FicheDemandePageComponent } from './pages/fiche-demande-page/fiche-demande-page.component';
 import { MesDocumentsPageComponent } from './pages/mes-documents-page/mes-documents-page.component';
 import { TypesDocumentsPageComponent } from './pages/types-documents-page/types-documents-page.component';
-import { AutorisationsProvisoiresPageComponent } from './pages/autorisations-provisoires-page/autorisations-provisoires-page.component';
 import { DemandeDocumentWizardPageComponent } from './pages/demande-document-wizard-page/demande-document-wizard-page.component';
 import { ComiteDemandesDocumentsPageComponent } from './pages/comite-demandes-documents-page/comite-demandes-documents-page.component';
 import { PaiementDocumentsWizardPageComponent } from './pages/paiement-documents-wizard-page/paiement-documents-wizard-page.component';
@@ -130,26 +131,57 @@ const routes: Routes = [
   {
     path: 'secretariat/encaissement-documents',
     component: PaiementDocumentsWizardPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {
     path: 'secretariat/file-impression',
     component: FileImpressionDocumentsPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.ADMIN], secretariatView: 'queue' },
+    pathMatch: 'full'
+  },
+  {
+    path: 'secretariat/impressions-remises',
+    component: FileImpressionDocumentsPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.ADMIN], secretariatView: 'history' },
+    pathMatch: 'full'
+  },
+  {
+    path: 'secretariat/reimpressions',
+    component: FileImpressionDocumentsPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.ADMIN], secretariatView: 'reprints' },
+    pathMatch: 'full'
+  },
+  {
+    path: 'secretariat/recherche-eleve',
+    component: FileImpressionDocumentsPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.ADMIN], secretariatView: 'student-search' },
     pathMatch: 'full'
   },
   {
     path: 'secretariat/tarifs-documents',
     component: TarifsDocumentsPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {
     path: 'secretariat/dashboard',
     component: DashboardSecretariatPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {
     path: 'secretariat/caisse',
     component: CaissePageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {
@@ -160,31 +192,41 @@ const routes: Routes = [
   {
     path: 'secretariat/cloture-caisse',
     component: ClotureCaissePageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {
     path: 'secretariat/demandes',
     component: TraiterDemandesPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.COMITE_ORIENTATION, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {
     path: 'secretariat/demandes/fiche/:id',
     component: FicheDemandePageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.COMITE_ORIENTATION, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {
     path: 'secretariat/types-documents',
     component: TypesDocumentsPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {
     path: 'secretariat/autorisations-provisoires',
-    component: AutorisationsProvisoiresPageComponent,
+    redirectTo: 'secretariat/file-impression',
     pathMatch: 'full'
   },
   {
     path: 'secretariat/journal-caisse',
     component: CaissePageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {

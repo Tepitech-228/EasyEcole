@@ -50,6 +50,37 @@ function nomFichierSecurise(nom: string): string {
 
 
 export default class DemandeDocumentController {
+    static async verifierDocumentParToken(req: Request, res: Response): Promise<Response> {
+        const token = String(req.params.token || '').trim();
+        if (!/^[a-f0-9]{36,128}$/i.test(token)) {
+            return res.status(400).json({ success: false, valid: false, message: 'Code de vérification invalide' });
+        }
+        const verificationHash = crypto.createHash('sha256').update(token).digest('hex');
+        try {
+            const demande = await DemandeDocument.findOne({
+                where: { verificationHash },
+                include: [{ association: DemandeDocument.associations.typeDocument }]
+            });
+            if (!demande) {
+                return res.status(404).json({ success: false, valid: false, message: 'Document introuvable ou falsifié' });
+            }
+            if (['rejetee', 'annulee'].includes(demande.statut)) {
+                return res.status(410).json({ success: false, valid: false, message: 'Document révoqué' });
+            }
+            return res.status(200).json({
+                success: true,
+                valid: ['imprime', 'remis', 'approuve', 'document_pret'].includes(demande.statut),
+                data: {
+                    type: (demande as any).typeDocument?.libelle || 'Document',
+                    dateCreation: demande.dateImpression || demande.approvedAt || demande.updatedAt,
+                    statut: demande.statut,
+                    duplicata: (demande.nbImpressions || 0) > 1
+                }
+            });
+        } catch (error) {
+            return res.status(500).json({ success: false, valid: false, message: 'Impossible de vérifier le document' });
+        }
+    }
 
     constructor() { }
 
@@ -141,15 +172,138 @@ export default class DemandeDocumentController {
         if (!['a_imprimer', 'imprimes'].includes(etat)) {
             return res.status(400).json({ success: false, message: "État de file invalide" });
         }
+        const role = req.utilisateurRole;
+        const requestedSite = req.query.etablissementId;
+        let scopedSiteId: number | undefined;
+        if (requestedSite !== undefined && requestedSite !== null && requestedSite !== '') {
+            if (
+                typeof requestedSite !== 'string'
+                || !/^\d+$/.test(requestedSite)
+                || !Number.isSafeInteger(Number(requestedSite))
+                || Number(requestedSite) <= 0
+            ) {
+                return res.status(400).json({ success: false, message: "Identifiant du site invalide" });
+            }
+            scopedSiteId = Number(requestedSite);
+        }
+        if (role !== RolesUtilisateur.ADMIN) {
+            const activeSiteId = Number(req.etablissementId);
+            if (!Number.isSafeInteger(activeSiteId) || activeSiteId <= 0) {
+                return res.status(403).json({ success: false, message: "Sélectionnez un site autorisé pour consulter la file d'impression" });
+            }
+            if (scopedSiteId !== undefined && scopedSiteId !== activeSiteId) {
+                return res.status(403).json({ success: false, message: "Vous ne pouvez consulter que la file de votre site actif" });
+            }
+            scopedSiteId = activeSiteId;
+        }
         const page = Math.max(1, Number(req.query.page) || 1);
         const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
         try {
+            const typeDocumentId = Number(req.query.typeDocumentId);
+            const classeId = Number(req.query.classeId);
+            const niveauEtudeId = Number(req.query.niveauEtudeId);
+            const parcoursId = Number(req.query.parcoursId);
+            const statutDemande = String(req.query.statut || '');
+            const reimpressionsOnly = req.query.reimpressionsOnly === 'true';
+            const dateDebut = String(req.query.dateDebut || '');
+            const dateFin = String(req.query.dateFin || '');
+            const recherche = String(req.query.recherche || '').trim().slice(0, 100);
+            if (statutDemande && !['imprime', 'remis'].includes(statutDemande)) {
+                return res.status(400).json({ success: false, message: "Statut de file invalide" });
+            }
+            if (reimpressionsOnly && etat !== 'imprimes') {
+                return res.status(400).json({ success: false, message: "Le filtre duplicata exige l’historique des impressions" });
+            }
+            let filteredEtudiantIds: Set<number> | null = null;
+            const intersectEtudiantIds = (current: Set<number> | null, ids: number[]): Set<number> => {
+                if (current === null) return new Set(ids);
+                const matchingIds = new Set(ids);
+                return new Set(Array.from(current).filter(id => matchingIds.has(id)));
+            };
+            const cursusWhere: Record<string, number> = {};
+            if (Number.isInteger(classeId) && classeId > 0) cursusWhere.classeId = classeId;
+            if (Number.isInteger(niveauEtudeId) && niveauEtudeId > 0) cursusWhere.niveauEtudeId = niveauEtudeId;
+            if (Number.isInteger(parcoursId) && parcoursId > 0) cursusWhere.parcoursId = parcoursId;
+            if (scopedSiteId !== undefined) cursusWhere.etablissementId = scopedSiteId;
+            if (Object.keys(cursusWhere).length > 0) {
+                const cursusRows = await CursusApprenant.findAll({
+                    where: cursusWhere,
+                    attributes: ['utilisateurId'],
+                });
+                filteredEtudiantIds = intersectEtudiantIds(
+                    filteredEtudiantIds,
+                    cursusRows.map(cursus => Number(cursus.utilisateurId))
+                );
+            }
+            if (recherche) {
+                const [matchingUsers, matchingDossiers] = await Promise.all([
+                    Utilisateur.findAll({
+                        where: {
+                            [Op.or]: [
+                                { nom: { [Op.like]: `%${recherche}%` } },
+                                { prenoms: { [Op.like]: `%${recherche}%` } },
+                                { identifiant: { [Op.like]: `%${recherche}%` } },
+                            ],
+                        },
+                        attributes: ['id'],
+                    }),
+                    DossierEtudiant.findAll({
+                        where: { matricule: { [Op.like]: `%${recherche}%` } },
+                        attributes: ['utilisateurId'],
+                    }),
+                ]);
+                filteredEtudiantIds = intersectEtudiantIds(
+                    filteredEtudiantIds,
+                    [
+                        ...matchingUsers.map(utilisateur => Number(utilisateur.id)),
+                        ...matchingDossiers.map(dossier => Number(dossier.utilisateurId)),
+                    ]
+                );
+            }
+            if (filteredEtudiantIds && filteredEtudiantIds.size === 0) {
+                return res.status(200).json({
+                    data: [],
+                    pagination: { page, limit, total: 0, totalPages: 0 },
+                });
+            }
+            const statutWhere = etat === 'a_imprimer'
+                ? { statut: { [Op.in]: ['approuve', 'document_pret'] } }
+                : {
+                    statut: statutDemande
+                        ? statutDemande
+                        : { [Op.in]: ['imprime', 'remis'] }
+                };
+            const where: any = {
+                ...statutWhere,
+                fichierPDF: { [Op.ne]: null },
+                ...(Number.isInteger(typeDocumentId) && typeDocumentId > 0 ? { typeDocumentId } : {}),
+                ...(reimpressionsOnly ? { nbImpressions: { [Op.gt]: 1 } } : {}),
+                ...(filteredEtudiantIds ? { etudiantId: { [Op.in]: Array.from(filteredEtudiantIds) } } : {}),
+                ...(etat === 'a_imprimer' ? { dateImpression: { [Op.is]: null } } : {}),
+            };
+            if (dateDebut || dateFin) {
+                const start = dateDebut ? new Date(dateDebut) : null;
+                const end = dateFin ? new Date(dateFin) : null;
+                if ((start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime()))) {
+                    return res.status(400).json({ success: false, message: "La période sélectionnée est invalide" });
+                }
+                if (end) end.setHours(23, 59, 59, 999);
+                const dateRange: Record<symbol, Date> = {};
+                if (start) dateRange[Op.gte] = start;
+                if (end) dateRange[Op.lte] = end;
+                if (etat === 'a_imprimer') {
+                    where[Op.and] = [{
+                        [Op.or]: [
+                            { approvedAt: dateRange },
+                            { approvedAt: { [Op.is]: null }, dateGeneration: dateRange },
+                        ],
+                    }];
+                } else {
+                    where.dateImpression = dateRange;
+                }
+            }
             const { rows, count } = await DemandeDocument.findAndCountAll({
-                where: {
-                    statut: 'document_pret',
-                    fichierPDF: { [Op.ne]: null },
-                    dateImpression: etat === 'a_imprimer' ? { [Op.is]: null } : { [Op.not]: null }
-                },
+                where,
                 include: [
                     { association: DemandeDocument.associations.typeDocument },
                     { association: DemandeDocument.associations.etudiant }
@@ -159,8 +313,61 @@ export default class DemandeDocumentController {
                 offset: (page - 1) * limit,
                 distinct: true
             });
+            const utilisateurIds = Array.from(new Set(rows.map(demande => Number(demande.etudiantId))));
+            const [cursusRows, dossiers] = utilisateurIds.length > 0
+                ? await Promise.all([
+                    CursusApprenant.findAll({
+                    where: { utilisateurId: { [Op.in]: utilisateurIds } },
+                    include: [
+                        CursusApprenant.associations.parcours,
+                        CursusApprenant.associations.niveauEtude,
+                        CursusApprenant.associations.classe,
+                        CursusApprenant.associations.etablissement,
+                    ],
+                    order: [['updatedAt', 'DESC']],
+                    }),
+                    DossierEtudiant.findAll({
+                        where: { utilisateurId: { [Op.in]: utilisateurIds } },
+                        attributes: ['utilisateurId', 'matricule'],
+                    }),
+                ])
+                : [[], []];
+            const approverIds = Array.from(new Set(rows
+                .map(demande => Number(demande.approvedById))
+                .filter(id => Number.isInteger(id) && id > 0)));
+            const approvers = approverIds.length > 0
+                ? await Utilisateur.findAll({
+                    where: { id: { [Op.in]: approverIds } },
+                    attributes: ['id', 'nom', 'prenoms'],
+                })
+                : [];
+            const data = rows.map(demande => {
+                const cursus = cursusRows.find(item =>
+                    Number(item.utilisateurId) === Number(demande.etudiantId)
+                    && (!demande.parcoursId || Number(item.parcoursId) === Number(demande.parcoursId))
+                    && (!demande.anneeAcademiqueId || Number(item.anneeAcademiqueId) === Number(demande.anneeAcademiqueId))
+                ) || cursusRows.find(item => Number(item.utilisateurId) === Number(demande.etudiantId));
+                const approver = approvers.find(item => Number(item.id) === Number(demande.approvedById));
+                const dossier = dossiers.find(item => Number(item.utilisateurId) === Number(demande.etudiantId));
+                const cursusData = cursus as any;
+                return {
+                    ...demande.toJSON(),
+                    matricule: dossier?.matricule || '',
+                    filiere: cursusData?.parcours?.titre || cursusData?.intituleParcours || '',
+                    parcoursId: cursusData?.parcoursId || demande.parcoursId,
+                    niveau: cursusData?.niveauEtude?.libelle || '',
+                    niveauEtudeId: cursusData?.niveauEtudeId || null,
+                    classe: cursusData?.classe?.libelle || '',
+                    classeId: demande.classeId || cursusData?.classeId || null,
+                    pole: cursusData?.etablissement?.nom || cursusData?.etablissement?.libelle || '',
+                    etablissementId: cursusData?.etablissementId || null,
+                    approbateur: approver
+                        ? `${approver.nom || ''} ${approver.prenoms || ''}`.trim()
+                        : null,
+                };
+            });
             return res.status(200).json({
-                data: rows,
+                data,
                 pagination: { page, limit, total: count, totalPages: Math.ceil(count / limit) }
             });
         } catch (error) {
@@ -664,7 +871,7 @@ export default class DemandeDocumentController {
     static async telechargerDocumentPret(req: Request, res: Response): Promise<Response | void> {
         const demande = await DemandeDocument.findByPk(req.params.id);
         if (!demande) return res.status(404).json({ success: false, message: "Demande non trouvée" });
-        const statutsAvecDocumentGenere = ['document_pret', 'remise', 'delivree', 'paye'];
+        const statutsAvecDocumentGenere = ['document_pret', 'imprime', 'remis', 'remise', 'delivree', 'paye'];
         if (!statutsAvecDocumentGenere.includes(demande.statut) || !demande.fichierPDF) {
             return res.status(409).json({ success: false, message: "Le document n'est pas encore disponible" });
         }
@@ -1324,19 +1531,14 @@ export default class DemandeDocumentController {
     }
 
     static async imprimerDocument(req: Request, res: Response): Promise<Response | null> {
-        const role = (req as any).utilisateurRole
         const utilisateurId = (req as any).utilisateurId
-
-        if (role != RolesUtilisateur.SECRETAIRE && role != RolesUtilisateur.PERSONNEL_ADMINISTRATIF && role != RolesUtilisateur.ADMIN) {
-            return res.status(403).json({ success: false, message: "Accès réservé au secrétariat" })
-        }
 
         try {
             const demande = await DemandeDocument.findByPk(req.params.id)
             if (!demande) {
                 return res.status(404).json({ success: false, code: 'DEMANDE_NOT_FOUND', message: "Demande non trouvée" })
             }
-            const updated = await SecretariatWorkflowService.confirmerImpression(demande, utilisateurId)
+            const updated = await SecretariatWorkflowService.confirmerImpression(demande, utilisateurId, req.ip)
             return res.status(200).json(updated)
         } catch (e) {
             if (e instanceof ErreurWorkflow) return res.status(e.httpStatus).json({ success: false, code: e.code, message: e.message })
@@ -1345,13 +1547,60 @@ export default class DemandeDocumentController {
         }
     }
 
-    static async remettreDocument(req: Request, res: Response): Promise<Response | null> {
-        const role = (req as any).utilisateurRole
-        const utilisateurId = (req as any).utilisateurId
-
-        if (role != RolesUtilisateur.SECRETAIRE && role != RolesUtilisateur.ADMIN) {
-            return res.status(403).json({ success: false, message: "Accès réservé au secrétariat" })
+    static async imprimerLot(req: Request, res: Response): Promise<Response> {
+        const utilisateurId = (req as any).utilisateurId;
+        const documentIds = Array.isArray(req.body?.documentIds) ? req.body.documentIds : [];
+        const ids: number[] = [...new Set(
+            (documentIds as unknown[])
+                .map((id: unknown) => Number(id))
+                .filter((id: unknown): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0)
+        )].slice(0, 100);
+        if (ids.length === 0) {
+            return res.status(400).json({ success: false, code: 'DOCUMENT_IDS_REQUIRED', message: 'Sélectionnez au moins un document valide' });
         }
+
+        let imprimes = 0;
+        const erreurs: Array<{ documentId: number; code: string; message: string }> = [];
+        for (const id of ids) {
+            try {
+                const demande = await DemandeDocument.findByPk(id);
+                if (!demande) throw new ErreurWorkflow('DEMANDE_NOT_FOUND', 'Demande introuvable', 404);
+                await SecretariatWorkflowService.confirmerImpression(demande, utilisateurId, req.ip);
+                imprimes += 1;
+            } catch (e) {
+                if (e instanceof ErreurWorkflow) {
+                    erreurs.push({ documentId: id, code: e.code, message: e.message });
+                } else {
+                    erreurs.push({ documentId: id, code: 'INTERNAL_ERROR', message: 'Erreur pendant l’impression' });
+                }
+            }
+        }
+        return res.status(erreurs.length ? 207 : 200).json({ success: erreurs.length === 0, imprimes, erreurs });
+    }
+
+    static async reimprimerDocument(req: Request, res: Response): Promise<Response | null> {
+        const utilisateurId = (req as any).utilisateurId;
+        const motif = typeof req.body?.motif === 'string' ? req.body.motif : '';
+        try {
+            const demande = await DemandeDocument.findByPk(req.params.id);
+            if (!demande) {
+                return res.status(404).json({ success: false, code: 'DEMANDE_NOT_FOUND', message: 'Demande introuvable' });
+            }
+            const updated = await SecretariatWorkflowService.confirmerReimpression(demande, utilisateurId, motif, req.ip);
+            return res.status(200).json({
+                success: true,
+                duplicata: true,
+                data: updated
+            });
+        } catch (e) {
+            if (e instanceof ErreurWorkflow) return res.status(e.httpStatus).json({ success: false, code: e.code, message: e.message });
+            console.error(`[SECRETARIAT][reimprimerDocument] user=${utilisateurId} demande=${req.params.id}`, e);
+            return res.status(500).json({ success: false, code: 'INTERNAL_ERROR', message: 'Erreur interne lors de la réimpression' });
+        }
+    }
+
+    static async remettreDocument(req: Request, res: Response): Promise<Response | null> {
+        const utilisateurId = (req as any).utilisateurId
 
         try {
             const demande = await DemandeDocument.findByPk(req.params.id, {
@@ -1360,7 +1609,9 @@ export default class DemandeDocumentController {
             if (!demande) {
                 return res.status(404).json({ success: false, code: 'DEMANDE_NOT_FOUND', message: "Demande non trouvée" })
             }
-            const updated = await SecretariatWorkflowService.confirmerRemise(demande, utilisateurId)
+            const retirantNom = typeof req.body?.retirantNom === 'string' ? req.body.retirantNom : '';
+            const signaturePath = typeof req.body?.signaturePath === 'string' ? req.body.signaturePath : null;
+            const updated = await SecretariatWorkflowService.confirmerRemise(demande, utilisateurId, retirantNom, signaturePath, req.ip)
             return res.status(200).json(updated)
         } catch (e) {
             if (e instanceof ErreurWorkflow) return res.status(e.httpStatus).json({ success: false, code: e.code, message: e.message })

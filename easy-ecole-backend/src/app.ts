@@ -38,6 +38,11 @@ import HikvisionEnrollmentService from './modules/inscription/services/Hikvision
 import HikvisionAlertStreamService from './modules/inscription/services/HikvisionAlertStreamService'
 import { getDocumentsRoot, logStorageMountStatus } from './core/services/DocumentStorageService'
 import { ExternalWebhookService } from './modules/integration/services/ExternalWebhookService'
+import {
+    createHttpMetricsMiddleware,
+    isMetricsEnabled,
+    startMetricsServer,
+} from './core/services/PrometheusMetrics'
 
 // ── Dernière barrière de diagnostic (cf. audit erreurs silencieuses §28) ──
 // Ces handlers ne remplacent PAS la gestion locale des erreurs : ils garantissent
@@ -69,6 +74,10 @@ const port: number = Number(process.env.PORT) || 3000
 const hostname: string = process.env.HOST || process.argv[2] || 'localhost'
 const SSL_KEY = process.env.SSL_KEY
 const SSL_CERT = process.env.SSL_CERT
+
+if (isMetricsEnabled()) {
+    app.use(createHttpMetricsMiddleware())
+}
 
 /** CORS Configuration */
 const corsOrigin = process.env.CORS_ORIGIN
@@ -378,6 +387,7 @@ if (SSL_KEY && SSL_CERT && fs.existsSync(SSL_KEY) && fs.existsSync(SSL_CERT)) {
 } else {
   server = http.createServer(app)
 }
+const metricsServer = startMetricsServer()
 
 /** Socket.io setup */
 const io = new SocketIOServer(server, {
@@ -503,8 +513,9 @@ server.on("listening", async () => {
 
 const stopServer = (): void => {
   HikvisionAlertStreamService.stop()
-    server.close()
-    hikvisionCallbackServer?.close()
+  server.close()
+  metricsServer?.close()
+  hikvisionCallbackServer?.close()
 }
 process.once("SIGINT", stopServer)
 process.once("SIGTERM", stopServer)

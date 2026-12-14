@@ -1,0 +1,27 @@
+prometheus.remote_write "grafana_cloud" {
+  external_labels = {
+    environment = sys.env("GRAFANA_ENVIRONMENT"),
+    cluster     = sys.env("GRAFANA_INSTANCE"),
+  }
+
+  endpoint {
+    url = sys.env("GRAFANA_CLOUD_PROMETHEUS_URL")
+
+    basic_auth {
+      username = sys.env("GRAFANA_CLOUD_PROMETHEUS_USER")
+      password = sys.env("GRAFANA_CLOUD_API_TOKEN")
+    }
+  }
+}
+
+prometheus.scrape "easy_ecole_api" {
+  targets = [{ "__address__" = "127.0.0.1:9464" }]
+  scrape_interval = "15s"
+
+  authorization {
+    type        = "Bearer"
+    credentials = sys.env("EASY_ECOLE_API_METRICS_TOKEN")
+  }
+
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+}

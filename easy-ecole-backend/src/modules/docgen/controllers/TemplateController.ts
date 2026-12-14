@@ -1,15 +1,26 @@
 import { Request, Response } from "express";
+import { Includeable, Op } from "sequelize";
 import { DocGenTemplate } from "../models/DocGenTemplate";
 import { DocGenType } from "../models/DocGenType";
+import { OFFICIAL_TEMPLATE_TYPE_CODES } from "../seed/official-template-pages";
 
 export default class TemplateController {
   static async getAll(req: Request, res: Response): Promise<Response> {
     try {
       const where: any = {};
       if (req.query.typeId) where.typeId = Number(req.query.typeId);
+      const officialOnly = req.query.official === 'true';
+      if (officialOnly) where.isDefault = true;
+      const typeInclude: Includeable = officialOnly
+        ? {
+          association: 'type',
+          where: { code: { [Op.in]: Array.from(OFFICIAL_TEMPLATE_TYPE_CODES) } },
+          required: true,
+        }
+        : { association: 'type' };
       const templates = await DocGenTemplate.findAll({
         where,
-        include: [{ association: 'type' }],
+        include: [typeInclude],
         order: [['createdAt', 'DESC']]
       });
       return res.status(200).json(templates);

@@ -4,6 +4,7 @@ import { AbstractControl, FormBuilder, FormGroup, ValidationErrors, Validators }
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
 import { ToastService } from 'src/app/core/services/toast.service';
+import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 import { AnneeAcademique } from 'src/app/data/modules/inscription/models/AnneeAcademique.model';
 import { BORDEREAU_BANK_REFERENCES, Bordereau } from 'src/app/data/modules/inscription/models/Bordereau.model';
 import { NiveauEtude } from 'src/app/data/modules/inscription/models/NiveauEtude.model';
@@ -72,14 +73,19 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
   selectedAnneeId: string = ''
   selectedNiveauId: string = ''
   selectedParcoursId: string = ''
+  selectedEtablissementId: string = ''
   searchTerm: string = ''
 
   niveauxFiltres: NiveauEtude[] = []
   parcoursFiltres: Parcours[] = []
+  sitesDisponibles: SiteUtilisateur[] = []
+  sitesLoading = false
+  sitesErrorMessage = ''
   dataLoaded: boolean = false
   private presenceHeartbeat?: ReturnType<typeof setInterval>
   private bordereauxRequest?: Subscription
   private searchDebounce?: ReturnType<typeof setTimeout>
+  private sitesRequest?: Subscription
 
   // Pagination
   currentPage: number = 1;
@@ -104,29 +110,39 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
    * Actions groupées : seul le rejet massif de pièces manifestement invalides est
    * conservé. La validation reste un acte individuel et traçable de l'Audit.
    */
-  batchActions: BatchAction[] = [
-    { label: 'Rejeter', color: 'red', action: 'rejeter', icon: 'cancel' }
-  ];
+  batchActions: BatchAction[] = this.rolesValue.isCabinetComptable
+    ? [{ label: 'Rejeter', color: 'red', action: 'rejeter', icon: 'cancel' }]
+    : [];
 
   /**
    * Nouveau workflow : l'Audit AUTHENTIFIE le bordereau (une seule action par ligne).
    * La modal affiche le bordereau à gauche et le formulaire de saisie à droite,
    * avec Rejeter / Valider en bas.
    */
-  itemActions: BatchAction[] = [
-    { label: 'Authentifier', color: 'green', action: 'authentifier', icon: 'verified_user' },
-    { label: 'Libérer', color: 'gray', action: 'liberer', icon: 'lock_open' }
-  ];
+  itemActions: BatchAction[] = this.rolesValue.isCabinetComptable
+    ? [
+      { label: 'Authentifier', color: 'green', action: 'authentifier', icon: 'verified_user' },
+      { label: 'Libérer', color: 'gray', action: 'liberer', icon: 'lock_open' }
+    ]
+    : [{ label: 'Libérer', color: 'gray', action: 'liberer', icon: 'lock_open' }];
 
   /**
    * Le cabinet authentifie le bordereau et choisit le compte bancaire ;
    * le type et le montant sont saisis par ESA-COMPTA en aval.
    */
-  canShowItemAction = (item: any, action: string): boolean => true;
+  canShowItemAction = (_item: any, action: string): boolean => {
+    if (action === 'authentifier') return this.rolesValue.isCabinetComptable;
+    return action === 'liberer' && (
+      this.rolesValue.isCabinetComptable
+      || this.rolesValue.isEsacompta
+      || this.rolesValue.isAdmin
+    );
+  };
   readonly referencesBancaires = BORDEREAU_BANK_REFERENCES
 
   constructor(
     private bordereauService: BordereauService,
+    private authService: AuthService,
     private anneeAcademiqueService: AnneeAcademiqueService,
     private niveauEtudeService: NiveauEtudeService,
     private parcoursService: ParcoursService,
@@ -177,6 +193,19 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
   }
 
   ngOnInit(): void {
+    this.sitesLoading = true
+    this.sitesRequest = this.authService.getSitesMoi().subscribe({
+      next: (sites) => {
+        this.sitesDisponibles = sites || []
+        this.sitesLoading = false
+      },
+      error: (err) => {
+        this.sitesLoading = false
+        this.sitesErrorMessage = err?.error?.message || 'Impossible de charger la liste des sites.'
+        console.error('Erreur chargement des sites de validation:', err)
+      }
+    })
+
     // Charger toutes les données en parallèle avec combineLatest
     combineLatest([
       this.anneeAcademiqueService.getAll(),
@@ -203,33 +232,25 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
   }
 
   onAnneeChange(): void {
+    this.currentPage = 1
+    this.selectedIds = []
     this.selectedNiveauId = ''
     this.selectedParcoursId = ''
     this.niveauxFiltres = []
     this.parcoursFiltres = []
 
     if (this.selectedAnneeId) {
-      // Récupérer tous les niveaux associés à l'année sélectionnée via les sessions
       const niveauIds = new Set<string>()
-      
-      // Log pour debug
-      console.log('Sessions loaded:', this.sessions.length)
-      console.log('Selected annee:', this.selectedAnneeId)
-      
+
       this.sessions
         .filter(s => s.anneeAcademiqueId && String(s.anneeAcademiqueId) === String(this.selectedAnneeId))
         .forEach(s => {
           if (s.niveauEtudeId) {
             niveauIds.add(String(s.niveauEtudeId))
-            console.log('Found niveau:', s.niveauEtudeId)
           }
         })
-      
-      console.log('Niveaux found:', Array.from(niveauIds))
-      
-      // Si aucun niveau trouvé via sessions, afficher tous les niveaux
+
       if (niveauIds.size === 0) {
-        console.log('No niveaux found, showing all')
         this.niveauxFiltres = this.niveaux
       } else {
         this.niveauxFiltres = this.niveaux.filter(n => niveauIds.has(String(n.id!)))
@@ -239,53 +260,52 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
   }
 
   onNiveauChange(): void {
+    this.currentPage = 1
+    this.selectedIds = []
     this.selectedParcoursId = ''
     this.parcoursFiltres = []
 
     if (this.selectedNiveauId) {
-      console.log('Filtering parcours for niveau:', this.selectedNiveauId)
-      console.log('Parcours list:', this.parcoursList)
-      
-      this.parcoursFiltres = this.parcoursList.filter(p => {
-        const match = String(p.niveauEtudeId) === String(this.selectedNiveauId)
-        console.log(`Parcours ${p.titre}: niveauEtudeId=${p.niveauEtudeId}, match=${match}`)
-        return match
-      })
-      
-      console.log('Parcours filtered:', this.parcoursFiltres)
-      
-      // Si aucun parcours trouvé, afficher tous
-      if (this.parcoursFiltres.length === 0) {
-        console.log('No parcours found, showing all')
-        this.parcoursFiltres = this.parcoursList
-      }
+      this.parcoursFiltres = this.parcoursList.filter(
+        p => String(p.niveauEtudeId) === String(this.selectedNiveauId)
+      )
     }
     this.getBordereauxEnAttente()
   }
 
   onParcoursChange(): void {
+    this.currentPage = 1
+    this.selectedIds = []
     this.getBordereauxEnAttente()
   }
 
-  get filteredBordereaux(): Bordereau[] {
-    if (this.activeFilter === 'tous') return this.bordereauxEnAttente
-    return this.bordereauxEnAttente.filter(b => (b.type || b.echeance?.type) === this.activeFilter)
-  }
-
-  get nbInscription(): number {
-    return this.bordereauxEnAttente.filter(b => (b.type || b.echeance?.type) === 'inscription').length
-  }
-
-  get nbScolarite(): number {
-    return this.bordereauxEnAttente.filter(b => (b.type || b.echeance?.type) === 'scolarite').length
-  }
-
   setFilter(filter: 'tous' | 'inscription' | 'scolarite'): void {
+    if (this.activeFilter === filter) return
     this.activeFilter = filter
+    this.currentPage = 1
+    this.selectedIds = []
+    this.getBordereauxEnAttente()
+  }
+
+  onSiteChange(): void {
+    this.currentPage = 1
+    this.selectedIds = []
+    this.getBordereauxEnAttente()
+  }
+
+  get hasActiveFilters(): boolean {
+    return !!(
+      this.selectedEtablissementId
+      || this.selectedAnneeId
+      || this.selectedNiveauId
+      || this.selectedParcoursId
+      || this.searchTerm.trim()
+      || this.activeFilter !== 'tous'
+    )
   }
 
   getBordereauxEnAttente(): void {
-    const params: any = { 
+    const params: Record<string, string | number> = {
       statut: 'en_attente',
       page: this.currentPage,
       limit: this.pageSize
@@ -294,18 +314,24 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
     if (this.selectedAnneeId) params.anneeAcademiqueId = this.selectedAnneeId
     if (this.selectedNiveauId) params.niveauEtudeId = this.selectedNiveauId
     if (this.selectedParcoursId) params.parcoursId = this.selectedParcoursId
+    if (this.selectedEtablissementId) params.etablissementId = this.selectedEtablissementId
+    if (this.activeFilter !== 'tous') params.type = this.activeFilter
 
+    this.error = false
+    this.apiErrorMessage = ''
     this.bordereauxRequest?.unsubscribe()
     this.bordereauxRequest = this.bordereauService.getAll(params).subscribe({
       next: (res: any) => {
-        this.bordereauxEnAttente = res.data || res
-        this.totalItems = res.pagination?.total || this.bordereauxEnAttente.length
-        this.totalPages = res.pagination?.totalPages || 1
+        this.bordereauxEnAttente = Array.isArray(res) ? res : (res?.data || [])
+        this.totalItems = Number(res?.pagination?.total ?? this.bordereauxEnAttente.length)
+        this.totalPages = Math.max(1, Number(res?.pagination?.totalPages) || 1)
         this.buildTreeNodes()
         this.bordereauxRequest = undefined
       },
       error: (err) => {
         this.bordereauxRequest = undefined
+        this.error = true
+        this.apiErrorMessage = err?.error?.message || 'Impossible de charger les bordereaux à valider.'
         console.error('Erreur chargement des bordereaux à auditer:', err)
       }
     })
@@ -314,6 +340,7 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
   onSearchChange(value: string): void {
     this.searchTerm = value
     this.currentPage = 1
+    this.selectedIds = []
     if (this.searchDebounce) clearTimeout(this.searchDebounce)
     this.searchDebounce = setTimeout(() => {
       this.getBordereauxEnAttente()
@@ -441,25 +468,38 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
     })
   }
 
-  effriterFiltres(): void {
+  effacerFiltres(): void {
+    if (this.searchDebounce) {
+      clearTimeout(this.searchDebounce)
+      this.searchDebounce = undefined
+    }
+    this.searchTerm = ''
+    this.selectedEtablissementId = ''
     this.selectedAnneeId = ''
     this.selectedNiveauId = ''
     this.selectedParcoursId = ''
+    this.activeFilter = 'tous'
     this.niveauxFiltres = []
     this.parcoursFiltres = []
+    this.currentPage = 1
+    this.selectedIds = []
     this.getBordereauxEnAttente()
   }
 
   getAnneeLibelle(id: string): string {
-    return this.annees.find(a => a.id === id)?.libelle || id
+    return this.annees.find(a => String(a.id) === String(id))?.libelle || id
   }
 
   getNiveauLibelle(id: string): string {
-    return this.niveaux.find(n => n.id === id)?.libelle || id
+    return this.niveaux.find(n => String(n.id) === String(id))?.libelle || id
   }
 
   getParcoursTitre(id: string): string {
-    return this.parcoursList.find(p => p.id === id)?.titre || id
+    return this.parcoursList.find(p => String(p.id) === String(id))?.titre || id
+  }
+
+  getSiteLibelle(id: string): string {
+    return this.sitesDisponibles.find(site => String(site.id) === String(id))?.nom || id
   }
 
   private buildTreeNodes(): void {
@@ -533,7 +573,9 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
   }
 
   onPageChange(page: number): void {
+    if (!Number.isSafeInteger(page) || page < 1 || page > this.totalPages) return
     this.currentPage = page;
+    this.selectedIds = []
     this.getBordereauxEnAttente();
   }
 
@@ -650,6 +692,7 @@ export class ValidationBordereauxPageComponent extends BaseComponentClass implem
     if (this.presenceHeartbeat) clearInterval(this.presenceHeartbeat)
     if (this.searchDebounce) clearTimeout(this.searchDebounce)
     this.bordereauxRequest?.unsubscribe()
+    this.sitesRequest?.unsubscribe()
     if (this.showPdfModal && this.selectedBordereau?.id) {
       this.bordereauService.libererAudit(String(this.selectedBordereau.id)).subscribe({
         error: err => console.error('Erreur libération bordereau à la fermeture de la file:', err)

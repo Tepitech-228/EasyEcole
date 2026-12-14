@@ -61,8 +61,20 @@ export class RecuCaisseService {
     return this.httpClient.get(`${this.DOCUMENT_PAYMENT_URL}/${id}/download`, { responseType: 'blob' });
   }
 
-  getFileImpression(etat: 'a_imprimer' | 'imprimes', page = 1): Observable<{ data: any[]; pagination: any }> {
-    const params = new HttpParams().set('etat', etat).set('limit', '100').set('page', String(page));
+  getFileImpression(
+    etat: 'a_imprimer' | 'imprimes',
+    page = 1,
+    filters: Record<string, string | number | undefined> = {},
+    limit = 25
+  ): Observable<{ data: any[]; pagination: any }> {
+    let params = new HttpParams()
+      .set('etat', etat)
+      .set('limit', String(Math.min(100, Math.max(1, limit))))
+      .set('page', String(page));
+    Object.keys(filters).forEach(key => {
+      const value = filters[key];
+      if (value !== undefined && value !== '') params = params.set(key, String(value));
+    });
     return this.httpClient.get<{ data: any[]; pagination: any }>(
       `${environment.API_MODULES.SCOLARITE}/secretariat/demandesDocument/file-impression`, { params }
     );

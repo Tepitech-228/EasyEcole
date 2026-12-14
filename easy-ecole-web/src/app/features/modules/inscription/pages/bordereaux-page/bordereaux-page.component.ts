@@ -1,17 +1,16 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { Subscription } from 'rxjs';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
-import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 import { Bordereau } from 'src/app/data/modules/inscription/models/Bordereau.model';
 import { BordereauService } from 'src/app/data/modules/inscription/services/bordereau.service';
-import { environment } from 'src/environments/environment';
 
 @Component({
   selector: 'app-bordereaux-page',
   templateUrl: './bordereaux-page.component.html',
   styleUrls: ['./bordereaux-page.component.scss']
 })
-export class BordereauxPageComponent extends BaseComponentClass implements OnInit {
+export class BordereauxPageComponent extends BaseComponentClass implements OnInit, OnDestroy {
 
   error: boolean = false
   isUploadingBordereau = false
@@ -37,12 +36,9 @@ export class BordereauxPageComponent extends BaseComponentClass implements OnIni
     { value: 'en_attente', label: 'En attente' }
   ]
 
-  readonly BORDEREAUX_PATH: string = environment.MEDIAS_PATH.INSCRIPTION.BORDEREAUX
-
   constructor(
     private bordereauService: BordereauService,
-    private sanitizer: DomSanitizer,
-    private localStorage: LocalStorageService
+    private sanitizer: DomSanitizer
   ) {
     super()
     this.getBordereaux()
@@ -52,9 +48,9 @@ export class BordereauxPageComponent extends BaseComponentClass implements OnIni
   }
 
   getBordereaux(): void {
-    this.clearUrlCache()
     this.bordereauService.getAll().subscribe({
       next: (res: any) => {
+        this.clearUrlCache()
         this.bordereaux = res.data || res
       },
       error: (err) => {
@@ -66,6 +62,9 @@ export class BordereauxPageComponent extends BaseComponentClass implements OnIni
   /** Cache de SafeResourceUrl par ID de bordereau — évite de créer un nouvel objet
    * à chaque évaluation du template (ce qui provoquerait une boucle de requêtes HTTP) */
   private urlCache = new Map<string, SafeResourceUrl>()
+  private objectUrlCache = new Map<string, string>()
+  private urlRequests = new Map<string, Subscription>()
+  private urlErrors = new Set<string>()
 
   get filteredBordereaux(): Bordereau[] {
     return this.bordereaux.filter(bordereau => {
@@ -137,33 +136,59 @@ export class BordereauxPageComponent extends BaseComponentClass implements OnIni
     return /\.(jpg|jpeg|png|gif|bmp|webp)$/i.test(fichier)
   }
 
-  getBordereauUrl(bordereau: Bordereau): SafeResourceUrl {
-    // On passe par l'endpoint /bordereaux/:id/download : le backend résout le
-    // fichier quelle que soit son arborescence (nouvelle structure dossier
-    // étudiant public/dossiers/... ou ancien dépôt plat), via le champ
-    // bordereau.fichier stocké en base. On ne concatène plus le chemin
-    // stocké dans l'URL (ce qui provoquait une 404 « Ressource non trouvée »).
-    if (bordereau.id) {
-      const cached = this.urlCache.get(bordereau.id)
-      if (cached) return cached
+  getBordereauUrl(bordereau: Bordereau): SafeResourceUrl | null {
+    const id = bordereau.id
+    if (!id) return null
+
+    const cached = this.urlCache.get(id)
+    if (cached) return cached
+
+    if (!this.urlRequests.has(id) && !this.urlErrors.has(id)) {
+      const request = this.bordereauService.downloadBordereau(id).subscribe({
+        next: (file) => {
+          if (!file.size) {
+            this.urlErrors.add(id)
+            return
+          }
+          const objectUrl = URL.createObjectURL(file)
+          this.objectUrlCache.set(id, objectUrl)
+          this.urlCache.set(id, this.sanitizer.bypassSecurityTrustResourceUrl(objectUrl))
+        },
+        error: () => this.urlErrors.add(id),
+        complete: () => this.urlRequests.delete(id)
+      })
+      this.urlRequests.set(id, request)
     }
 
-    const token = this.localStorage.get(LocalStorageService.AUTH_TOKEN)
-    let url = `${this.BORDEREAUX_PATH}${bordereau.id}/download`
-    if (token) {
-      url += `?token=${encodeURIComponent(token)}`
-    }
-    const safeUrl = this.sanitizer.bypassSecurityTrustResourceUrl(url)
-    if (bordereau.id) {
-      this.urlCache.set(bordereau.id, safeUrl)
-    }
-    return safeUrl
+    return null
   }
 
-  /** Vide le cache des URLs sécurisées (à appeler après rechargement des données
-   * si le token d'authentification a pu changer entre-temps) */
+  getBordereauUrlState(bordereau: Bordereau): 'loading' | 'error' | 'ready' {
+    const id = bordereau.id
+    if (!id || this.urlErrors.has(id)) return 'error'
+    if (this.urlCache.has(id)) return 'ready'
+    return 'loading'
+  }
+
+  retryBordereauDownload(bordereau: Bordereau): void {
+    if (!bordereau.id) return
+    this.urlRequests.get(bordereau.id)?.unsubscribe()
+    this.urlRequests.delete(bordereau.id)
+    this.urlErrors.delete(bordereau.id)
+    this.getBordereauUrl(bordereau)
+  }
+
   private clearUrlCache(): void {
+    this.urlRequests.forEach(request => request.unsubscribe())
+    this.urlRequests.clear()
+    this.objectUrlCache.forEach(url => URL.revokeObjectURL(url))
+    this.objectUrlCache.clear()
     this.urlCache.clear()
+    this.urlErrors.clear()
+  }
+
+  ngOnDestroy(): void {
+    this.clearUrlCache()
   }
 
   openPdfModal(bordereau: Bordereau): void {

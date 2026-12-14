@@ -29,6 +29,12 @@ describe('DocGenTemplateService', () => {
     expect(req.request.method).toBe('GET');
   });
 
+  it('getOfficial ne récupère que les templates officiels', () => {
+    service.getOfficial().subscribe();
+    const req = httpMock.expectOne(`${environment.API_URL}/docgen/templates?official=true`);
+    expect(req.request.method).toBe('GET');
+  });
+
   it('getById appelle GET /docgen/templates/:id', () => {
     service.getById('1').subscribe();
     httpMock.expectOne(`${environment.API_URL}/docgen/templates/1`);

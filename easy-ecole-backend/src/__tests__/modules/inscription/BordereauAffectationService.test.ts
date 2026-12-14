@@ -47,7 +47,7 @@ describe("repartirBordereauxEquitablement", () => {
             jest.clearAllMocks();
         });
 
-        it("does not register an administrator as an audit agent", async () => {
+        it("rejects a user whose account is not eligible for audit assignments", async () => {
             Utilisateur.findOne.mockResolvedValue(null);
             const transaction = jest.fn();
             (DatabaseConnection.getInstance as jest.Mock).mockReturnValue({
@@ -98,7 +98,13 @@ describe("repartirBordereauxEquitablement", () => {
             expect(Utilisateur.findAll).toHaveBeenCalledWith(expect.objectContaining({
                 where: {
                     id: { [Op.in]: [10, 11] },
-                    role: RolesUtilisateur.CABINET_COMPTABLE,
+                    role: {
+                        [Op.in]: [
+                            RolesUtilisateur.CABINET_COMPTABLE,
+                            RolesUtilisateur.ESA_COMPTA,
+                            RolesUtilisateur.ADMIN,
+                        ],
+                    },
                 },
             }));
             expect(bordereau.auditAssigneAId).toBe(11);

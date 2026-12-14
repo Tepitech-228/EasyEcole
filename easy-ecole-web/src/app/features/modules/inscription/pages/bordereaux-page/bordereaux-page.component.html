@@ -70,10 +70,15 @@
                                 <div class="block w-full h-full border-0 m-0 px-2 py-4 bg-transparent sm:text-sm sm:leading-6">
                                     <div *ngIf="bordereau.fichier" (click)="openPdfModal(bordereau)"
                                         class="inline-flex items-center gap-x-2 cursor-pointer group">
-                                        <img *ngIf="isImageFile(bordereau.fichier)"
-                                            [src]="getBordereauUrl(bordereau)"
-                                            class="w-16 h-20 object-cover rounded border border-gray-200 group-hover:border-indigo-400 transition"
-                                            alt="Bordereau">
+                                        <ng-container *ngIf="isImageFile(bordereau.fichier)">
+                                            <img *ngIf="getBordereauUrl(bordereau) as imageUrl"
+                                                [src]="imageUrl"
+                                                class="w-16 h-20 object-cover rounded border border-gray-200 group-hover:border-indigo-400 transition"
+                                                alt="Bordereau">
+                                            <span *ngIf="!getBordereauUrl(bordereau)" class="text-xs text-gray-500">
+                                                {{ getBordereauUrlState(bordereau) === 'loading' ? 'Chargement…' : 'Image indisponible' }}
+                                            </span>
+                                        </ng-container>
                                         <span *ngIf="!isImageFile(bordereau.fichier)"
                                             class="inline-flex items-center gap-x-1 text-indigo-600 hover:text-indigo-800 underline text-sm">
                                             Voir le PDF
@@ -173,14 +178,26 @@
                 </button>
             </div>
             <div *ngIf="isImageFile(pdfBordereau.fichier)" class="mb-4">
-                <img [src]="getBordereauUrl(pdfBordereau)" alt="Bordereau" class="pdf-preview-image"
+                <img *ngIf="getBordereauUrl(pdfBordereau) as imageUrl" [src]="imageUrl" alt="Bordereau" class="pdf-preview-image"
                     [style.transform]="'rotate(' + imageRotation + 'deg) scale(' + imageZoom + ')'">
+                <div *ngIf="!getBordereauUrl(pdfBordereau)" class="py-8 text-center text-gray-500">
+                    <p>{{ getBordereauUrlState(pdfBordereau) === 'loading' ? 'Chargement du bordereau…' : 'Impossible de charger l’image du bordereau.' }}</p>
+                    <button *ngIf="getBordereauUrlState(pdfBordereau) === 'error'" type="button"
+                        class="mt-3 rounded border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
+                        (click)="retryBordereauDownload(pdfBordereau)">Réessayer</button>
+                </div>
             </div>
             <div *ngIf="!isImageFile(pdfBordereau.fichier)" class="w-full">
-                <iframe [src]="getBordereauUrl(pdfBordereau)" title="Bordereau de paiement" class="pdf-preview-frame"></iframe>
+                <iframe *ngIf="getBordereauUrl(pdfBordereau) as fileUrl" [src]="fileUrl" title="Bordereau de paiement" class="pdf-preview-frame"></iframe>
+                <div *ngIf="!getBordereauUrl(pdfBordereau)" class="py-8 text-center text-gray-500">
+                    <p>{{ getBordereauUrlState(pdfBordereau) === 'loading' ? 'Chargement du bordereau…' : 'Impossible de charger le fichier du bordereau.' }}</p>
+                    <button *ngIf="getBordereauUrlState(pdfBordereau) === 'error'" type="button"
+                        class="mt-3 rounded border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
+                        (click)="retryBordereauDownload(pdfBordereau)">Réessayer</button>
+                </div>
             </div>
-            <div class="mt-4 flex gap-x-4">
-                <a [href]="getBordereauUrl(pdfBordereau)" target="_blank" class="inline-flex items-center gap-x-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary-500">
+            <div *ngIf="getBordereauUrl(pdfBordereau) as fileUrl" class="mt-4 flex gap-x-4">
+                <a [href]="fileUrl" target="_blank" class="inline-flex items-center gap-x-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-primary-500">
                     Télécharger
                 </a>
             </div>

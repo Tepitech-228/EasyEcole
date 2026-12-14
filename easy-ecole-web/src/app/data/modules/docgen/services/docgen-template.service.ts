@@ -13,6 +13,9 @@ export class DocGenTemplateService {
     const params = typeId ? `?typeId=${typeId}` : '';
     return this.http.get<DocGenTemplate[]>(`${this.API}${params}`);
   }
+  getOfficial(): Observable<DocGenTemplate[]> {
+    return this.http.get<DocGenTemplate[]>(`${this.API}?official=true`);
+  }
   getById(id: string): Observable<DocGenTemplate> { return this.http.get<DocGenTemplate>(`${this.API}/${id}`); }
   create(data: Partial<DocGenTemplate>): Observable<DocGenTemplate> { return this.http.post<DocGenTemplate>(this.API, data); }
   update(id: string, data: Partial<DocGenTemplate>): Observable<DocGenTemplate> { return this.http.put<DocGenTemplate>(`${this.API}/${id}`, data); }

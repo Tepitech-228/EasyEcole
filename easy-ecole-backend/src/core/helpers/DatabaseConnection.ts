@@ -5,6 +5,10 @@ import { ensureBordereauFinance } from "./ensureBordereauFinance";
 import { ensureSanteConsultationTypes } from "./ensureSanteConsultationTypes";
 import { ensureCahierClasseOption } from "./ensureCahierClasseOption";
 import { ensureReferenceData } from "./ensureReferenceData";
+import {
+    recordDatabaseQueryDuration,
+    setDatabasePoolStatsProvider,
+} from "../services/PrometheusMetrics";
 const env = process.env.NODE_ENV || 'development';
 
 function getDbConfig() {
@@ -57,11 +61,18 @@ export class DatabaseConnection {
 
     constructor() {
         const config = getDbConfig()
+        const metricsEnabled = process.env.PROMETHEUS_METRICS_ENABLED === 'true'
         this._sequelize = new Sequelize(config.database, config.username, config.password, {
             dialect: config.options.dialect,
             host: config.options.host,
             port: config.options.port,
-            logging: config.options.logging,
+            benchmark: metricsEnabled,
+            logging: metricsEnabled
+                ? (sql, durationMs) => {
+                    recordDatabaseQueryDuration(durationMs)
+                    if (config.options.logging) console.log(sql)
+                }
+                : config.options.logging,
             // NOTE DÉPLOIEMENT : en production, SSL était forcé (require + rejectUnauthorized).
             // Or le MySQL du conteneur docker-compose (mysql:8.0) utilise un certificat
             // auto-signé : la connexion échouerait. La variable DB_SSL permet de désactiver
@@ -90,6 +101,29 @@ export class DatabaseConnection {
                 acquire: parseInt(process.env.DB_POOL_ACQUIRE_MS || '20000', 10),
                 idle: parseInt(process.env.DB_POOL_IDLE_MS || '10000', 10)
             }
+        });
+        setDatabasePoolStatsProvider(() => {
+            const manager = this._sequelize.connectionManager;
+            if (!('pool' in manager)) return null;
+            const pool: unknown = Reflect.get(manager, 'pool');
+            if (!pool || typeof pool !== 'object') return null;
+
+            const readValue = (key: 'size' | 'using' | 'available' | 'waiting'): number | null => {
+                const value: unknown = Reflect.get(pool, key);
+                return typeof value === 'number' && Number.isFinite(value) ? value : null;
+            };
+            const total = readValue('size');
+            const active = readValue('using');
+            const idle = readValue('available');
+            const waiting = readValue('waiting');
+            if (total === null || active === null || idle === null || waiting === null) return null;
+
+            return {
+                total,
+                active,
+                idle,
+                waiting,
+            };
         });
     }
 

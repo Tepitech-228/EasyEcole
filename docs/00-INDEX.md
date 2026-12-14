@@ -11,6 +11,8 @@
 > **[LIAISONS-TABLES-BDD.md](LIAISONS-TABLES-BDD.md)** — Inventaire des tables Sequelize du backend et des relations entre elles.
 >
 > **[COMMUNICATION-API-EXTERNE.md](COMMUNICATION-API-EXTERNE.md)** — Procédure complète pour intégrer une application externe : OAuth/API, scopes, webhooks, idempotence, sécurité, tests et déploiement.
+>
+> **[GUIDE-DEPLOIEMENT.md](GUIDE-DEPLOIEMENT.md)** — Guide complet pour préparer l'infrastructure et déployer EasyEcole sur Dokploy : MySQL externe, stockage persistant, variables, domaine, HTTPS, mises à jour, sauvegardes et dépannage.
 
 ## Structure par Pôles
 

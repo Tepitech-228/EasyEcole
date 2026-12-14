@@ -46,6 +46,13 @@ export class DemandeDocument extends Model<InferAttributes<DemandeDocument>, Inf
   declare nbImpressions: CreationOptional<number>
   declare dateRemise: CreationOptional<Date | null>
   declare remisParId: CreationOptional<number | null>
+  declare numeroSerie: CreationOptional<string | null>
+  declare verificationHash: CreationOptional<string | null>
+  declare approvedById: CreationOptional<number | null>
+  declare approvedAt: CreationOptional<Date | null>
+  declare pvReference: CreationOptional<string | null>
+  declare retirantNom: CreationOptional<string | null>
+  declare signatureRemisePath: CreationOptional<string | null>
   declare motifRejet: CreationOptional<string | null>
   declare etudiant?: NonAttribute<Utilisateur>
   declare typeDocument?: NonAttribute<TypeDocument>
@@ -72,7 +79,11 @@ DemandeDocument.init({
     primaryKey: true
   },
   statut: {
-    type: DataTypes.ENUM('brouillon', 'soumise', 'en_attente_paiement', 'paye', 'en_preparation', 'en_comite', 'document_pret', 'remise', 'rejetee', 'annulee', 'validee', 'delivree'),
+    type: DataTypes.ENUM(
+      'brouillon', 'soumise', 'en_attente_paiement', 'paye', 'en_preparation',
+      'en_comite', 'document_pret', 'approuve', 'imprime', 'remis', 'remise',
+      'rejetee', 'annulee', 'validee', 'delivree'
+    ),
     defaultValue: 'soumise',
     allowNull: false
   },
@@ -218,6 +229,13 @@ DemandeDocument.init({
   },
   dateRemise: { type: DataTypes.DATE, allowNull: true },
   remisParId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+  numeroSerie: { type: new DataTypes.STRING(80), allowNull: true, unique: true },
+  verificationHash: { type: new DataTypes.STRING(64), allowNull: true },
+  approvedById: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+  approvedAt: { type: DataTypes.DATE, allowNull: true },
+  pvReference: { type: new DataTypes.STRING(100), allowNull: true },
+  retirantNom: { type: new DataTypes.STRING(160), allowNull: true },
+  signatureRemisePath: { type: new DataTypes.STRING(255), allowNull: true },
   motifRejet: {
     type: new DataTypes.STRING(255),
     allowNull: true

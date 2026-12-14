@@ -31,6 +31,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { getTmpDir } from './core/services/PdfStorageService';
 import ExternalApiRouter from './modules/integration/routers/ExternalApiRouter';
+import DemandeDocumentController from './modules/scolarite/controllers/DemandeDocumentController';
 const router = express.Router();
 
 router
@@ -110,9 +111,7 @@ router
     .use('/bourses', BourseRoutes)
     .use('/surveillance', SurveillantRoutes)
     .use('/sante', SanteRoutes)
-    .get('/verification/document/:matricule/:reference', (req: Request, res: Response) => {
-        res.status(404).json({ success: false, message: 'Non disponible' });
-    })
+    .get('/verification/document/:token', DemandeDocumentController.verifierDocumentParToken)
     .use('*', (req: Request, res: Response) => {
         return res.status(404).json({
             success: false,

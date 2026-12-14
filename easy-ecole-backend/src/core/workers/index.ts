@@ -1,14 +1,23 @@
 import { createPdfWorker } from './PdfWorker';
 import { createExcelImportWorker } from './ExcelImportWorker';
+import { recordWorkerJob, startMetricsServer } from '../services/PrometheusMetrics';
 
 const workers = [
   createPdfWorker(),
   createExcelImportWorker(),
 ];
 
+startMetricsServer();
+
 for (const worker of workers) {
-  worker.on('completed', (job) => console.log(`[WORKER] ${worker.name} job=${job.id} completed`));
-  worker.on('failed', (job, error) => console.error(`[WORKER] ${worker.name} job=${job?.id} failed`, error));
+  worker.on('completed', (job) => {
+    recordWorkerJob(worker.name, 'completed');
+    console.log(`[WORKER] ${worker.name} job=${job.id} completed`);
+  });
+  worker.on('failed', (job, error) => {
+    recordWorkerJob(worker.name, 'failed');
+    console.error(`[WORKER] ${worker.name} job=${job?.id} failed`, error);
+  });
 }
 
 const shutdown = async (signal: string): Promise<void> => {

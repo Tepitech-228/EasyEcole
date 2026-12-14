@@ -11,12 +11,26 @@ import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { creerHandlersAffectationBordereau } from "../controllers/BordereauAffectationController";
 import { enrichirConflitNumeroBordereau, trouverBordereauAvecNumero } from "../services/BordereauNumeroUniciteService";
 
+const AuthAffectationAudit = (req: Request, res: Response, next: express.NextFunction) => {
+  const rolesAutorises = [
+    RolesUtilisateur.CABINET_COMPTABLE,
+    RolesUtilisateur.ESA_COMPTA,
+    RolesUtilisateur.ADMIN,
+  ];
+  if (rolesAutorises.includes((req as any).utilisateurRole)) return next();
+  return res.status(403).json({
+    success: false,
+    message: "Seuls les comptes Audit, ESA Compta et Admin peuvent gérer les affectations d'audit.",
+  });
+};
+
 const affectationAuditHandlers = creerHandlersAffectationBordereau(
   "audit",
   req => {
     if (
       (req as any).utilisateurRole !== RolesUtilisateur.ADMIN
       && (req as any).utilisateurRole !== RolesUtilisateur.CABINET_COMPTABLE
+      && (req as any).utilisateurRole !== RolesUtilisateur.ESA_COMPTA
     ) return undefined;
     const siteId = Number((req as any).etablissementId);
     return Number.isSafeInteger(siteId) && siteId > 0 ? siteId : undefined;
@@ -76,12 +90,12 @@ router
     .put('/batch/statut', [AuthCabinetComptable, CheckPermission('action.inscription.bordereau.valider')], BordereauController.batchStatut)
     .post(
       '/:id/prise-en-charge',
-      [AuthCabinetComptable, CheckPermission('action.inscription.bordereau.valider')],
+      [AuthAffectationAudit, CheckPermission('action.inscription.bordereau.affectation')],
       affectationAuditHandlers.prendreEnCharge,
     )
     .post(
       '/:id/liberer',
-      [AuthCabinetComptable, CheckPermission('action.inscription.bordereau.valider')],
+      [AuthAffectationAudit, CheckPermission('action.inscription.bordereau.affectation')],
       affectationAuditHandlers.liberer,
     )
      /**

@@ -29,9 +29,15 @@ const STATUTS_PAR_ETAPE: Record<EtapeAffectationBordereau, Bordereau["statut"][]
   recouvrement: ["valide", "en_saisie_comptable"],
 };
 
-const ROLE_PAR_ETAPE: Record<EtapeAffectationBordereau, RolesUtilisateur> = {
-  audit: RolesUtilisateur.CABINET_COMPTABLE,
-  recouvrement: RolesUtilisateur.ESA_COMPTA,
+const ROLES_AFFECTATION_AUDIT = [
+  RolesUtilisateur.CABINET_COMPTABLE,
+  RolesUtilisateur.ESA_COMPTA,
+  RolesUtilisateur.ADMIN,
+] as const;
+
+const ROLES_PAR_ETAPE: Record<EtapeAffectationBordereau, readonly RolesUtilisateur[]> = {
+  audit: ROLES_AFFECTATION_AUDIT,
+  recouvrement: [RolesUtilisateur.ESA_COMPTA],
 };
 
 export class ErreurAffectationBordereau extends Error {
@@ -369,14 +375,14 @@ export class BordereauAffectationService {
     utilisateurId: number,
   ): Promise<void> {
     const agent = await Utilisateur.findOne({
-      where: { id: utilisateurId, role: ROLE_PAR_ETAPE[etape] },
+      where: { id: utilisateurId, role: { [Op.in]: ROLES_PAR_ETAPE[etape] } },
       attributes: ["id"],
     });
     if (!agent) {
       throw new ErreurAffectationBordereau(
         403,
         etape === "audit"
-          ? "Seuls les comptes Audit peuvent recevoir ou gérer les affectations d'audit."
+          ? "Seuls les comptes Audit, ESA Compta et Admin peuvent recevoir ou gérer les affectations d'audit."
           : "Seuls les comptes Recouvrement peuvent recevoir ou gérer les affectations de recouvrement.",
       );
     }
@@ -446,7 +452,7 @@ export class BordereauAffectationService {
       ? await Utilisateur.findAll({
         where: {
           id: { [Op.in]: [...new Set(presences.map(presence => Number(presence.utilisateurId)))] },
-          role: ROLE_PAR_ETAPE[etape],
+          role: { [Op.in]: ROLES_PAR_ETAPE[etape] },
         },
         attributes: ["id"],
         transaction,

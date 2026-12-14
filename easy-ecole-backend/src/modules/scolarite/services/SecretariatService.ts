@@ -46,20 +46,22 @@ export class SecretariatService {
   static async getDashboardStats(): Promise<any> {
     const sequelize = DatabaseConnection.getInstance().sequelize;
 
-    const [demandesCount]: any[] = await sequelize.query(
-      `SELECT COUNT(*) AS total FROM scol_demandes_document WHERE deletedAt IS NULL`
+    const [counts]: any[] = await sequelize.query(
+      `SELECT
+         SUM(statut IN ('approuve','document_pret')) AS aImprimer,
+         SUM(statut IN ('imprime') AND DATE(dateImpression)=CURDATE()) AS imprimesAujourdHui,
+         SUM(statut = 'imprime') AS aRemettre,
+         SUM(nbImpressions > 1) AS reimpressions
+       FROM scol_demandes_document
+       WHERE deletedAt IS NULL`
     );
-    const [pretsCount]: any[] = await sequelize.query(
-      `SELECT COUNT(*) AS total FROM scol_demandes_document WHERE statut = 'document_pret' AND deletedAt IS NULL`
-    );
-    const [remisCount]: any[] = await sequelize.query(
-      `SELECT COUNT(*) AS total FROM scol_demandes_document WHERE statut = 'remise' AND deletedAt IS NULL`
-    );
+    const values = counts[0] || {};
 
     return {
-      demandes: Number(demandesCount[0]?.total || 0),
-      prets: Number(pretsCount[0]?.total || 0),
-      remis: Number(remisCount[0]?.total || 0),
+      aImprimer: Number(values.aImprimer || 0),
+      imprimesAujourdHui: Number(values.imprimesAujourdHui || 0),
+      aRemettre: Number(values.aRemettre || 0),
+      reimpressions: Number(values.reimpressions || 0),
     };
   }
 

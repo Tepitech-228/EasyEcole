@@ -20,6 +20,7 @@ import { Cours } from "../models/Cours";
 import { RattrapageInscription } from "../models/RattrapageInscription";
 import { EtatsCoursChoisi } from "../../../core/enums/EtatsCoursChoisi";
 import { Etablissement } from "../../etablissement/models/Etablissement";
+import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { IDGenerator } from "../../../core/helpers/IDGenerator";
 import { DocumentPDFGenerator } from "../../../core/helpers/DocumentPDFGenerator";
@@ -86,17 +87,20 @@ function getAffectationBordereauWhere(role: unknown, utilisateurId: number): Rec
             [Op.or]: [
                 { statut: 'en_attente', auditAssigneAId: utilisateurId },
                 { valideParId: utilisateurId },
+                { statut: 'rejete' },
             ],
         };
     }
     if (role === RolesUtilisateur.ESA_COMPTA) {
         return {
             [Op.or]: [
+                { statut: 'en_attente', auditAssigneAId: utilisateurId },
                 {
                     statut: { [Op.in]: ['valide', 'en_saisie_comptable'] },
                     recouvrementAssigneAId: utilisateurId,
                 },
                 { statut: 'traite', saisiParId: utilisateurId },
+                { statut: 'rejete' },
             ],
         };
     }
@@ -158,7 +162,51 @@ export default class BordereauController {
         if (!peutConsulterBordereaux((req as any).utilisateurRole)) {
             return res.status(403).json({ success: false, message: "Accès réservé aux comptes concernés par les bordereaux." });
         }
-        const cabinetSiteWhere = getBordereauSiteWhere(req);
+        const role = (req as any).utilisateurRole;
+        const requestedSite = req.query.etablissementId;
+        let requestedSiteId: number | undefined;
+        if (requestedSite !== undefined && requestedSite !== null && requestedSite !== '') {
+            if (
+                typeof requestedSite !== 'string'
+                || !/^\d+$/.test(requestedSite)
+                || !Number.isSafeInteger(Number(requestedSite))
+                || Number(requestedSite) <= 0
+            ) {
+                return res.status(400).json({ success: false, message: "Identifiant du site invalide" });
+            }
+
+            requestedSiteId = Number(requestedSite);
+            try {
+                const site = await Etablissement.findOne({
+                    where: { id: requestedSiteId, actif: true },
+                    attributes: ['id'],
+                });
+                if (!site) {
+                    return res.status(404).json({ success: false, message: "Site inexistant ou inactif" });
+                }
+
+                if (role !== RolesUtilisateur.ADMIN && requestedSiteId !== Number((req as any).etablissementId)) {
+                    const affectation = await SiteUtilisateur.findOne({
+                        where: {
+                            utilisateurId: (req as any).utilisateurId,
+                            etablissementId: requestedSiteId,
+                        },
+                        attributes: ['id'],
+                    });
+                    if (!affectation) {
+                        return res.status(403).json({ success: false, message: "Vous n’êtes pas affecté à ce site." });
+                    }
+                }
+            } catch (error) {
+                console.error("Erreur vérification du site des bordereaux:", error);
+                return res.status(500).json({ success: false, message: "Impossible de vérifier le site demandé." });
+            }
+        }
+
+        const siteWhere = getBordereauSiteWhere(req);
+        const cabinetSiteWhere = requestedSiteId
+            ? { ...(siteWhere || {}), etablissementId: requestedSiteId }
+            : siteWhere;
         if (!cabinetSiteWhere) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -176,22 +224,22 @@ export default class BordereauController {
             ]
         }
 
-        if ((req as any).utilisateurRole == RolesUtilisateur.APPRENANT) {
-            options.where = { utilisateurId: (req as any).utilisateurId }
+        if (role == RolesUtilisateur.APPRENANT) {
+            options.where = { ...options.where, utilisateurId: (req as any).utilisateurId }
         }
         const etablissementId = Number((req as any).etablissementId);
         const hasActiveSite = Number.isSafeInteger(etablissementId) && etablissementId > 0;
-        if ((req as any).utilisateurRole === RolesUtilisateur.ESA_COMPTA) {
-            if (hasActiveSite) {
-                options.where = { ...options.where, etablissementId };
+        const siteScopeId = requestedSiteId || (hasActiveSite ? etablissementId : undefined);
+        if (role === RolesUtilisateur.ESA_COMPTA) {
+            if (siteScopeId) {
+                options.where = { ...options.where, etablissementId: siteScopeId };
             }
-        } else if ((req as any).utilisateurRole === RolesUtilisateur.ADMIN && hasActiveSite) {
-            options.where = { ...options.where, etablissementId };
-        } else if ((req as any).utilisateurRole === RolesUtilisateur.APPRENANT && hasActiveSite) {
-            options.where = { ...options.where, etablissementId };
+        } else if (role === RolesUtilisateur.ADMIN && siteScopeId) {
+            options.where = { ...options.where, etablissementId: siteScopeId };
+        } else if (role === RolesUtilisateur.APPRENANT && siteScopeId) {
+            options.where = { ...options.where, etablissementId: siteScopeId };
         }
 
-        const role = (req as any).utilisateurRole;
         const affectationWhere = getAffectationBordereauWhere(role, Number((req as any).utilisateurId));
         if (affectationWhere) {
             options.where = { [Op.and]: [options.where, affectationWhere] } as any;
@@ -202,7 +250,13 @@ export default class BordereauController {
             .flatMap(statut => String(statut || '').split(','))
             .map(statut => statut.trim())
             .filter(Boolean);
-        if (statutsDemandes.length > 0) {
+        const rolePeutTraiterAudit = [
+            RolesUtilisateur.CABINET_COMPTABLE,
+            RolesUtilisateur.ESA_COMPTA,
+            RolesUtilisateur.ADMIN,
+        ].includes(role as RolesUtilisateur);
+        const actualiseFileAudit = rolePeutTraiterAudit && statutsDemandes.includes('en_attente');
+        if (statutsDemandes.length > 0 && !actualiseFileAudit) {
             options.where = {
                 ...options.where,
                 statut: statutsDemandes.length === 1
@@ -210,14 +264,9 @@ export default class BordereauController {
                     : { [Op.in]: statutsDemandes },
             };
         }
-        if (
-            role === RolesUtilisateur.CABINET_COMPTABLE
-            && statutsDemandes.includes('en_attente')
-        ) {
+        if (actualiseFileAudit) {
             const utilisateurId = Number((req as any).utilisateurId);
-            const siteScope = (role === RolesUtilisateur.ADMIN || role === RolesUtilisateur.CABINET_COMPTABLE) && hasActiveSite
-                ? etablissementId
-                : undefined;
+            const siteScope = siteScopeId;
             try {
                 await BordereauAffectationService.actualiserPresenceEtRepartir(
                     'audit',
@@ -229,18 +278,15 @@ export default class BordereauController {
                 return res.status(500).json({ success: false, message: "Impossible de répartir les bordereaux d'audit." });
             }
             const statutsArchives = statutsDemandes.filter(statut => statut !== 'en_attente');
-            if (statutsArchives.length === 0) {
-                options.where = { ...options.where, auditAssigneAId: utilisateurId };
-            } else {
-                const { statut: _statut, ...autresFiltres } = options.where as any;
-                options.where = {
-                    ...autresFiltres,
+            const filtreAudit = statutsArchives.length === 0
+                ? { statut: 'en_attente', auditAssigneAId: utilisateurId }
+                : {
                     [Op.or]: [
                         { statut: { [Op.in]: statutsArchives } },
                         { statut: 'en_attente', auditAssigneAId: utilisateurId },
                     ],
                 };
-            }
+            options.where = { [Op.and]: [options.where, filtreAudit] } as any;
         }
 
         if (req.query.echeanceId) {
@@ -248,7 +294,18 @@ export default class BordereauController {
         }
 
         if (req.query.type) {
-            options.where = { ...options.where, type: req.query.type as string }
+            const type = String(req.query.type);
+            options.where = {
+                [Op.and]: [
+                    options.where,
+                    {
+                        [Op.or]: [
+                            { type },
+                            { '$echeance.type$': type },
+                        ],
+                    },
+                ],
+            } as any;
         }
 
         const recherche = typeof req.query.recherche === 'string'
