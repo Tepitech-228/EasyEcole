@@ -25,6 +25,10 @@ export class ListeNoteEvaluationService {
     return this.httpClient.get<ListeNoteEvaluation>(`${this.SERVICE_URL}/${id}`)
   }
 
+  publier(id: string): Observable<ListeNoteEvaluation> {
+    return this.httpClient.post<ListeNoteEvaluation>(`${this.SERVICE_URL}/${id}/publier`, {})
+  }
+
   getSuivi(): Observable<any[]> {
     return this.httpClient.get<any[]>(`${this.SERVICE_URL}/suivi`)
   }

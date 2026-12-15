@@ -33,6 +33,8 @@ export class SaisieNotesPageComponent extends BaseComponentClass implements OnIn
   saveWarning: string | null = null
 
   publishing: boolean = false
+  publishingEvaluation: boolean = false
+  evaluationPublishError: string | null = null
   publishSuccess: boolean = false
   publishError: boolean = false
   publishMessage: string = ''
@@ -197,6 +199,28 @@ export class SaisieNotesPageComponent extends BaseComponentClass implements OnIn
         this.publishError = true
       }
     })
+  }
+
+  publierEvaluation(): void {
+    if (!this.evaluation?.id || this.publishingEvaluation) return
+    this.publishingEvaluation = true
+    this.evaluationPublishError = null
+
+    this.listeNoteEvaluationService.publier(String(this.evaluation.id)).subscribe({
+      next: () => {
+        this.publishingEvaluation = false
+        this.loadEvaluation(String(this.evaluation!.id))
+      },
+      error: (err: HttpErrorResponse) => {
+        this.publishingEvaluation = false
+        this.evaluationPublishError = err.error?.message || 'Impossible de publier cette évaluation.'
+      }
+    })
+  }
+
+  peutPublierEvaluation(): boolean {
+    return this.evaluation?.statutGestion === 'brouillon'
+      && (this.rolesValue.isInstitution || this.rolesValue.isAdmin)
   }
 
   isPublished(): boolean {

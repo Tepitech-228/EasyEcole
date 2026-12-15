@@ -43,6 +43,7 @@
 
   <!-- Alerts -->
   <div *ngIf="error" class="mb-4 px-4 py-3 rounded-lg bg-red-50 text-red-700 text-sm ring-1 ring-red-200">Une erreur est survenue lors de l'enregistrement</div>
+  <div *ngIf="evaluationPublishError" class="mb-4 px-4 py-3 rounded-lg bg-red-50 text-red-700 text-sm ring-1 ring-red-200">{{ evaluationPublishError }}</div>
   <div *ngIf="loadError" class="mb-4 px-4 py-3 rounded-lg bg-red-50 text-red-700 text-sm ring-1 ring-red-200">
     {{ loadError }}
     <a routerLink="/cours/notes" class="ml-2 font-semibold underline">Retourner à la liste des évaluations</a>
@@ -94,7 +95,7 @@
                 <input type="number" [(ngModel)]="notesInput[p.id!]" min="0" max="20" step="0.5" placeholder="Note"
                        [disabled]="!canEditNotes()"
                        [class.ring-red-400]="notesInput[p.id!] !== null && notesInput[p.id!] !== undefined && isInvalidNote(notesInput[p.id!])"
-                       class="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white placeholder:text-gray-300">
+                       class="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white placeholder:text-gray-300 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed">
                 <div *ngIf="notesInput[p.id!] !== null && notesInput[p.id!] !== undefined && isInvalidNote(notesInput[p.id!])" class="text-xs text-red-500 mt-1">
                   doit être entre 0 et 20
                 </div>
@@ -117,6 +118,10 @@
 
     <!-- Actions -->
     <div class="px-6 py-4 border-t border-gray-50 flex items-center justify-end gap-3">
+      <button *ngIf="peutPublierEvaluation()" (click)="publierEvaluation()" [disabled]="publishingEvaluation"
+              class="px-4 py-2.5 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+        {{ publishingEvaluation ? 'Publication...' : 'Publier l’évaluation' }}
+      </button>
       <button (click)="save()" [disabled]="saving || !canEditNotes()"
               class="px-4 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
         <svg class="w-4 h-4 mr-1.5 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
