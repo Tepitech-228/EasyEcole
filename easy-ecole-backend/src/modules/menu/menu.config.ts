@@ -28,18 +28,18 @@ export interface MenuPoleConfig {
 export const MENU_CONFIG: MenuPoleConfig[] = [
     {
         label: 'Direction',
-        icon: 'supervisor_account',
+        icon: 'groups',
         allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN],
         groups: [
             {
                 label: 'Pilotage de l’établissement',
                 icon: 'dashboard',
                 items: [
-                    { label: 'Vue d’ensemble', route: '/direction', icon: 'space_dashboard', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
+                    { label: 'Vue d’ensemble', route: '/direction', icon: 'dashboard', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                     { label: 'Validations à traiter', route: '/direction/validations', icon: 'fact_check', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                     { label: 'Emplois du temps', route: '/direction/emplois-du-temps', icon: 'calendar_month', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
-                    { label: 'Suivi des services', route: '/direction/services', icon: 'corporate_fare', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
-                    { label: 'Rapports', route: '/direction/rapports', icon: 'analytics', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
+                    { label: 'Suivi des services', route: '/direction/services', icon: 'business', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
+                    { label: 'Rapports', route: '/direction/rapports', icon: 'assessment', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                     { label: 'Journal des décisions', route: '/direction/decisions', icon: 'history', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                 ]
             }
@@ -614,7 +614,7 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
     },
     {
         label: 'Santé',
-        icon: 'medical_services',
+        icon: 'work',
         groups: [
             {
                 label: 'Infirmerie',

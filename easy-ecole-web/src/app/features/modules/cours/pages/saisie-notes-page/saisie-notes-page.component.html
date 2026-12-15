@@ -43,6 +43,10 @@
 
   <!-- Alerts -->
   <div *ngIf="error" class="mb-4 px-4 py-3 rounded-lg bg-red-50 text-red-700 text-sm ring-1 ring-red-200">Une erreur est survenue lors de l'enregistrement</div>
+  <div *ngIf="loadError" class="mb-4 px-4 py-3 rounded-lg bg-red-50 text-red-700 text-sm ring-1 ring-red-200">
+    {{ loadError }}
+    <a routerLink="/cours/notes" class="ml-2 font-semibold underline">Retourner à la liste des évaluations</a>
+  </div>
   <div *ngIf="success" class="mb-4 px-4 py-3 rounded-lg bg-green-50 text-green-700 text-sm ring-1 ring-green-200">{{ saveMessage }}</div>
   <div *ngIf="saveWarning" class="mb-4 px-4 py-3 rounded-lg bg-amber-50 text-amber-800 text-sm ring-1 ring-amber-200">{{ saveWarning }}</div>
   <div *ngIf="evaluation?.fenetreCorrectionJusqua && canEditNotes()" class="mb-4 px-4 py-3 rounded-lg bg-blue-50 text-blue-800 text-sm ring-1 ring-blue-200">

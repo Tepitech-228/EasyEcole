@@ -30,11 +30,11 @@ interface ServiceLink extends DirectionLink {
 })
 export class EspaceDirectionPageComponent extends BaseComponentClass implements OnInit {
   readonly links: DirectionLink[] = [
-    { key: 'accueil', label: 'Vue d’ensemble', route: '/direction', icon: 'space_dashboard' },
+    { key: 'accueil', label: 'Vue d’ensemble', route: '/direction', icon: 'dashboard' },
     { key: 'validations', label: 'Validations', route: '/direction/validations', icon: 'fact_check' },
     { key: 'planning', label: 'Emplois du temps', route: '/direction/emplois-du-temps', icon: 'calendar_month' },
-    { key: 'services', label: 'Suivi des services', route: '/direction/services', icon: 'corporate_fare' },
-    { key: 'rapports', label: 'Rapports', route: '/direction/rapports', icon: 'analytics' },
+    { key: 'services', label: 'Suivi des services', route: '/direction/services', icon: 'business' },
+    { key: 'rapports', label: 'Rapports', route: '/direction/rapports', icon: 'assessment' },
     { key: 'decisions', label: 'Journal des décisions', route: '/direction/decisions', icon: 'history' },
   ];
 
