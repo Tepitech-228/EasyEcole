@@ -1,17 +1,17 @@
 import { Request, Response } from "express";
-import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { ListeNoteEvaluation } from "../models/ListeNoteEvaluation";
 import { NoteEvaluation } from "../models/NoteEvaluation";
 import { PublicationNote } from "../models/PublicationNote";
 import { CoursParticipant } from "../models/CoursParticipant";
 import { CursusApprenant } from "../models/CursusApprenant";
 import { Utilisateur } from "../../auth/models/Utilisateur";
-import { Enseignant } from "../../auth/models/Enseignant";
 import { EmailSender } from "../../../core/helpers/EmailSender";
 import { SemestreProgressionService } from "../../../core/services/SemestreProgressionService";
 import { NotificationHelper } from "../../../core/helpers/NotificationHelper";
 import { ParentEnfant } from "../../parent/models/ParentEnfant";
 import { Apprenant } from "../../auth/models/Apprenant";
+import { EvaluationAction, canOnEvaluation } from "../policies/evaluation.policy";
+import { EvaluationPolicyContextService } from "../services/EvaluationPolicyContextService";
 
 export default class PublicationNoteController {
 
@@ -20,18 +20,13 @@ export default class PublicationNoteController {
     // POST /listesNoteEvaluation/:id/publier
     static async publier(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole! != RolesUtilisateur.INSTITUTION &&
-                req.utilisateurRole! != RolesUtilisateur.ENSEIGNANT &&
-                req.utilisateurRole! != RolesUtilisateur.ADMIN) {
-                return res.status(403).json({ success: false, message: "Accès refusé" });
-            }
-
             const { id } = req.params;
             const { message } = req.body;
 
             const evaluation = await ListeNoteEvaluation.findByPk(id, {
                 include: [
                     { association: ListeNoteEvaluation.associations.cours },
+                    { association: ListeNoteEvaluation.associations.ecue },
                     { association: ListeNoteEvaluation.associations.typeNoteEvaluation },
                     {
                         association: ListeNoteEvaluation.associations.notesEvaluation,
@@ -43,13 +38,14 @@ export default class PublicationNoteController {
             if (!evaluation) {
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" });
             }
-
-            // Vérifier que l'enseignant est bien celui du cours
-            if (req.utilisateurRole! == RolesUtilisateur.ENSEIGNANT) {
-                const enseignant = await Enseignant.findOne({ where: { utilisateurId: req.utilisateurId! } });
-                if (!enseignant || (evaluation as any).cours?.enseignantId !== enseignant.id) {
-                    return res.status(403).json({ success: false, message: "Vous n'êtes pas l'enseignant de ce cours" });
-                }
+            const policyUser = await EvaluationPolicyContextService.getUser(req);
+            const policyContext = await EvaluationPolicyContextService.getContext(
+                evaluation,
+                null,
+                policyUser.enseignantId
+            );
+            if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.PUBLIER_NOTES, req.etablissementId)) {
+                return res.status(403).json({ success: false, message: "Vous n’êtes pas autorisé à publier les notes de cette évaluation" });
             }
 
             // Vérifier qu'il y a des notes

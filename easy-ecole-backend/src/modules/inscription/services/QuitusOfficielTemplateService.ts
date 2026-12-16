@@ -4,6 +4,7 @@ import path from "path";
 
 export interface QuitusOfficielData {
     nomComplet: string;
+    emetteurNomComplet: string;
     matricule: string;
     niveauFiliere: string;
     anneeAcademique: string;
@@ -53,8 +54,8 @@ export default class QuitusOfficielTemplateService {
         const declaration = page.find(".content-body > p").first();
         declaration.empty()
             .append("Je soussigné, ")
-            .append($("<strong>").text("Dr Charles B. BIRREGAH"))
-            .append(", Directeur Général de l’École Supérieure des Affaires (ESA), certifie que la situation financière de ")
+            .append($("<strong>").text(data.emetteurNomComplet))
+            .append(", certifie que la situation financière de ")
             .append($("<strong>").text(data.nomComplet))
             .append(" (matricule ")
             .append($("<strong>").text(data.matricule))
@@ -67,6 +68,7 @@ export default class QuitusOfficielTemplateService {
             .append("Il est établi pour servir et valoir ce que de droit.");
 
         page.find(".content-body > p").eq(1).text(`Fait à Lomé, le ${dateDelivrance}.`);
+        page.find(".sign-cell p").first().text(data.emetteurNomComplet);
 
         return `<!DOCTYPE html>
 <html lang="fr">

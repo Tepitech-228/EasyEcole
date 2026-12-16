@@ -13,6 +13,8 @@ import { Cours } from "../models/Cours";
 import { Op, Transaction } from "sequelize";
 import { BulletinNoteRefreshService } from "../../bulletins/services/BulletinNoteRefreshService";
 import { Ecue } from "../models/Ecue";
+import { EvaluationAction, canOnEvaluation } from "../policies/evaluation.policy";
+import { EvaluationPolicyContextService } from "../services/EvaluationPolicyContextService";
 
 async function creerAudit(
     noteEvaluationId: number,
@@ -42,6 +44,7 @@ function isPositiveInteger(value: unknown): boolean {
 class PublishedNoteError extends Error {}
 class NoteLockedError extends Error {}
 class EvaluationClosedError extends Error {}
+class CorrectionForbiddenError extends Error {}
 
 async function enseignantAutorise(req: Request, evaluation: ListeNoteEvaluation): Promise<boolean> {
     if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) return true;
@@ -272,10 +275,6 @@ export default class NoteEvaluationController {
 
     static async upsert(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
-                return res.status(403).json({ success: false, message: "Accès refusé" });
-            }
-
             const { listeNoteEvaluationId, coursParticipantId, note, motif } = req.body;
             const noteProvided = Object.prototype.hasOwnProperty.call(req.body || {}, 'note');
 
@@ -294,6 +293,15 @@ export default class NoteEvaluationController {
             const evaluation = await ListeNoteEvaluation.findByPk(listeNoteEvaluationId);
             if (!evaluation) {
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" });
+            }
+            const policyUser = await EvaluationPolicyContextService.getUser(req);
+            const policyContext = await EvaluationPolicyContextService.getContext(
+                evaluation,
+                null,
+                policyUser.enseignantId
+            );
+            if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.SAISIR, req.etablissementId)) {
+                return res.status(403).json({ success: false, message: "Vous n’êtes pas autorisé à saisir les notes de cette évaluation" });
             }
             const evaluationCheck = evaluationOuvertePourSaisie(evaluation);
             if (!evaluationCheck.autorisee) {
@@ -316,10 +324,6 @@ export default class NoteEvaluationController {
                 return res.status(400).json({ success: false, message: "Le participant n’appartient pas au cours de cette évaluation." });
             }
 
-            if (!(await enseignantAutorise(req, evaluation))) {
-                return res.status(403).json({ success: false, message: "Vous n'êtes pas l'enseignant de ce cours" });
-            }
-
             const result = await DatabaseConnection.getInstance().sequelize.transaction(async transaction => {
                 const currentEvaluation = await ListeNoteEvaluation.findByPk(listeNoteEvaluationId, {
                     transaction,
@@ -332,8 +336,11 @@ export default class NoteEvaluationController {
                     lock: transaction.LOCK.UPDATE
                 });
                 if (existing?.verrouillee) throw new NoteLockedError();
-                if (existing?.statut === 'publie' && !fenetreCorrectionOuverte(currentEvaluation)) {
-                    throw new PublishedNoteError();
+                if (existing?.statut === 'publie') {
+                    if (!fenetreCorrectionOuverte(currentEvaluation)) throw new PublishedNoteError();
+                    if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.CORRIGER, req.etablissementId)) {
+                        throw new CorrectionForbiddenError();
+                    }
                 }
 
                 if (existing) {
@@ -381,6 +388,9 @@ export default class NoteEvaluationController {
             if (error instanceof EvaluationClosedError) {
                 return res.status(409).json({ success: false, message: "L’évaluation n’est plus ouverte à la saisie" });
             }
+            if (error instanceof CorrectionForbiddenError) {
+                return res.status(403).json({ success: false, message: "La correction d’une note publiée est réservée à l’administration et à l’Institution" });
+            }
             console.error("Erreur upsert:", error);
             return res.status(500).json({ success: false, message: "Erreur lors de la sauvegarde de la note" });
         }
@@ -388,10 +398,6 @@ export default class NoteEvaluationController {
 
     static async bulkUpsert(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
-                return res.status(403).json({ success: false, message: "Accès refusé" });
-            }
-
             const { listeNoteEvaluationId, notes } = req.body;
             try {
                 validateBulkNotesInput(req.body);
@@ -420,14 +426,19 @@ export default class NoteEvaluationController {
             if (!evaluation) {
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" });
             }
+            const policyUser = await EvaluationPolicyContextService.getUser(req);
+            const policyContext = await EvaluationPolicyContextService.getContext(
+                evaluation,
+                null,
+                policyUser.enseignantId
+            );
+            if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.SAISIR, req.etablissementId)) {
+                return res.status(403).json({ success: false, message: "Vous n’êtes pas autorisé à saisir les notes de cette évaluation" });
+            }
             const evaluationCheck = evaluationOuvertePourSaisie(evaluation);
             if (!evaluationCheck.autorisee) {
                 return res.status(409).json({ success: false, message: evaluationCheck.message });
             }
-            if (!(await enseignantAutorise(req, evaluation))) {
-                return res.status(403).json({ success: false, message: "Vous n'êtes pas l'enseignant de ce cours" });
-            }
-
             const correctionOuverte = fenetreCorrectionOuverte(evaluation);
             const semesterCheck: { allowed: boolean; reason?: string } = correctionOuverte
                 ? { allowed: true }
@@ -457,8 +468,11 @@ export default class NoteEvaluationController {
                     lock: transaction.LOCK.UPDATE
                 });
                 if (existing.some(note => note.verrouillee)) throw new NoteLockedError();
-                if (existing.some(note => note.statut === 'publie') && !fenetreCorrectionOuverte(currentEvaluation)) {
-                    throw new PublishedNoteError();
+                if (existing.some(note => note.statut === 'publie')) {
+                    if (!fenetreCorrectionOuverte(currentEvaluation)) throw new PublishedNoteError();
+                    if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.CORRIGER, req.etablissementId)) {
+                        throw new CorrectionForbiddenError();
+                    }
                 }
                 const existingByParticipant = new Map(existing.map(note => [Number(note.coursParticipantId), note]));
                 const saved: NoteEvaluation[] = [];
@@ -515,6 +529,9 @@ export default class NoteEvaluationController {
             }
             if (error instanceof EvaluationClosedError) {
                 return res.status(409).json({ success: false, message: "L’évaluation n’est plus ouverte à la saisie" });
+            }
+            if (error instanceof CorrectionForbiddenError) {
+                return res.status(403).json({ success: false, message: "La correction d’une note publiée est réservée à l’administration et à l’Institution" });
             }
             console.error("Erreur bulkUpsert:", error);
             return res.status(500).json({ success: false, message: "Erreur lors de la sauvegarde des notes" });

@@ -248,6 +248,9 @@ describe('ListeNoteEvaluationController.createListeNoteEvaluation', () => {
   it('refuse la création d’un examen par un enseignant', async () => {
     ListeNoteEvaluation.findOne.mockResolvedValue(null);
     TypeNoteEvaluation.findByPk.mockResolvedValue({ categorie: 'examen', libelle: 'Examen' });
+    Cours.findByPk.mockResolvedValue({ id: 2, etablissementId: 3, enseignantId: null });
+    Ecue.findByPk.mockResolvedValue({ id: 4, coursId: 2, enseignantId: 9 });
+    Enseignant.findOne.mockResolvedValue({ id: 9 });
     const res = mockResponse();
 
     await ListeNoteEvaluationController.createListeNoteEvaluation(mockRequest({

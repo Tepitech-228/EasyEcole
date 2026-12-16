@@ -25,6 +25,8 @@ import { Ecue } from "../models/Ecue";
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { validateNoteValue, ValidationError as NoteValidationError } from "../../../core/validators/noteValidators";
 import { BulletinNoteRefreshService } from "../../bulletins/services/BulletinNoteRefreshService";
+import { EvaluationAction, canOnEvaluation } from "../policies/evaluation.policy";
+import { EvaluationPolicyContextService } from "../services/EvaluationPolicyContextService";
 
 const NOM_ETABLISSEMENT_DEFAUT = 'Université des Sciences et Technologies (UST)';
 const PV_SHEET_NAME = 'PV Notes';
@@ -297,9 +299,6 @@ export default class ListeNoteEvaluationController {
     static async createListeNoteEvaluation(req: Request, res: Response): Promise<Response> {
 
         const estEnseignant = req.utilisateurRole === RolesUtilisateur.ENSEIGNANT;
-        if (!peutGererEvaluations(req) && !estEnseignant) {
-            return res.status(403).json({ success: false, message: "La création est réservée aux enseignants, à l’administration et au Secrétariat général" })
-        }
         if (estEnseignant && !req.etablissementId) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -342,11 +341,13 @@ export default class ListeNoteEvaluationController {
             if (!ecue || Number(ecue.coursId) !== Number(cours.id)) {
                 return res.status(400).json({ success: false, message: "L’ECUE sélectionné n’appartient pas au cours choisi" });
             }
-            if (estEnseignant) {
-                const enseignant = await Enseignant.findOne({ where: { utilisateurId: req.utilisateurId! } });
-                if (!enseignant || Number(ecue.enseignantId) !== Number(enseignant.id)) {
-                    return res.status(403).json({ success: false, message: "Vous devez être affecté à cet ECUE pour y créer un devoir" });
-                }
+            const policyUser = await EvaluationPolicyContextService.getUser(req);
+            const policyContext = EvaluationPolicyContextService.buildContext(cours, ecue, String(type.categorie));
+            if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.CREER, req.etablissementId)) {
+                const message = estEnseignant && String(type.categorie).toLowerCase() !== 'devoir'
+                    ? "Un enseignant peut créer un devoir, mais pas un examen"
+                    : "Vous n’êtes pas autorisé à créer une évaluation pour cette UE sur ce site";
+                return res.status(403).json({ success: false, message });
             }
             const existing = await ListeNoteEvaluation.findOne({
                 where: {
@@ -358,9 +359,6 @@ export default class ListeNoteEvaluationController {
             });
             if (existing) {
                 return res.status(400).json({ success: false, alreadyExists: true });
-            }
-            if (req.etablissementId && Number(cours.etablissementId) !== Number(req.etablissementId)) {
-                return res.status(403).json({ success: false, message: "Le cours ne relève pas de votre site" });
             }
             listeNoteEvaluation.heureDebut = req.body.heureDebut
             listeNoteEvaluation.heureFin = req.body.heureFin
@@ -442,7 +440,6 @@ export default class ListeNoteEvaluationController {
     }
 
     static async publier(req: Request, res: Response): Promise<Response> {
-            if (!peutGererEvaluations(req)) return res.status(403).json({ success: false, message: "Publication réservée à l’administration et au Secrétariat général" });
             try {
                 if (!Number.isSafeInteger(Number(req.params.id)) || Number(req.params.id) <= 0) {
                     return res.status(400).json({ success: false, message: "Identifiant d’évaluation invalide" });
@@ -454,6 +451,15 @@ export default class ListeNoteEvaluationController {
                         lock: transaction.LOCK.UPDATE
                     });
                     if (!evaluation) return { status: 404 as const, body: { success: false, message: "Évaluation non trouvée" } };
+                    const policyUser = await EvaluationPolicyContextService.getUser(req);
+                    const policyContext = await EvaluationPolicyContextService.getContext(
+                        evaluation,
+                        null,
+                        policyUser.enseignantId
+                    );
+                    if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.PUBLIER_EVAL, req.etablissementId)) {
+                        return { status: 403 as const, body: { success: false, message: "Vous n’êtes pas autorisé à publier cette évaluation sur ce site" } };
+                    }
                     if (evaluation.statutGestion !== 'brouillon') {
                         return { status: 409 as const, body: { success: false, message: "Seule une évaluation en brouillon peut être publiée" } };
                     }
@@ -873,11 +879,6 @@ export default class ListeNoteEvaluationController {
 
     static async importPv(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
-                if (req.file?.path) fs.unlink(req.file.path, () => {})
-                return res.status(403).json({ success: false, message: "L’import des notes est réservé à l’enseignant affecté au cours" })
-            }
-
             if (!req.file) {
                 return res.status(400).json({ success: false, message: "Aucun fichier fourni" })
             }
@@ -886,6 +887,16 @@ export default class ListeNoteEvaluationController {
 
             if (!evaluation) {
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" })
+            }
+            const policyUser = await EvaluationPolicyContextService.getUser(req);
+            const policyContext = await EvaluationPolicyContextService.getContext(
+                evaluation,
+                null,
+                policyUser.enseignantId
+            );
+            if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.IMPORTER, req.etablissementId)) {
+                if (req.file?.path) fs.unlink(req.file.path, () => {})
+                return res.status(403).json({ success: false, message: "Vous n’êtes pas autorisé à importer les notes de cette évaluation" })
             }
             if (
                 !evaluationOuvertePourSaisie(evaluation)

@@ -8,6 +8,8 @@
 >
 > **[PROCESSUS-APPLICATION.md](PROCESSUS-APPLICATION.md)** — Guide opérationnel transversal des processus : acteurs, étapes, contrôles, résultats et limites connues.
 >
+> **[LOGIQUE-SAISIE-NOTES-UE-ECUE.md](LOGIQUE-SAISIE-NOTES-UE-ECUE.md)** — Fonctionnement détaillé des UE, ECUE, affectations enseignants, devoirs, saisie des notes, publication et calcul des bulletins.
+>
 > **[LIAISONS-TABLES-BDD.md](LIAISONS-TABLES-BDD.md)** — Inventaire des tables Sequelize du backend et des relations entre elles.
 >
 > **[COMMUNICATION-API-EXTERNE.md](COMMUNICATION-API-EXTERNE.md)** — Procédure complète pour intégrer une application externe : OAuth/API, scopes, webhooks, idempotence, sécurité, tests et déploiement.
