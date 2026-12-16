@@ -73,7 +73,7 @@ export class BaseLayoutComponent extends BaseComponentClass implements OnInit, O
 
   ngOnInit(): void {
     this.permissionState.loadPermissions()
-    this.startPolling()
+    this.initialiserNotifications()
     this.subscribeToSse()
     if (this.rolesValue.isApprenant || this.rolesValue.isParent) {
       this.refreshStatutPaiement()
@@ -155,6 +155,24 @@ export class BaseLayoutComponent extends BaseComponentClass implements OnInit, O
       this.recalculerNonLues()
       if (!notif.lu) {
         this.soundService.play(notif.type)
+      }
+    })
+  }
+
+  private initialiserNotifications(): void {
+    if (!this.rolesValue.isApprenant) {
+      this.startPolling()
+      return
+    }
+
+    this.http.get<any>(`${environment.API_MODULES.AUTH}/utilisateurs/moi`).subscribe({
+      next: utilisateur => {
+        if (utilisateur?.apprenant?.periode === 'en_ligne') {
+          this.startPolling()
+        }
+      },
+      error: () => {
+        // Un profil indisponible ne doit pas produire une erreur E-learning visible.
       }
     })
   }
