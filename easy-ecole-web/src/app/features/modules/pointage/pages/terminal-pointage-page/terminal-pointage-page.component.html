@@ -428,23 +428,29 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 </span>
               </div>
 
+              <div class="pointage-finance-summary">
+                <div class="pointage-finance-summary-item pointage-finance-summary-item--global">
+                  <span>Somme globale</span>
+                  <small>Inscription + scolarité</small>
+                  <strong>{{ formatCurrency(scannedUser.situationFinanciere.sommeGlobale) }}</strong>
+                </div>
+                <div class="pointage-finance-summary-item pointage-finance-summary-item--paid">
+                  <span>Somme payée</span>
+                  <small>Montant déjà encaissé</small>
+                  <strong>{{ formatCurrency(scannedUser.situationFinanciere.montantPaye) }}</strong>
+                </div>
+                <div class="pointage-finance-summary-item pointage-finance-summary-item--remaining">
+                  <span>Reste à payer</span>
+                  <small>Solde restant dû</small>
+                  <strong>{{ formatCurrency(scannedUser.situationFinanciere.resteAPayer) }}</strong>
+                </div>
+              </div>
+
               <div *ngIf="scannedUser.situationFinanciere.modeCalcul === 'recouvrement'"
                 class="mt-3 rounded-xl p-4" style="background-color:#EFF6FF;border:1px solid #BFDBFE;">
                 <p class="font-bold mb-3" style="color:#1E3A8A;font-size:14px;">
                   Recouvrement programmé — prise d’effet le {{ scannedUser.situationFinanciere.dateRecouvrement | date:'dd/MM/yyyy':'UTC' }}
                 </p>
-                <div class="pointage-finance-line">
-                  <span>Montant demandé</span>
-                  <strong>{{ formatCurrency(scannedUser.situationFinanciere.sommeGlobale) }}</strong>
-                </div>
-                <div class="pointage-finance-line">
-                  <span>Montant payé</span>
-                  <strong>{{ formatCurrency(scannedUser.situationFinanciere.montantPaye) }}</strong>
-                </div>
-                <div class="pointage-finance-line">
-                  <span>Reste à payer</span>
-                  <strong>{{ formatCurrency(scannedUser.situationFinanciere.resteAPayer) }}</strong>
-                </div>
               </div>
 
               <div *ngIf="scannedUser.situationFinanciere.modeCalcul !== 'recouvrement' && scannedUser.situationFinanciere.moisEnCours" class="pointage-finance-current"
@@ -855,23 +861,28 @@ fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8
                 {{ libelleStatutFinancierDernierPointage }}
               </span>
             </div>
+            <div class="pointage-finance-summary">
+              <div class="pointage-finance-summary-item pointage-finance-summary-item--global">
+                <span>Somme globale</span>
+                <small>Inscription + scolarité</small>
+                <strong>{{ formatCurrency(situation.sommeGlobale) }}</strong>
+              </div>
+              <div class="pointage-finance-summary-item pointage-finance-summary-item--paid">
+                <span>Somme payée</span>
+                <small>Montant déjà encaissé</small>
+                <strong>{{ formatCurrency(situation.montantPaye) }}</strong>
+              </div>
+              <div class="pointage-finance-summary-item pointage-finance-summary-item--remaining">
+                <span>Reste à payer</span>
+                <small>Solde restant dû</small>
+                <strong>{{ formatCurrency(situation.resteAPayer) }}</strong>
+              </div>
+            </div>
             <div *ngIf="situation.modeCalcul === 'recouvrement'"
               class="mt-3 rounded-xl p-4" style="background-color:#EFF6FF;border:1px solid #BFDBFE;">
               <p class="font-bold mb-3" style="color:#1E3A8A;font-size:14px;">
                 Recouvrement programmé — prise d’effet le {{ situation.dateRecouvrement | date:'dd/MM/yyyy':'UTC' }}
               </p>
-              <div class="pointage-finance-line">
-                <span>Montant demandé</span>
-                <strong>{{ formatCurrency(situation.sommeGlobale) }}</strong>
-              </div>
-              <div class="pointage-finance-line">
-                <span>Montant payé</span>
-                <strong>{{ formatCurrency(situation.montantPaye) }}</strong>
-              </div>
-              <div class="pointage-finance-line">
-                <span>Reste à payer</span>
-                <strong>{{ formatCurrency(situation.resteAPayer) }}</strong>
-              </div>
             </div>
             <div *ngIf="situation.modeCalcul !== 'recouvrement' && (situation.echeancesInscription?.length || situation.echeances?.length)"
               class="mt-3 overflow-x-auto rounded-lg" style="border:1px solid #E2E8F0;">
