@@ -56,6 +56,16 @@ describe("BordereauOcrValidationService", () => {
     expect(resultat.extraction.datePaiement).toBe("2026-10-07");
   });
 
+  it("accepts OCR text where the required keywords are separated by lines", () => {
+    const resultat = validerTexteBordereau(
+      "ORABANK BORDEREAU DE VERSEMENT ESPECES N 367008 OPERATION Montant 40 100 XOF 07 Octobre 2026",
+    );
+
+    expect(resultat.valide).toBe(true);
+    expect(resultat.extraction.numeroBordereau).toBe("367008");
+    expect(resultat.extraction.montant).toBe(40100);
+  });
+
   it("accepts a receipt when the bank name is missing", () => {
     const resultat = validerTexteBordereau(
       "BORDEREAU DE VERSEMENT ESPECES N 2048 DATE 16/12/2026 MONTANT 75 000 XOF AGENCE CAISSE",

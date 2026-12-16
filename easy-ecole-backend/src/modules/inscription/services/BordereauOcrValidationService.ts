@@ -30,13 +30,17 @@ function normaliserTexte(texte: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toUpperCase()
+    .replace(/\bESPECES\b/g, "ESPECES")
+    .replace(/\bESPACES\b/g, "ESPECES")
     .replace(/[^A-Z0-9]+/g, " ")
     .trim();
 }
 
 export function validerTexteBordereau(texte: string): ValidationBordereauOcr {
   const normalise = normaliserTexte(texte);
-  const phraseObligatoire = /\bBORDEREAU\s+DE\s+VERSEMENT\s+ESPECES\b/.test(normalise);
+  const motsObligatoires = /\bBORDEREAU\b/.test(normalise)
+    && /\bVERSEMENT\b/.test(normalise)
+    && /\bESPECES\b/.test(normalise);
   const deviseReconnue = /\b(XOF|CFA|FCFA|FRANC BCEAO)\b/.test(normalise);
   const extraction = extraireDonneesBordereau(texte, normalise);
   const preuveMontant = extraction.montant != null;
@@ -44,7 +48,7 @@ export function validerTexteBordereau(texte: string): ValidationBordereauOcr {
   const preuveNumero = extraction.numeroBordereau != null;
   const motifs: string[] = [];
 
-  const valide = phraseObligatoire
+  const valide = motsObligatoires
     && preuveNumero
     && preuveMontant
     && (preuveDate || deviseReconnue);
@@ -110,12 +114,18 @@ function extraireDonneesBordereau(
   texte: string,
   normalise = normaliserTexte(texte),
 ): ValidationBordereauOcr["extraction"] {
-  const numero = normalise.match(
-    /\bBORDEREAU\s+DE\s+VERSEMENT\s+ESPECES(?:\s+(?:N|NO|NUMERO)(?:\s+DE)?|[\s:])\s*([A-Z0-9][A-Z0-9/-]{2,})\b/,
+  const debutBordereau = normalise.indexOf("BORDEREAU");
+  const finZoneNumero = normalise.indexOf("OPERATION", debutBordereau);
+  const zoneNumero = normalise.slice(
+    debutBordereau >= 0 ? debutBordereau : 0,
+    finZoneNumero > debutBordereau ? finZoneNumero : debutBordereau + 180,
+  );
+  const numero = zoneNumero.match(
+    /\b(?:N|NO|NUMERO)(?:\s+DE)?\s*([A-Z0-9][A-Z0-9/-]{2,})\b/,
   )?.[1] || null;
 
   let montant: number | null = null;
-  const montantMatches = normalise.matchAll(/\bMONTANT\s+((?:\d[\d ]{0,14})\s*)(?:XOF|CFA|FCFA)\b/g);
+  const montantMatches = normalise.matchAll(/\bMONTANT\s+((?:\d[\d ]{0,14})\s*)(?:XOF|CFA|FCFA)?\b/g);
   for (const match of montantMatches) {
     const apresLibelle = normalise.slice((match.index || 0) + "MONTANT".length).trimStart();
     if (/^(NET|RECU)\b/.test(apresLibelle)) continue;
