@@ -162,7 +162,7 @@ export async function resolveMatriculeAffichage(
   });
   return apprenant?.matriculeEtudiant
     ? String(apprenant.matriculeEtudiant)
-    : terminalPin;
+    : "";
 }
 
 async function getUtilisateurPhoto(
@@ -251,7 +251,7 @@ async function traiterEvenement(terminal: PointageTerminal, eventId: number): Pr
       return;
     }
     const photo = await getUtilisateurPhoto(utilisateur, Number(terminal.etablissementId));
-    const matriculeAffichage = await resolveMatriculeAffichage(
+    const matriculeAffichage = recorded.matricule || await resolveMatriculeAffichage(
       utilisateur,
       Number(terminal.etablissementId),
       pendingEvent.pin
@@ -278,6 +278,7 @@ async function traiterEvenement(terminal: PointageTerminal, eventId: number): Pr
           prenoms: utilisateur.prenoms,
           role: utilisateur.role,
           employeeNoString: matriculeAffichage,
+          matricule: matriculeAffichage,
           date: pendingEvent.date,
           time: pendingEvent.heure,
           mode: "refuse",
@@ -323,6 +324,7 @@ async function traiterEvenement(terminal: PointageTerminal, eventId: number): Pr
       prenoms: utilisateur.prenoms,
       role: utilisateur.role,
       employeeNoString: matriculeAffichage,
+      matricule: matriculeAffichage,
       date: pendingEvent.date,
       time: pendingEvent.heure,
       mode: recorded.mode,

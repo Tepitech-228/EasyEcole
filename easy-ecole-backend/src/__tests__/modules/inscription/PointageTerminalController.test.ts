@@ -569,6 +569,7 @@ describe("PointageTerminalController ADMS", () => {
     });
     DossierEtudiant.findOne.mockResolvedValue({
       utilisateurId: 42,
+      matricule: "2026-L1-J-26-ESA",
       statut: "actif",
       demarrageParcours: "2026-09-26",
       fraisScolarite: 449999,
@@ -613,6 +614,7 @@ describe("PointageTerminalController ADMS", () => {
 
     expect(recorded.recorded).toBe(true);
     expect(recorded.mode).toBe("passage");
+    expect(recorded.matricule).toBe("2026-L1-J-26-ESA");
     expect(recorded.avertissementPaiement).toBe("Jane Doe. Vous n’êtes pas à jour.");
     expect(recorded.messagePointage).toContain("Message de pointage formaté");
     expect(recorded.messagePointage).toContain("\n⚠️ Vous êtes en retard pour cette journée de cours.");

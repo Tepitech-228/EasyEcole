@@ -52,6 +52,7 @@ export interface AttendanceProcessingResult {
     recorded: boolean;
     mode: "arrivee" | "depart" | "passage" | "refuse";
     role: string | null;
+    matricule?: string | null;
     motifRefus: string | null;
     avertissementPaiement: string | null;
     avertissementRetard?: string | null;
@@ -650,6 +651,7 @@ export default class PointageTerminalController {
                         recorded: false,
                         mode: "refuse",
                         role: utilisateur?.role ?? null,
+                        matricule: dossierEtudiant?.matricule || null,
                         motifRefus,
                         avertissementPaiement: null,
                         situationFinanciere,
@@ -781,6 +783,7 @@ export default class PointageTerminalController {
                         prenoms: utilisateur.prenoms,
                         role: utilisateur.role,
                         employeeNoString: log.pin,
+                        matricule: dossierEtudiant?.matricule || null,
                         date: log.date,
                         time: log.time,
                         mode,
@@ -799,6 +802,7 @@ export default class PointageTerminalController {
                     recorded: true,
                     mode,
                     role: utilisateur.role,
+                    matricule: dossierEtudiant?.matricule || null,
                     motifRefus: null,
                     avertissementPaiement,
                     avertissementRetard,

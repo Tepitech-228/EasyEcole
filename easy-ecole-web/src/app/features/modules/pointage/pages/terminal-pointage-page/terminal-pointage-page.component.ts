@@ -95,6 +95,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   lastAttendanceRole: string = ''
   lastAttendanceRoleCode: string = ''
   lastAttendanceMatricule: string = ''
+  private lastAttendanceEmployeeNoString: string = ''
   lastAttendancePhotoUrl: string = ''
   terminalRefusalDetailsVisible: boolean = false
   terminalRefusalInProgress: boolean = false
@@ -492,7 +493,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     this.autoAdvanceMode = true
     this.terminalRefusalDetailsVisible = event.mode === 'refuse'
     this.terminalRefusalInProgress = false
-    const memePersonneMemeJour = this.lastAttendanceMatricule === event.employeeNoString
+    const memePersonneMemeJour = this.lastAttendanceEmployeeNoString === event.employeeNoString
       && this.lastAttendanceEventDate === event.date
     if (!memePersonneMemeJour) {
       this.lastAttendanceHeureArrivee = ''
@@ -501,7 +502,8 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     this.lastAttendanceName = this.formatPersonName(event)
     this.lastAttendanceRole = this.roleLabel(event.role)
     this.lastAttendanceRoleCode = String(event.role || '').toLowerCase()
-    this.lastAttendanceMatricule = event.employeeNoString
+    this.lastAttendanceEmployeeNoString = event.employeeNoString
+    this.lastAttendanceMatricule = this.matriculeEvenement(event)
     this.lastAttendancePhotoUrl = this.buildPhotoUrl(event.photo, event.photoType)
     this.lastAttendanceSituationFinanciere = event.situationFinanciere || null
     this.lastAttendanceMode = event.mode
@@ -576,6 +578,12 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     )
   }
 
+  private matriculeEvenement(event: TerminalAttendanceEvent): string {
+    return event.matricule === undefined || event.matricule === null
+      ? event.employeeNoString
+      : event.matricule
+  }
+
   private isPersonnelRole(role: string | undefined): boolean {
     return !!role && TerminalPointagePageComponent.PERSONNEL_ROLES.has(role.toLowerCase())
   }
@@ -632,7 +640,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
         prenoms: event.prenoms,
         role: event.role,
         displayRole: this.roleLabel(event.role),
-        matricule: event.employeeNoString,
+        matricule: this.matriculeEvenement(event),
         photoUrl: this.buildPhotoUrl(event.photo, event.photoType),
         seancePointage
       }
@@ -670,7 +678,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
           prenoms: event.prenoms,
           role: event.role,
           displayRole: this.roleLabel(event.role),
-          matricule: event.employeeNoString,
+          matricule: this.matriculeEvenement(event),
           photoUrl: this.buildPhotoUrl(event.photo, event.photoType)
         }
         this.departureReason = ''

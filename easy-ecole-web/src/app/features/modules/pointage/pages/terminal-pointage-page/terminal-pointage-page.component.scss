@@ -996,7 +996,15 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.65rem;
-  margin-top: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.pointage-finance-summary-title {
+  margin: 0.8rem 0 0;
+  color: #1e3a8a;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
 }
 
 .pointage-finance-summary-item {
@@ -1011,7 +1019,7 @@
   background: #f8fafc;
   text-align: center;
 
-  span {
+  .pointage-finance-summary-label {
     color: #334155;
     font-size: 0.72rem;
     font-weight: 800;
@@ -1027,16 +1035,16 @@
 
   strong {
     margin-top: 0.35rem;
-    font-size: 1.05rem;
+    font-size: 1.15rem;
     font-weight: 900;
     line-height: 1.2;
   }
 }
 
 .pointage-finance-summary-item--global {
-  border-color: #fecaca;
-  background: #fff5f5;
-  strong { color: #b91c1c; }
+  border-color: #bfdbfe;
+  background: #eff6ff;
+  strong { color: #1d4ed8; }
 }
 
 .pointage-finance-summary-item--paid {
@@ -1046,9 +1054,31 @@
 }
 
 .pointage-finance-summary-item--remaining {
-  border-color: #fdba74;
-  background: #fffbeb;
-  strong { color: #b45309; }
+  border-color: #fecaca;
+  background: #fff1f2;
+  strong { color: #dc2626; }
+}
+
+.pointage-finance-summary-icon {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 1.05rem;
+}
+
+.pointage-finance-summary-item--global .pointage-finance-summary-icon {
+  background: #2563eb;
+}
+
+.pointage-finance-summary-item--paid .pointage-finance-summary-icon {
+  background: #10b981;
+}
+
+.pointage-finance-summary-item--remaining .pointage-finance-summary-icon {
+  background: #ef4444;
 }
 
 .pointage-finance-current {
@@ -1277,7 +1307,10 @@
   .scanner-wrapper { max-width: 100%; }
   .scanner-frame { width: 180px; height: 180px; }
   .pointage-scanned-actions, .pointage-finance { padding-right: 1.1rem; padding-left: 1.1rem; }
-  .pointage-finance-summary { grid-template-columns: 1fr; }
+  .pointage-finance-summary { gap: 0.35rem; }
+  .pointage-finance-summary-item { padding: 0.65rem 0.3rem; }
+  .pointage-finance-summary-label { font-size: 0.62rem; }
+  .pointage-finance-summary-item strong { font-size: 0.88rem; overflow-wrap: anywhere; }
   .pointage-scanned-photo-wrapper { width: min(413px, 100%); }
   .pointage-departure-overlay .pointage-departure-confirmation { padding: 1.25rem; }
   .pointage-scanned-head h4 { overflow-wrap: anywhere; }

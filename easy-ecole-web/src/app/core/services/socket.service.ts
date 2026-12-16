@@ -11,6 +11,7 @@ export interface TerminalAttendanceEvent {
   prenoms: string;
   role: string;
   employeeNoString: string;
+  matricule?: string | null;
   date: string;
   time: string;
   mode: 'arrivee' | 'depart' | 'passage' | 'refuse';
