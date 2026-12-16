@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { promisify } from "util";
 import { OcrService } from "../../../core/services/OcrService";
+import sharp from "sharp";
 
 const execFileAsync = promisify(execFile);
 
@@ -35,29 +36,27 @@ function normaliserTexte(texte: string): string {
 
 export function validerTexteBordereau(texte: string): ValidationBordereauOcr {
   const normalise = normaliserTexte(texte);
-  const banqueReconnue = /\b(ORABANK|ECOBANK|IB BANK)\b/.test(normalise);
-  const titreBordereau = /\bBORDEREAU\b/.test(normalise) && /\bVERSEMENT\b/.test(normalise);
-  const deviseReconnue = /\b(XOF|CFA)\b/.test(normalise) || /\bFRANC BCEAO\b/.test(normalise);
-  const detailsOperation = /\b(MONTANT|AGENCE|CAISSE|BILLETAGE|REMISE)\b/.test(normalise);
+  const phraseObligatoire = /\bBORDEREAU\s+DE\s+VERSEMENT\s+ESPECES\b/.test(normalise);
+  const deviseReconnue = /\b(XOF|CFA|FCFA|FRANC BCEAO)\b/.test(normalise);
+  const extraction = extraireDonneesBordereau(texte, normalise);
+  const preuveMontant = extraction.montant != null;
+  const preuveDate = extraction.datePaiement != null;
+  const preuveNumero = extraction.numeroBordereau != null;
   const motifs: string[] = [];
 
-  if (!banqueReconnue) {
-    motifs.push("Aucune banque reconnue (IB Bank, Orabank ou Ecobank) n’a été détectée.");
-  }
-  if (!titreBordereau) {
-    motifs.push("Le titre « bordereau de versement » n’a pas été détecté.");
-  }
-  if (!deviseReconnue) {
-    motifs.push("La devise CFA/XOF n’a pas été détectée.");
-  }
-  if (!detailsOperation) {
-    motifs.push("Les détails de l’opération (montant, agence, caisse ou billetage) n’ont pas été détectés.");
+  const valide = phraseObligatoire
+    && preuveNumero
+    && preuveMontant
+    && (preuveDate || deviseReconnue);
+
+  if (!valide) {
+    motifs.push("Les mots-clés du bordereau sont insuffisants pour confirmer un justificatif de paiement.");
   }
 
   return {
-    valide: motifs.length === 0,
+    valide,
     motifs,
-    extraction: extraireDonneesBordereau(texte, normalise),
+    extraction,
   };
 }
 
@@ -112,11 +111,11 @@ function extraireDonneesBordereau(
   normalise = normaliserTexte(texte),
 ): ValidationBordereauOcr["extraction"] {
   const numero = normalise.match(
-    /\bBORDEREAU\s+DE\s+VERSEMENT(?:\s+ESPECES)?\s+N\s+([A-Z0-9][A-Z0-9/-]{2,})\b/,
+    /\bBORDEREAU\s+DE\s+VERSEMENT\s+ESPECES(?:\s+(?:N|NO|NUMERO)(?:\s+DE)?|[\s:])\s*([A-Z0-9][A-Z0-9/-]{2,})\b/,
   )?.[1] || null;
 
   let montant: number | null = null;
-  const montantMatches = normalise.matchAll(/\bMONTANT\s+((?:\d[\d ]{0,14})\s*)(?:XOF|CFA)\b/g);
+  const montantMatches = normalise.matchAll(/\bMONTANT\s+((?:\d[\d ]{0,14})\s*)(?:XOF|CFA|FCFA)\b/g);
   for (const match of montantMatches) {
     const apresLibelle = normalise.slice((match.index || 0) + "MONTANT".length).trimStart();
     if (/^(NET|RECU)\b/.test(apresLibelle)) continue;
@@ -150,6 +149,43 @@ async function executerOcr(imagePath: string): Promise<string> {
   }
 }
 
+function scoreTexteBordereau(texte: string): number {
+  const normalise = normaliserTexte(texte);
+  const extraction = extraireDonneesBordereau(texte, normalise);
+  return [
+    /\b(ORABANK|ECOBANK|IB BANK|IBBANK|BANK OF AFRICA|BOA)\b/.test(normalise),
+    /\b(BORDEREAU|RECU|JUSTIFICATIF|FICHE)\b/.test(normalise),
+    /\b(VERSEMENT|DEPOT|PAIEMENT|REMISE|ESPECES|VIREMENT)\b/.test(normalise),
+    extraction.montant != null,
+    extraction.datePaiement != null,
+    extraction.numeroBordereau != null,
+  ].reduce((score, present) => score + (present ? 1 : 0), 0);
+}
+
+async function executerOcrAvecRotations(imagePath: string): Promise<string> {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "bordereau-rotation-"));
+  try {
+    const textes: string[] = [];
+    for (const rotation of [0, 90, 180, 270]) {
+      const candidatePath = path.join(tempDir, `candidate-${rotation}.png`);
+      await sharp(imagePath, { failOn: "none" })
+        .rotate(rotation)
+        .grayscale()
+        .normalize()
+        .sharpen()
+        .png({ compressionLevel: 9 })
+        .toFile(candidatePath);
+      textes.push(await executerOcr(candidatePath));
+    }
+
+    return textes
+      .map(texte => ({ texte, score: scoreTexteBordereau(texte) }))
+      .sort((a, b) => b.score - a.score)[0]?.texte || textes[0] || "";
+  } finally {
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+}
+
 async function ocrPdf(filePath: string): Promise<string> {
   const pdfText = (await OcrService.extraireMetadonnees(filePath)).contenuTexte?.trim();
   if (pdfText) return pdfText;
@@ -169,7 +205,7 @@ async function ocrPdf(filePath: string): Promise<string> {
       }
       throw error;
     }
-    return await executerOcr(`${imagePrefix}.png`);
+    return await executerOcrAvecRotations(`${imagePrefix}.png`);
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true });
   }
@@ -178,6 +214,6 @@ async function ocrPdf(filePath: string): Promise<string> {
 export async function analyserFichierBordereau(filePath: string): Promise<ValidationBordereauOcr> {
   const texte = path.extname(filePath).toLowerCase() === ".pdf"
     ? await ocrPdf(filePath)
-    : await executerOcr(filePath);
+    : await executerOcrAvecRotations(filePath);
   return validerTexteBordereau(texte);
 }
