@@ -156,6 +156,38 @@ describe('NoteEvaluationController bulk CRUD', () => {
     expect(res.status).toHaveBeenCalledWith(201)
   })
 
+  it('allows an administrator to enter grades for a published evaluation', async () => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } }
+    sequelize.transaction.mockImplementation(async (callback: (value: any) => Promise<any>) => callback(transaction))
+    ListeNoteEvaluation.findByPk.mockResolvedValue({
+      id: 3,
+      coursId: 5,
+      statutGestion: 'publie',
+      anneeAcademiqueId: 2026,
+      getCours: jest.fn().mockResolvedValue({ parcoursId: null })
+    })
+    CoursParticipant.findAll.mockResolvedValue([{ id: 8 }])
+    NoteEvaluation.findAll.mockResolvedValue([])
+    NoteEvaluation.create.mockResolvedValue({ id: 11, note: 16 })
+    const req = mockRequest({
+      body: { listeNoteEvaluationId: 3, notes: [{ coursParticipantId: 8, note: 16 }] },
+      utilisateurRole: 'admin',
+      utilisateurId: 2,
+      etablissementId: 1
+    } as any)
+    const res = mockResponse()
+
+    await Controller.bulkUpsert(req, res)
+
+    expect(Enseignant.findOne).not.toHaveBeenCalled()
+    expect(NoteEvaluation.create).toHaveBeenCalledWith(expect.objectContaining({
+      listeNoteEvaluationId: 3,
+      coursParticipantId: 8,
+      note: 16
+    }), { transaction })
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
   it('refuses an ECUE teacher assigned to a different ECUE in the same UE', async () => {
     ListeNoteEvaluation.findByPk.mockResolvedValue({ id: 3, coursId: 5, ecueId: 12, statutGestion: 'publie' })
     Enseignant.findOne.mockResolvedValue({ id: 7 })

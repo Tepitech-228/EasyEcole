@@ -7,7 +7,7 @@ export class Seance {
   declare titre?: string
   declare etablissementId?: number
   declare jourSemaine?: string
-  declare salle?: string
+  declare salle?: string | null
   declare dateDebut?: Date
   declare dateFin?: Date
   declare heureDebut?: Date
@@ -32,7 +32,7 @@ export interface PlanningEvent {
   jourSemaine: string
   heureDebut: Date
   heureFin: Date
-  salle: string
+  salle: string | null
   salleDeClasseId?: string
   salleDeClasse?: SalleDeClasse
   classeGroupeId?: string | null

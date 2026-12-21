@@ -1,0 +1,246 @@
+<main class="direction-page">
+  <header class="direction-header">
+    <div>
+      <p class="eyebrow">ESPACE DIRECTION</p>
+      <h1>{{ pageTitle }}</h1>
+      <p class="subtitle">Une vue synthétique des activités et des décisions de l’établissement.</p>
+    </div>
+    <button class="refresh-button" type="button" (click)="rafraichir()">Actualiser</button>
+  </header>
+
+  <nav class="direction-nav" aria-label="Pages de l’espace direction">
+    <a *ngFor="let link of links"
+      [routerLink]="link.route"
+      [class.active]="page === link.key"
+      [attr.aria-current]="page === link.key ? 'page' : null">
+      <span class="material-symbols-outlined" aria-hidden="true">{{ link.icon }}</span>
+      <span>{{ link.label }}</span>
+    </a>
+  </nav>
+
+  <div *ngIf="error" class="notice notice-error" role="alert">{{ error }}</div>
+  <div *ngIf="success" class="notice notice-success" role="status">{{ success }}</div>
+
+  <section *ngIf="page === 'accueil'">
+    <div class="section-heading">
+      <div>
+        <h2>Situation de l’établissement</h2>
+        <p>Les indicateurs consolidés disponibles et les décisions qui attendent votre attention.</p>
+      </div>
+    </div>
+    <div *ngIf="loadingDashboard" class="loading-card">Chargement des indicateurs…</div>
+    <div *ngIf="!loadingDashboard && dashboard" class="metric-grid">
+      <article class="metric-card">
+        <span class="metric-label">Apprenants actifs</span>
+        <strong>{{ dashboard.totalApprenants != null ? (dashboard.totalApprenants | number) : '—' }}</strong>
+        <span>Effectif actif</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-label">Inscriptions</span>
+        <strong>{{ dashboard.totalInscrits != null ? (dashboard.totalInscrits | number) : '—' }}</strong>
+        <span>Total des inscriptions</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-label">Paiements enregistrés</span>
+        <strong>{{ dashboard.totalPaiements != null ? (dashboard.totalPaiements | number) : '—' }}</strong>
+        <span>Montant consolidé (XAF)</span>
+      </article>
+      <article class="metric-card">
+        <span class="metric-label">À valider</span>
+        <strong>{{ demandesEnAttente.length }}</strong>
+        <span>Emploi(s) du temps en attente du DG</span>
+      </article>
+    </div>
+    <div class="section-heading compact-heading">
+      <div><h2>À traiter en priorité</h2><p>Les demandes de validation du planning sont publiées automatiquement après votre approbation.</p></div>
+      <a routerLink="/direction/validations" class="text-link">Ouvrir les validations</a>
+    </div>
+    <div *ngIf="loadingApprobations" class="loading-card">Chargement des validations…</div>
+    <div *ngIf="!loadingApprobations && demandesEnAttente.length === 0" class="empty-card">
+      Aucune validation en attente.
+    </div>
+    <article *ngFor="let item of demandesEnAttente" class="approval-summary">
+      <div>
+        <span class="status-pill status-pending">En attente de décision</span>
+        <h3>Emploi du temps — demande #{{ item.id }}</h3>
+        <p>Soumis le {{ item.soumisLe | date:'dd/MM/yyyy à HH:mm' }}</p>
+      </div>
+      <a routerLink="/direction/validations" class="text-link">Examiner</a>
+    </article>
+  </section>
+
+  <section *ngIf="page === 'validations'">
+    <div class="section-heading">
+      <div><h2>Demandes d’approbation</h2><p>En approuvant, vous publiez immédiatement le planning et déclenchez les notifications.</p></div>
+    </div>
+    <div class="site-filter">
+      <label for="validation-site">Site concerné</label>
+      <select *ngIf="sites.length" id="validation-site" [ngModel]="selectedSiteId"
+        (ngModelChange)="onSiteChange($event)" [disabled]="loadingSites || actionId !== null">
+        <option *ngFor="let site of sites" [ngValue]="site.id">{{ site.nom }}</option>
+      </select>
+      <span *ngIf="!sites.length && !loadingSites">
+        {{ selectedSiteId ? 'Site actif du compte' : 'Aucun site accessible' }}
+      </span>
+      <span *ngIf="loadingSites" class="site-loading">Chargement des sites…</span>
+      <p *ngIf="sitesError" class="site-error" role="status">{{ sitesError }}</p>
+    </div>
+    <div *ngIf="loadingApprobations" class="loading-card">Chargement des demandes…</div>
+    <div *ngIf="!loadingApprobations && demandesEnAttente.length === 0" class="empty-card">
+      Il n’y a aucune demande à traiter.
+    </div>
+    <article *ngFor="let item of demandesEnAttente" class="approval-card">
+      <div class="approval-card-header">
+        <div>
+          <span class="status-pill status-pending">En attente de décision</span>
+          <h3>Emploi du temps — demande #{{ item.id }}</h3>
+          <p>Soumis le {{ item.soumisLe | date:'dd/MM/yyyy à HH:mm' }} · {{ apercu.length }} séance(s) à examiner</p>
+        </div>
+      </div>
+      <div *ngIf="peutDeciderPlanning" class="decision-actions">
+        <button type="button" class="approve-button" [disabled]="actionId === item.id" (click)="approuver(item.id)">
+          {{ actionId === item.id ? 'Publication en cours…' : 'Approuver et publier' }}
+        </button>
+        <div class="correction-form">
+          <textarea [(ngModel)]="commentaireCorrection" maxlength="1000" rows="2"
+            placeholder="Précisez les corrections attendues"></textarea>
+          <button type="button" class="correction-button" [disabled]="actionId === item.id || !commentaireCorrection.trim()"
+            (click)="demanderCorrection(item.id)">Demander une correction</button>
+        </div>
+      </div>
+      <p *ngIf="!peutDeciderPlanning" class="empty-inline">Seul le Directeur ou un administrateur peut traiter cette demande.</p>
+      <div *ngIf="apercu.length" class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Horaire</th><th>Cours</th><th>Enseignant</th><th>Salle</th></tr></thead>
+          <tbody>
+            <ng-container *ngFor="let groupe of apercuParDate">
+              <tr *ngFor="let seance of groupe.seances; let premiere = first" [class.date-group-start]="premiere">
+                <td *ngIf="premiere" [attr.rowspan]="groupe.seances.length">
+                  {{ groupe.date | date:'dd/MM/yyyy' }}<span *ngIf="groupe.dateFin && groupe.dateFin.slice(0, 10) !== groupe.date.slice(0, 10)"> – {{ groupe.dateFin | date:'dd/MM/yyyy' }}</span>
+                </td>
+                <td>{{ seance.heureDebut | slice:0:5 }} – {{ seance.heureFin | slice:0:5 }}</td>
+                <td>{{ seance.cours?.intitule || seance.titre || 'Cours non précisé' }}</td>
+                <td>{{ seance.enseignant?.utilisateur?.prenoms }} {{ seance.enseignant?.utilisateur?.nom }}</td>
+                <td>{{ seance.salleDeClasse?.nom || seance.salle }}</td>
+              </tr>
+            </ng-container>
+          </tbody>
+        </table>
+      </div>
+      <p *ngIf="!apercu.length" class="empty-inline">Aucune séance à afficher pour cette demande.</p>
+    </article>
+  </section>
+
+  <section *ngIf="page === 'planning'">
+    <div class="section-heading">
+      <div><h2>Suivi des emplois du temps</h2><p>Les demandes en attente sont visibles ici avant publication.</p></div>
+      <a routerLink="/cours/emplois-du-temps" class="text-link">Ouvrir la gestion du planning</a>
+    </div>
+    <div class="site-filter">
+      <label for="planning-site">Site concerné</label>
+      <select *ngIf="sites.length" id="planning-site" [ngModel]="selectedSiteId"
+        (ngModelChange)="onSiteChange($event)" [disabled]="loadingSites || actionId !== null">
+        <option *ngFor="let site of sites" [ngValue]="site.id">{{ site.nom }}</option>
+      </select>
+      <span *ngIf="!sites.length && !loadingSites">
+        {{ selectedSiteId ? 'Site actif du compte' : 'Aucun site accessible' }}
+      </span>
+      <span *ngIf="loadingSites" class="site-loading">Chargement des sites…</span>
+      <p *ngIf="sitesError" class="site-error" role="status">{{ sitesError }}</p>
+    </div>
+    <div *ngIf="approbations[0] as latest" class="workflow-card">
+      <span class="status-pill" [ngClass]="statutClass(latest.statut)">{{ statutLabel(latest.statut) }}</span>
+      <p>Dernière mise à jour : {{ latest.traiteLe || latest.soumisLe | date:'dd/MM/yyyy à HH:mm' }}</p>
+      <p *ngIf="latest.commentaire" class="workflow-comment">{{ latest.commentaire }}</p>
+    </div>
+    <div *ngIf="loadingPlanning" class="loading-card">Chargement du planning publié…</div>
+    <div *ngIf="!loadingPlanning && apercu.length" class="table-wrap">
+      <h3>Planning soumis à approbation</h3>
+      <table>
+        <thead><tr><th>Date</th><th>Horaire</th><th>Cours</th><th>Enseignant</th><th>Salle</th></tr></thead>
+        <tbody>
+        <ng-container *ngFor="let groupe of apercuParDate">
+          <tr *ngFor="let seance of groupe.seances; let premiere = first" [class.date-group-start]="premiere">
+            <td *ngIf="premiere" [attr.rowspan]="groupe.seances.length">
+              {{ groupe.date | date:'dd/MM/yyyy' }}<span *ngIf="groupe.dateFin && groupe.dateFin.slice(0, 10) !== groupe.date.slice(0, 10)"> – {{ groupe.dateFin | date:'dd/MM/yyyy' }}</span>
+            </td>
+            <td>{{ seance.heureDebut | slice:0:5 }} – {{ seance.heureFin | slice:0:5 }}</td>
+            <td>{{ seance.cours?.intitule || seance.titre || 'Cours non précisé' }}</td>
+            <td>{{ seance.enseignant?.utilisateur?.prenoms }} {{ seance.enseignant?.utilisateur?.nom }}</td>
+            <td>{{ seance.salleDeClasse?.nom || seance.salle }}</td>
+          </tr>
+        </ng-container>
+        </tbody>
+      </table>
+    </div>
+    <div *ngIf="!loadingPlanning && !apercu.length && seancesPubliees.length" class="table-wrap">
+      <h3>Séances publiées — 60 prochains jours</h3>
+      <table>
+        <thead><tr><th>Date</th><th>Horaire</th><th>Cours</th><th>Enseignant</th><th>Salle</th></tr></thead>
+        <tbody>
+        <ng-container *ngFor="let groupe of seancesPublieesParDate">
+          <tr *ngFor="let seance of groupe.seances; let premiere = first" [class.date-group-start]="premiere">
+            <td *ngIf="premiere" [attr.rowspan]="groupe.seances.length">{{ groupe.date | date:'dd/MM/yyyy' }}</td>
+            <td>{{ seance.heureDebut | slice:0:5 }} – {{ seance.heureFin | slice:0:5 }}</td>
+            <td>{{ seance.cours?.intitule || seance.titre || 'Cours non précisé' }}</td>
+            <td>{{ seance.enseignant?.utilisateur?.prenoms }} {{ seance.enseignant?.utilisateur?.nom }}</td>
+            <td>{{ seance.salle || '—' }}</td>
+          </tr>
+        </ng-container>
+        </tbody>
+      </table>
+    </div>
+    <div *ngIf="!loadingPlanning && !apercu.length && !seancesPubliees.length" class="empty-card">Aucune séance publiée dans les 60 prochains jours.</div>
+  </section>
+
+  <section *ngIf="page === 'services'">
+    <div class="section-heading">
+      <div><h2>Suivi synthétique par service</h2><p>Accédez aux indicateurs opérationnels disponibles pour chaque service.</p></div>
+    </div>
+    <div class="service-grid">
+      <a *ngFor="let service of serviceLinks" [routerLink]="service.route" class="service-card">
+        <span class="material-symbols-outlined service-icon" aria-hidden="true">{{ service.icon }}</span>
+        <span class="service-copy">
+          <strong>{{ service.label }}</strong>
+          <small>{{ service.description }}</small>
+          <small class="service-metric" [class.metric-error]="service.metricUnavailable">{{ service.metric }}</small>
+        </span>
+        <span class="material-symbols-outlined arrow-icon" aria-hidden="true">arrow_forward</span>
+      </a>
+    </div>
+  </section>
+
+  <section *ngIf="page === 'rapports'">
+    <div class="section-heading">
+      <div><h2>Rapports consolidés</h2><p>Consultez les rapports détaillés sans surcharger la vue d’ensemble.</p></div>
+      <a routerLink="/reporting" class="text-link">Ouvrir le tableau reporting</a>
+    </div>
+    <div class="report-grid">
+      <a *ngFor="let report of reportLinks" [routerLink]="report.route" class="report-link">
+        <span>{{ report.label }}</span><span class="material-symbols-outlined" aria-hidden="true">arrow_outward</span>
+      </a>
+    </div>
+  </section>
+
+  <section *ngIf="page === 'decisions'">
+    <div class="section-heading">
+      <div><h2>Historique des décisions</h2><p>Traçabilité des soumissions, demandes de correction, approbations et publications.</p></div>
+    </div>
+    <div *ngIf="loadingApprobations" class="loading-card">Chargement du journal…</div>
+    <div *ngIf="!loadingApprobations && !approbations.length" class="empty-card">Aucune décision enregistrée pour cet établissement.</div>
+    <div *ngIf="approbations.length" class="table-wrap">
+      <table>
+        <thead><tr><th>Demande</th><th>Soumise le</th><th>État</th><th>Décision le</th><th>Commentaire</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let item of approbations">
+            <td>#{{ item.id }}</td>
+            <td>{{ item.soumisLe | date:'dd/MM/yyyy à HH:mm' }}</td>
+            <td><span class="status-pill" [ngClass]="statutClass(item.statut)">{{ statutLabel(item.statut) }}</span></td>
+            <td>{{ item.traiteLe ? (item.traiteLe | date:'dd/MM/yyyy à HH:mm') : '—' }}</td>
+            <td>{{ item.commentaire || '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>

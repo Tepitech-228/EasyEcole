@@ -3,7 +3,6 @@ import { Component, OnInit } from '@angular/core';
 import { FormGroup, FormControl, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
-import { Cours } from 'src/app/data/modules/inscription/models/Cours.model';
 import { Ecue } from 'src/app/data/modules/inscription/models/Ecue.model';
 import { ListeNoteEvaluation } from 'src/app/data/modules/inscription/models/ListeNoteEvaluation.model';
 import { TypeNoteEvaluation } from 'src/app/data/modules/inscription/models/TypeNoteEvaluation.model';
@@ -21,12 +20,13 @@ export class NouvelleEvaluationPageComponent extends BaseComponentClass implemen
 
   error: boolean = false
   alreadyExists: boolean = false
-  cours: Cours[] = []
+  ecues: Ecue[] = []
+  ecuesLoading = false
+  ecuesErreur = ''
   typesNote: TypeNoteEvaluation[] = []
   anneesAcademiques: any[] = []
 
   evaluationForm: FormGroup = new FormGroup({
-    coursId: new FormControl(null, [Validators.required]),
     ecueId: new FormControl(null, [Validators.required]),
     typeNoteEvaluationId: new FormControl(null, [Validators.required]),
     date: new FormControl(null, [Validators.required]),
@@ -49,7 +49,30 @@ export class NouvelleEvaluationPageComponent extends BaseComponentClass implemen
   }
 
   ngOnInit(): void {
-    this.coursService.getAll().subscribe({ next: (res) => { this.cours = res }, error: (err) => { console.log(err) } })
+    this.ecuesLoading = true
+    if (this.rolesValue.isEnseignant) {
+      this.coursService.getEcuesPourEvaluation().subscribe({
+        next: (res) => {
+          this.ecues = res
+          this.ecuesLoading = false
+        },
+        error: (err) => {
+          this.ecuesErreur = err?.error?.message || 'Impossible de charger les ECUE disponibles.'
+          this.ecuesLoading = false
+        }
+      })
+    } else {
+      this.coursService.getAll().subscribe({
+        next: (cours) => {
+          this.ecues = cours.reduce<Ecue[]>((items, item) => items.concat(item.ecues || []), [])
+          this.ecuesLoading = false
+        },
+        error: (err) => {
+          this.ecuesErreur = err?.error?.message || 'Impossible de charger les ECUE disponibles.'
+          this.ecuesLoading = false
+        }
+      })
+    }
     this.typeNoteEvaluationService.getAll().subscribe({ next: (res) => { this.typesNote = res }, error: (err) => { console.log(err) } })
     this.anneeAcademiqueService.getAll().subscribe({ next: (res) => { this.anneesAcademiques = res }, error: (err) => { console.log(err) } })
   }
@@ -72,21 +95,19 @@ export class NouvelleEvaluationPageComponent extends BaseComponentClass implemen
     }
   }
 
-  get ecuesDisponibles(): Ecue[] {
-    const coursId = this.evaluationForm.get('coursId')!.value
-    return this.cours.find(cours => String(cours.id) === String(coursId))?.ecues || []
-  }
-
-  onCoursChange(): void {
-    this.evaluationForm.get('ecueId')!.reset()
-  }
-
   create(): void {
     this.evaluationForm.markAllAsTouched()
     if (this.evaluationForm.valid) {
+      const ecue = this.ecues.find(item => String(item.id) === String(this.evaluationForm.get('ecueId')!.value))
+      if (!ecue?.coursId) {
+        this.error = true
+        setTimeout(() => { this.error = false }, 3000)
+        return
+      }
+
       const liste: ListeNoteEvaluation = new ListeNoteEvaluation()
-      liste.coursId = this.evaluationForm.get('coursId')!.value
-      liste.ecueId = this.evaluationForm.get('ecueId')!.value
+      liste.coursId = ecue.coursId
+      liste.ecueId = ecue.id
       liste.typeNoteEvaluationId = this.evaluationForm.get('typeNoteEvaluationId')!.value
       liste.date = this.evaluationForm.get('date')!.value
       liste.heureDebut = this.evaluationForm.get('heureDebut')!.value

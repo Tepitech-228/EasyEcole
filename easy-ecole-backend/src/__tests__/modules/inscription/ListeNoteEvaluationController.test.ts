@@ -171,7 +171,7 @@ describe('ListeNoteEvaluationController.createListeNoteEvaluation', () => {
     const res = mockResponse();
 
     await ListeNoteEvaluationController.createListeNoteEvaluation(mockRequest({
-      utilisateurRole: RolesUtilisateur.INSTITUTION,
+      utilisateurRole: RolesUtilisateur.SECRETAIRE,
       etablissementId: 3,
       body: {
         typeNoteEvaluationId: 1,
@@ -187,6 +187,29 @@ describe('ListeNoteEvaluationController.createListeNoteEvaluation', () => {
     expect(evaluation.enseignantId).toBe(9);
     expect(evaluation.save).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(201);
+  });
+
+  it('refuse la création d’un PV par un administrateur', async () => {
+    ListeNoteEvaluation.findOne.mockResolvedValue(null);
+    TypeNoteEvaluation.findByPk.mockResolvedValue({ categorie: 'examen', libelle: 'Examen' });
+    Cours.findByPk.mockResolvedValue({ id: 2, etablissementId: 3, enseignantId: 8 });
+    Ecue.findByPk.mockResolvedValue({ id: 4, coursId: 2, enseignantId: 9 });
+    const res = mockResponse();
+
+    await ListeNoteEvaluationController.createListeNoteEvaluation(mockRequest({
+      utilisateurRole: RolesUtilisateur.ADMIN,
+      etablissementId: 3,
+      body: {
+        typeNoteEvaluationId: 1,
+        coursId: 2,
+        ecueId: 4,
+        anneeAcademiqueId: 3,
+        date: '2026-10-03',
+      },
+    }), res);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(ListeNoteEvaluation.mock.results[0].value.save).not.toHaveBeenCalled();
   });
 
   it('permet à un enseignant affecté de créer et saisir un devoir ECUE', async () => {
@@ -221,6 +244,9 @@ describe('ListeNoteEvaluationController.createListeNoteEvaluation', () => {
   it('refuse la création d’un examen par un enseignant', async () => {
     ListeNoteEvaluation.findOne.mockResolvedValue(null);
     TypeNoteEvaluation.findByPk.mockResolvedValue({ categorie: 'examen', libelle: 'Examen' });
+    Cours.findByPk.mockResolvedValue({ id: 2, etablissementId: 3, enseignantId: null });
+    Ecue.findByPk.mockResolvedValue({ id: 4, coursId: 2, enseignantId: 9 });
+    Enseignant.findOne.mockResolvedValue({ id: 9 });
     const res = mockResponse();
 
     await ListeNoteEvaluationController.createListeNoteEvaluation(mockRequest({

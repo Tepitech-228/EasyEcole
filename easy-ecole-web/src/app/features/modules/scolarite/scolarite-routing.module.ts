@@ -31,6 +31,7 @@ import { PaiementDocumentsWizardPageComponent } from './pages/paiement-documents
 import { FileImpressionDocumentsPageComponent } from './pages/file-impression-documents-page/file-impression-documents-page.component';
 import { TarifsDocumentsPageComponent } from './pages/tarifs-documents-page/tarifs-documents-page.component';
 import { ReaffectationFilierePageComponent } from './pages/reaffectation-filiere-page/reaffectation-filiere-page.component';
+import { CreationPvPageComponent } from './pages/creation-pv-page/creation-pv-page.component';
 
 const routes: Routes = [
   {
@@ -168,6 +169,13 @@ const routes: Routes = [
     component: TarifsDocumentsPageComponent,
     canActivate: [RoleGuard],
     data: { allowedRoles: [RolesUtilisateur.ESA_COMPTA, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
+    pathMatch: 'full'
+  },
+  {
+    path: 'secretariat/creation-pv',
+    component: CreationPvPageComponent,
+    canActivate: [RoleGuard],
+    data: { allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.SUPERVISEUR_GENERAL, RolesUtilisateur.ADMIN] },
     pathMatch: 'full'
   },
   {

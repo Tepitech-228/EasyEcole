@@ -61,6 +61,16 @@ export interface SituationFinanciere {
     moisEnCours: EcheanceSituationFinanciere | null
     echeancesInscription: EcheanceSituationFinanciere[]
     echeances: EcheanceSituationFinanciere[]
+    modeCalcul?: "echeancier" | "recouvrement"
+    dateRecouvrement?: string
+}
+
+interface ResultatVerificationPaiement {
+    statut: StatutFinancierPointage
+    message: string
+    montantCible?: number
+    montantRestant?: number
+    dateRecouvrement?: string
 }
 
 function dateLocale(value: Date | string | null | undefined): Date | null {
@@ -119,6 +129,80 @@ function dateLimiteEffective(echeance: Echeance, dossier: DossierEtudiant): Date
 }
 
 export default class SituationFinanciereService {
+    static appliquerResultatVerification(
+        situation: SituationFinanciere,
+        resultat: ResultatVerificationPaiement,
+    ): SituationFinanciere {
+        const situationAvecStatut = {
+            ...situation,
+            statutPointage: resultat.statut,
+            messagePointage: resultat.message,
+            estAJour: resultat.statut !== "rouge",
+        }
+
+        if (
+            !resultat.dateRecouvrement ||
+            !Number.isFinite(Number(resultat.montantCible)) ||
+            !Number.isFinite(Number(resultat.montantRestant))
+        ) {
+            return situationAvecStatut
+        }
+
+        const sommeGlobale = Math.max(0, Math.round(Number(resultat.montantCible)))
+        const resteAPayer = Math.min(
+            sommeGlobale,
+            Math.max(0, Math.round(Number(resultat.montantRestant))),
+        )
+        const montantPaye = sommeGlobale - resteAPayer
+        const dateParts = resultat.dateRecouvrement.split("-").map(Number)
+        const dateLimite = new Date(dateParts[0], dateParts[1] - 1, dateParts[2])
+        const ligneRecouvrement: EcheanceSituationFinanciere = {
+            numeroEcheance: 1,
+            type: "scolarite",
+            mois: resultat.dateRecouvrement.slice(0, 7),
+            montant: sommeGlobale,
+            montantPaye,
+            resteAPayer,
+            devise: "XAF",
+            dateLimite,
+            statut: resteAPayer === 0 ? "paye" : montantPaye > 0 ? "partiel" : "en_retard",
+            estPaye: resteAPayer === 0,
+            enRetard: resteAPayer > 0,
+        }
+
+        return {
+            ...situationAvecStatut,
+            modeCalcul: "recouvrement",
+            dateRecouvrement: resultat.dateRecouvrement,
+            sommeGlobale,
+            montantProgramme: sommeGlobale,
+            montantNonProgramme: 0,
+            montantPaye,
+            resteAPayer,
+            montantAttenduDate: sommeGlobale,
+            montantExigibleImpayé: resteAPayer,
+            montantRetard: resteAPayer,
+            statutDetail: resteAPayer === 0
+                ? "a_jour"
+                : montantPaye > 0 ? "paiement_partiel" : "en_retard",
+            prochaineEcheance: resteAPayer > 0
+                ? { type: "scolarite", numeroEcheance: 1, montant: resteAPayer, dateLimite }
+                : null,
+            fraisInscriptionSession: 0,
+            fraisScolariteSession: sommeGlobale,
+            montantInscriptionPaye: 0,
+            montantScolaritePaye: montantPaye,
+            resteInscriptionSession: 0,
+            resteScolariteSession: resteAPayer,
+            echeancesEnRetard: resteAPayer > 0 ? 1 : 0,
+            echeancesPayees: resteAPayer === 0 ? 1 : 0,
+            echeancesTotales: 1,
+            moisEnCours: null,
+            echeancesInscription: [],
+            echeances: [ligneRecouvrement],
+        }
+    }
+
     static calculer(dossier: DossierEtudiant, referenceDate: Date = new Date()): SituationFinanciere {
         const echeances = dossier.echeances || []
         const now = dateLocale(referenceDate) || dateLocale(new Date())!

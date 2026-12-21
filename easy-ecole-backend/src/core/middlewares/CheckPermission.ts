@@ -56,6 +56,7 @@ export default (key: string) => {
                 [RolesUtilisateur.SECRETAIRE]: 'Secrétaire',
                 [RolesUtilisateur.SURVEILLANT]: 'Surveillant',
                 [RolesUtilisateur.SUPERVISEUR_GENERAL]: 'Superviseur Général',
+                [RolesUtilisateur.SERVICE_EVALUATIONS]: 'Service Évaluations',
                 [RolesUtilisateur.PARENT]: 'Parent',
             }
             const roleName = roleNameMap[role as RolesUtilisateur]

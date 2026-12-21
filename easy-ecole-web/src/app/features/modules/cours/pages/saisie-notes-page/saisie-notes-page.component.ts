@@ -1,4 +1,5 @@
 import { HttpClient } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Location } from '@angular/common';
@@ -27,10 +28,13 @@ export class SaisieNotesPageComponent extends BaseComponentClass implements OnIn
   saving: boolean = false
   success: boolean = false
   error: boolean = false
+  loadError: string | null = null
   saveMessage = 'Notes enregistrées avec succès'
   saveWarning: string | null = null
 
   publishing: boolean = false
+  publishingEvaluation: boolean = false
+  evaluationPublishError: string | null = null
   publishSuccess: boolean = false
   publishError: boolean = false
   publishMessage: string = ''
@@ -77,11 +81,14 @@ export class SaisieNotesPageComponent extends BaseComponentClass implements OnIn
     this.listeNoteEvaluationService.get(id).subscribe({
       next: (res) => {
         this.evaluation = res
+        this.loadError = null
         this.loadParticipants(res.coursId!)
         this.initNotesMap(res.notesEvaluation || [])
       },
-      error: (err) => {
-        console.log(err)
+      error: (err: HttpErrorResponse) => {
+        this.loadError = err.status === 404
+          ? 'Cette évaluation n’existe plus ou n’est plus accessible.'
+          : 'Impossible de charger cette évaluation.'
         this.loading = false
       }
     })
@@ -192,6 +199,28 @@ export class SaisieNotesPageComponent extends BaseComponentClass implements OnIn
         this.publishError = true
       }
     })
+  }
+
+  publierEvaluation(): void {
+    if (!this.evaluation?.id || this.publishingEvaluation) return
+    this.publishingEvaluation = true
+    this.evaluationPublishError = null
+
+    this.listeNoteEvaluationService.publier(String(this.evaluation.id)).subscribe({
+      next: () => {
+        this.publishingEvaluation = false
+        this.loadEvaluation(String(this.evaluation!.id))
+      },
+      error: (err: HttpErrorResponse) => {
+        this.publishingEvaluation = false
+        this.evaluationPublishError = err.error?.message || 'Impossible de publier cette évaluation.'
+      }
+    })
+  }
+
+  peutPublierEvaluation(): boolean {
+    return this.evaluation?.statutGestion === 'brouillon'
+      && (this.rolesValue.isInstitution || this.rolesValue.isAdmin)
   }
 
   isPublished(): boolean {

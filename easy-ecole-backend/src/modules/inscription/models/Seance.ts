@@ -20,7 +20,7 @@ export class Seance extends Model<InferAttributes<Seance>, InferCreationAttribut
   declare etablissementId: ForeignKey<Etablissement['id'] | null>
   declare etablissement?: NonAttribute<Etablissement>
   declare jourSemaine: JoursSemaine
-  declare salle: string
+  declare salle: string | null
   declare dateDebut: Date
   declare dateFin: Date
   declare heureDebut: Date
@@ -86,7 +86,7 @@ Seance.init({
   },
   salle: {
     type: new DataTypes.STRING,
-    allowNull: false
+    allowNull: true
   },
   coursId: {
     type: DataTypes.INTEGER.UNSIGNED,

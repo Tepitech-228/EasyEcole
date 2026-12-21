@@ -116,6 +116,10 @@ const ALL_PERMISSIONS: Array<{ key: string; libelle: string; module: string; typ
 
     // ============ ÉVALUATIONS ============
     { key: 'menu.evaluations', libelle: 'Évaluations', module: 'Évaluations', type: 'menu' },
+    { key: 'menu.evaluations.pole', libelle: 'Pôle Évaluations', module: 'Évaluations', type: 'menu', parentKey: 'menu.evaluations' },
+    { key: 'menu.evaluations.pv-notes', libelle: 'PV de notes', module: 'Évaluations', type: 'menu', parentKey: 'menu.evaluations.pole' },
+    { key: 'menu.evaluations.releves', libelle: 'Relevés', module: 'Évaluations', type: 'menu', parentKey: 'menu.evaluations.pole' },
+    { key: 'menu.evaluations.corrections', libelle: 'Corrections', module: 'Évaluations', type: 'menu', parentKey: 'menu.evaluations.pole' },
     { key: 'menu.evaluations.sessions', libelle: 'Sessions d’examen', module: 'Évaluations', type: 'menu', parentKey: 'menu.evaluations' },
     { key: 'menu.evaluations.bulletins', libelle: 'Bulletins', module: 'Évaluations', type: 'menu', parentKey: 'menu.evaluations' },
     { key: 'menu.evaluations.deliberations', libelle: 'Délibérations', module: 'Évaluations', type: 'menu', parentKey: 'menu.evaluations' },
@@ -141,6 +145,10 @@ const ALL_PERMISSIONS: Array<{ key: string; libelle: string; module: string; typ
     { key: 'action.evaluation.rattrapage.assigner', libelle: 'Assigner automatiquement', module: 'Évaluations', type: 'action', parentKey: 'menu.evaluations.rattrapages' },
     { key: 'action.evaluation.rattrapage.notifier', libelle: 'Notifier les étudiants', module: 'Évaluations', type: 'action', parentKey: 'menu.evaluations.rattrapages' },
     { key: 'action.evaluation.rattrapage.saisir-notes', libelle: 'Saisir les notes', module: 'Évaluations', type: 'action', parentKey: 'menu.evaluations.rattrapages' },
+    { key: 'action.evaluation.pv.valider', libelle: 'Valider un PV', module: 'Évaluations', type: 'action', parentKey: 'menu.evaluations.pv-notes' },
+    { key: 'action.evaluation.pv.retourner', libelle: 'Retourner un PV', module: 'Évaluations', type: 'action', parentKey: 'menu.evaluations.pv-notes' },
+    { key: 'action.evaluation.releve.generer', libelle: 'Générer un relevé', module: 'Évaluations', type: 'action', parentKey: 'menu.evaluations.releves' },
+    { key: 'action.evaluation.correction.valider', libelle: 'Valider une correction', module: 'Évaluations', type: 'action', parentKey: 'menu.evaluations.corrections' },
 
     // ============ SCOLARITÉ ============
     { key: 'menu.scolarite', libelle: 'Scolarité', module: 'Scolarité', type: 'menu' },

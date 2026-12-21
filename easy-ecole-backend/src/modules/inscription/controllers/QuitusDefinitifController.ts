@@ -5,6 +5,7 @@ import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { CursusApprenant } from "../models/CursusApprenant";
 import { DossierEtudiant } from "../models/DossierEtudiant";
 import { Quitus } from "../models/Quitus";
+import { Utilisateur } from "../../auth/models/Utilisateur";
 import SituationFinanciereService, { SituationFinanciere } from "../services/SituationFinanciereService";
 import QuitusOfficielTemplateService from "../services/QuitusOfficielTemplateService";
 import { estFinancierementSolde } from "../services/QuitusEligibiliteService";
@@ -291,8 +292,17 @@ export default class QuitusDefinitifController {
             }
 
             const dateEmission = quitus?.dateEmission || new Date();
+            const emetteur = await Utilisateur.findByPk(Number((req as any).utilisateurId), {
+                attributes: ["id", "nom", "prenoms"],
+                transaction,
+            });
+            if (!emetteur) {
+                await transaction.rollback();
+                return res.status(404).json({ success: false, message: "Utilisateur émetteur introuvable." });
+            }
             const contenuDocument = QuitusOfficielTemplateService.render({
                 nomComplet: resume.nomComplet,
+                emetteurNomComplet: `${emetteur.nom} ${emetteur.prenoms}`.trim(),
                 matricule: resume.matricule,
                 niveauFiliere: resume.niveauFiliere,
                 anneeAcademique: resume.anneeAcademique,

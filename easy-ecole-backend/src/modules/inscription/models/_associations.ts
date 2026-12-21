@@ -27,6 +27,7 @@ import { ChapitreCours } from "./ChapitreCours";
 import { Ressource } from "./Ressource";
 import { FichierRessource } from "./FichierRessource";
 import { Seance } from "./Seance";
+import "./ApprobationEmploiDuTemps";
 import { Creneau } from "./Creneau";
 import { AffectationSalleClasse } from "./AffectationSalleClasse";
 import { CoursParticipant } from "./CoursParticipant";

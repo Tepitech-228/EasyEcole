@@ -104,6 +104,19 @@ describe("resolveUtilisateur", () => {
       )).resolves.toBe("2026-L1-J-26-ESA");
     });
 
+    it("does not display the terminal PIN as a learner matricule when no official matricule exists", async () => {
+      DossierEtudiant.findOne.mockResolvedValue(null);
+      DemandeInscription.findOne.mockResolvedValue(null);
+      const { Apprenant } = require("../../../modules/auth/models/Apprenant");
+      Apprenant.findOne.mockResolvedValue(null);
+
+      await expect(resolveMatriculeAffichage(
+        { id: 43, role: "apprenant" } as any,
+        3,
+        "68624276"
+      )).resolves.toBe("");
+    });
+
     it("keeps the existing PIN for non-learner terminal attendance", async () => {
       await expect(resolveMatriculeAffichage(
         { id: 43, role: "enseignant" } as any,

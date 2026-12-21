@@ -1861,9 +1861,7 @@ export default class PointageController {
                 situationFinanciere = SituationFinanciereService.calculer(dossierEtudiant)
                 niveauEtude = await PointageController.getNiveauEtude(Number(utilisateur.id))
                 const paiement = await VerificationPaiementService.verifierDossierAvecRecouvrement(dossierEtudiant);
-                situationFinanciere.statutPointage = paiement.statut;
-                situationFinanciere.messagePointage = paiement.message;
-                situationFinanciere.estAJour = paiement.statut !== "rouge";
+                situationFinanciere = SituationFinanciereService.appliquerResultatVerification(situationFinanciere, paiement);
                 avertissementPaiement = paiement.avertissementPaiement || null
             }
 
@@ -2154,9 +2152,12 @@ export default class PointageController {
                 const niveauEtude = await PointageController.getNiveauEtude(Number(dossier.utilisateurId));
 
                 // Calcul de la situation financière détaillée
-                const situationFinanciere = SituationFinanciereService.calculer(dossier);
+                const situationFinanciere = SituationFinanciereService.appliquerResultatVerification(
+                    SituationFinanciereService.calculer(dossier),
+                    paiement,
+                );
                 const heureTentative = heurePointage(new Date()).slice(0, 5);
-                const estSituationRouge = situationFinanciere.statutPointage === "rouge";
+                const estSituationRouge = paiement.statut === "rouge";
                 const messagePointage = formaterMessagePointage(
                     situationFinanciere,
                     `${utilisateur.prenoms || ''} ${utilisateur.nom || ''}`.trim(),

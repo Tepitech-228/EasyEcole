@@ -25,6 +25,9 @@ import { Ecue } from "../models/Ecue";
 import { DatabaseConnection } from "../../../core/helpers/DatabaseConnection";
 import { validateNoteValue, ValidationError as NoteValidationError } from "../../../core/validators/noteValidators";
 import { BulletinNoteRefreshService } from "../../bulletins/services/BulletinNoteRefreshService";
+import { EvaluationAction, canOnEvaluation } from "../policies/evaluation.policy";
+import { EvaluationPolicyContextService } from "../services/EvaluationPolicyContextService";
+import { DemandeCorrection } from "../models/DemandeCorrection";
 
 const NOM_ETABLISSEMENT_DEFAUT = 'Université des Sciences et Technologies (UST)';
 const PV_SHEET_NAME = 'PV Notes';
@@ -115,8 +118,9 @@ function estSuperviseur(req: Request): boolean {
     return req.utilisateurRole === RolesUtilisateur.SUPERVISEUR_GENERAL;
 }
 
-function estSecretariatGeneral(req: Request): boolean {
-    return req.utilisateurRole === RolesUtilisateur.INSTITUTION;
+function peutGererEvaluations(req: Request): boolean {
+    return req.utilisateurRole === RolesUtilisateur.INSTITUTION
+        || req.utilisateurRole === RolesUtilisateur.ADMIN;
 }
 
 function evaluationOuvertePourSaisie(evaluation: ListeNoteEvaluation): boolean {
@@ -293,12 +297,128 @@ export default class ListeNoteEvaluationController {
         }
     }
 
+    static async verifierDoublonPv(req: Request, res: Response): Promise<Response> {
+        const { anneeAcademiqueId, semestre, classeId, coursId, ecueId, typeNoteEvaluationId } = req.query;
+        if (!anneeAcademiqueId || !classeId || !coursId || !ecueId || !typeNoteEvaluationId) {
+            return res.status(400).json({ success: false, message: "Tous les identifiants du PV sont requis" });
+        }
+        const type = await TypeNoteEvaluation.findByPk(Number(typeNoteEvaluationId));
+        if (!type) return res.status(404).json({ success: false, existe: false, message: "Type de PV introuvable" });
+        const candidates = await ListeNoteEvaluation.findAll({
+            where: {
+                coursId: Number(coursId),
+                ecueId: Number(ecueId),
+                anneeAcademiqueId: Number(anneeAcademiqueId)
+            },
+            include: [ListeNoteEvaluation.associations.typeNoteEvaluation]
+        });
+        const existing = candidates.find((item: any) =>
+            String(item.typeNoteEvaluation?.categorie || '').toLowerCase()
+            === String(type.categorie || '').toLowerCase()
+        );
+        return res.status(200).json({
+            existe: !!existing,
+            pvId: existing ? existing.id : null,
+            message: existing ? "Ce PV existe déjà pour cette matière, cette classe et cet semestre" : "Aucun doublon trouvé"
+        });
+    }
+
+    static async creerPvEnLot(req: Request, res: Response): Promise<Response> {
+        if (req.utilisateurRole !== RolesUtilisateur.SECRETAIRE
+            && req.utilisateurRole !== RolesUtilisateur.SUPERVISEUR_GENERAL) {
+            return res.status(403).json({ success: false, message: "Création en lot réservée au Secrétariat ou au SG" });
+        }
+        const { anneeAcademiqueId, semestre, classeId, typeNoteEvaluationId, date, heureDebut, heureFin } = req.body;
+        if (!anneeAcademiqueId || !classeId || !typeNoteEvaluationId) {
+            return res.status(400).json({ success: false, message: "Année, classe et type de PV sont requis" });
+        }
+        const type = await TypeNoteEvaluation.findByPk(Number(typeNoteEvaluationId));
+        if (!type) return res.status(400).json({ success: false, message: "Type de PV introuvable" });
+        const categorie = String(type.categorie || '').toLowerCase();
+        if (!['devoir', 'examen'].includes(categorie)) {
+            return res.status(400).json({ success: false, message: "Seuls les types Devoir et Examen sont autorisés" });
+        }
+
+        const coursWhere: any = { classeId: Number(classeId) };
+        if (semestre) coursWhere.semestre = semestre;
+        const cours = await Cours.findAll({ where: coursWhere, attributes: ['id', 'intitule', 'enseignantId'] });
+        const coursIds = cours.map(item => Number(item.id));
+        const ecues = await Ecue.findAll({
+            where: { coursId: { [Op.in]: coursIds } },
+            attributes: ['id', 'coursId', 'enseignantId']
+        });
+        const ecueIds = ecues.map(item => Number(item.id));
+        const creees: any[] = [];
+        const existants: any[] = [];
+        for (const ecue of ecues) {
+            const coursCourant = cours.find(item => Number(item.id) === Number(ecue.coursId));
+            if (!coursCourant) continue;
+            const candidates = await ListeNoteEvaluation.findAll({
+                where: {
+                    coursId: Number(coursCourant.id),
+                    ecueId: Number(ecue.id),
+                    anneeAcademiqueId: Number(anneeAcademiqueId)
+                },
+                include: [ListeNoteEvaluation.associations.typeNoteEvaluation]
+            });
+            const existing = candidates.find((item: any) =>
+                String(item.typeNoteEvaluation?.categorie || '').toLowerCase() === categorie
+            );
+            if (existing) {
+                existants.push({ coursId: coursCourant.id, ecueId: ecue.id, pvId: existing.id, matiere: coursCourant.intitule });
+                continue;
+            }
+            const pv = await ListeNoteEvaluation.create({
+                date: date || new Date(),
+                dateLimiteSaisie: null,
+                heureDebut: heureDebut || '08:00',
+                heureFin: heureFin || '10:00',
+                commentaire: '',
+                poidsTypeNoteEvaluation: categorie === 'devoir' ? 40 : 60,
+                typeNoteEvaluationId: Number(typeNoteEvaluationId),
+                coursId: Number(coursCourant.id),
+                ecueId: Number(ecue.id),
+                enseignantId: ecue.enseignantId || coursCourant.enseignantId || null,
+                anneeAcademiqueId: Number(anneeAcademiqueId),
+                creeParId: req.utilisateurId || null,
+                creeParRole: req.utilisateurRole || null,
+                statutGestion: 'brouillon'
+            } as any);
+            await AuditEvaluation.create({
+                evaluationId: pv.id,
+                effectuePar: req.utilisateurId!,
+                action: 'creation_pv_lot',
+                ancienneValeur: null,
+                nouvelleValeur: JSON.stringify({ type: categorie, classeId, coursId: coursCourant.id })
+            });
+            if (categorie === 'examen' && (ecue.enseignantId || coursCourant.enseignantId)) {
+                const enseignantId = ecue.enseignantId || coursCourant.enseignantId;
+                const enseignant = await Enseignant.findByPk(Number(enseignantId));
+                if (enseignant?.utilisateurId) {
+                    await Notification.create({
+                        utilisateurId: enseignant.utilisateurId,
+                        evaluationId: pv.id,
+                        type: 'evaluation_pv_examen_cree',
+                        titre: 'PV EXAMEN créé',
+                        message: `Un PV EXAMEN a été créé pour ${coursCourant.intitule}.`,
+                        lien: `/cours/notes/${pv.id}/saisie`,
+                        lu: false
+                    });
+                }
+            }
+            creees.push({ coursId: coursCourant.id, ecueId: ecue.id, pvId: pv.id, matiere: coursCourant.intitule });
+        }
+        return res.status(201).json({
+            success: true,
+            creees,
+            dejaExistants: existants,
+            rapport: { crees: creees.length, dejaExistants: existants.length, total: coursIds.length }
+        });
+    }
+
     static async createListeNoteEvaluation(req: Request, res: Response): Promise<Response> {
 
         const estEnseignant = req.utilisateurRole === RolesUtilisateur.ENSEIGNANT;
-        if (!estSecretariatGeneral(req) && !estEnseignant) {
-            return res.status(403).json({ success: false, message: "La création est réservée aux enseignants et au Secrétariat général" })
-        }
         if (estEnseignant && !req.etablissementId) {
             return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
         }
@@ -341,25 +461,28 @@ export default class ListeNoteEvaluationController {
             if (!ecue || Number(ecue.coursId) !== Number(cours.id)) {
                 return res.status(400).json({ success: false, message: "L’ECUE sélectionné n’appartient pas au cours choisi" });
             }
-            if (estEnseignant) {
-                const enseignant = await Enseignant.findOne({ where: { utilisateurId: req.utilisateurId! } });
-                if (!enseignant || Number(ecue.enseignantId) !== Number(enseignant.id)) {
-                    return res.status(403).json({ success: false, message: "Vous devez être affecté à cet ECUE pour y créer un devoir" });
-                }
+            const policyUser = await EvaluationPolicyContextService.getUser(req);
+            const policyContext = EvaluationPolicyContextService.buildContext(cours, ecue, String(type.categorie));
+            if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.CREER, req.etablissementId)) {
+                const message = estEnseignant && String(type.categorie).toLowerCase() !== 'devoir'
+                    ? "Un enseignant peut créer un devoir, mais pas un examen"
+                    : "Vous n’êtes pas autorisé à créer une évaluation pour cette UE sur ce site";
+                return res.status(403).json({ success: false, message });
             }
-            const existing = await ListeNoteEvaluation.findOne({
+            const candidates = await ListeNoteEvaluation.findAll({
                 where: {
-                    typeNoteEvaluationId: req.body.typeNoteEvaluationId,
                     coursId: req.body.coursId,
                     ecueId: req.body.ecueId,
                     anneeAcademiqueId: req.body.anneeAcademiqueId
-                }
+                },
+                include: [ListeNoteEvaluation.associations.typeNoteEvaluation]
             });
+            const existing = candidates.find((item: any) =>
+                String(item.typeNoteEvaluation?.categorie || '').toLowerCase()
+                === String(type.categorie || '').toLowerCase()
+            );
             if (existing) {
                 return res.status(400).json({ success: false, alreadyExists: true });
-            }
-            if (req.etablissementId && Number(cours.etablissementId) !== Number(req.etablissementId)) {
-                return res.status(403).json({ success: false, message: "Le cours ne relève pas de votre site" });
             }
             listeNoteEvaluation.heureDebut = req.body.heureDebut
             listeNoteEvaluation.heureFin = req.body.heureFin
@@ -370,11 +493,38 @@ export default class ListeNoteEvaluationController {
             listeNoteEvaluation.ecueId = ecue.id
             listeNoteEvaluation.enseignantId = ecue.enseignantId || cours.enseignantId
             listeNoteEvaluation.anneeAcademiqueId = req.body.anneeAcademiqueId
+            listeNoteEvaluation.creeParId = req.utilisateurId || null
+            listeNoteEvaluation.creeParRole = req.utilisateurRole || null
             listeNoteEvaluation.datePublication = estEnseignant ? new Date() : null
             listeNoteEvaluation.dateLimiteSaisie = null
             listeNoteEvaluation.statutGestion = estEnseignant ? 'publie' : 'brouillon'
 
             await listeNoteEvaluation.save();
+            if (listeNoteEvaluation.id != null && req.utilisateurId != null) await AuditEvaluation.create({
+                evaluationId: listeNoteEvaluation.id,
+                effectuePar: req.utilisateurId!,
+                action: 'creation_pv',
+                ancienneValeur: null,
+                nouvelleValeur: JSON.stringify({
+                    type: String(type.categorie || '').toLowerCase(),
+                    creeParRole: req.utilisateurRole,
+                    creeParId: req.utilisateurId
+                })
+            });
+            if (String(type.categorie || '').toLowerCase() === 'examen' && listeNoteEvaluation.enseignantId) {
+                const enseignant = await Enseignant.findByPk(listeNoteEvaluation.enseignantId);
+                if (enseignant?.utilisateurId) {
+                    await Notification.create({
+                        utilisateurId: enseignant.utilisateurId,
+                        evaluationId: listeNoteEvaluation.id,
+                        type: 'evaluation_pv_examen_cree',
+                        titre: 'PV EXAMEN créé',
+                        message: `Un PV EXAMEN a été créé pour ${cours.intitule}.`,
+                        lien: `/cours/notes/${listeNoteEvaluation.id}/saisie`,
+                        lu: false
+                    });
+                }
+            }
             return res.status(201).send(listeNoteEvaluation);
         } catch (error) {
             console.error("Erreur création évaluation:", error);
@@ -383,7 +533,7 @@ export default class ListeNoteEvaluationController {
     }
 
     static async updateListeNoteEvaluation(req: Request, res: Response): Promise<Response> {
-        if (!estSecretariatGeneral(req)) return res.status(403).json({ success: false, message: "Modification réservée au Secrétariat général" });
+        if (!peutGererEvaluations(req)) return res.status(403).json({ success: false, message: "Modification réservée à l’administration et au Secrétariat général" });
         const listeNoteEvaluation = await ListeNoteEvaluation.findByPk(req.params.id);
         if (listeNoteEvaluation != null) {
             if (listeNoteEvaluation.statutGestion !== 'brouillon') {
@@ -421,7 +571,7 @@ export default class ListeNoteEvaluationController {
     }
 
     static async deleteListeNoteEvaluation(req: Request, res: Response): Promise<Response> {
-        if (!estSecretariatGeneral(req)) return res.status(403).json({ success: false, message: "Suppression réservée au Secrétariat général" });
+        if (!peutGererEvaluations(req)) return res.status(403).json({ success: false, message: "Suppression réservée à l’administration et au Secrétariat général" });
 
         let listeNoteEvaluation: ListeNoteEvaluation | null = await ListeNoteEvaluation.findOne({ where: { id: req.params.id } });
         if (listeNoteEvaluation) {
@@ -441,7 +591,6 @@ export default class ListeNoteEvaluationController {
     }
 
     static async publier(req: Request, res: Response): Promise<Response> {
-            if (!estSecretariatGeneral(req)) return res.status(403).json({ success: false, message: "Publication réservée au Secrétariat général" });
             try {
                 if (!Number.isSafeInteger(Number(req.params.id)) || Number(req.params.id) <= 0) {
                     return res.status(400).json({ success: false, message: "Identifiant d’évaluation invalide" });
@@ -453,6 +602,15 @@ export default class ListeNoteEvaluationController {
                         lock: transaction.LOCK.UPDATE
                     });
                     if (!evaluation) return { status: 404 as const, body: { success: false, message: "Évaluation non trouvée" } };
+                    const policyUser = await EvaluationPolicyContextService.getUser(req);
+                    const policyContext = await EvaluationPolicyContextService.getContext(
+                        evaluation,
+                        null,
+                        policyUser.enseignantId
+                    );
+                    if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.PUBLIER_EVAL, req.etablissementId)) {
+                        return { status: 403 as const, body: { success: false, message: "Vous n’êtes pas autorisé à publier cette évaluation sur ce site" } };
+                    }
                     if (evaluation.statutGestion !== 'brouillon') {
                         return { status: 409 as const, body: { success: false, message: "Seule une évaluation en brouillon peut être publiée" } };
                     }
@@ -506,6 +664,284 @@ export default class ListeNoteEvaluationController {
             } catch (error) {
                 console.error("Erreur publication évaluation:", error);
                 return res.status(500).json({ success: false, message: "L’évaluation n’a pas pu être publiée" });
+            }
+        }
+
+        static async envoyer(req: Request, res: Response): Promise<Response> {
+            if (!Number.isSafeInteger(Number(req.params.id)) || Number(req.params.id) <= 0) {
+                return res.status(400).json({ success: false, message: "Identifiant d’évaluation invalide" });
+            }
+            try {
+                const evaluation = await ListeNoteEvaluation.findByPk(req.params.id, {
+                    include: [ListeNoteEvaluation.associations.notesEvaluation]
+                });
+                if (!evaluation) return res.status(404).json({ success: false, message: "PV non trouvé" });
+                if (evaluation.statutGestion !== 'brouillon' && evaluation.statutGestion !== 'retourne') {
+                    return res.status(409).json({ success: false, message: "Ce PV ne peut pas être envoyé dans son état actuel" });
+                }
+
+                const cours = await Cours.findByPk(evaluation.coursId);
+                if (!cours) return res.status(409).json({ success: false, message: "Cours associé introuvable" });
+                const participants = await CoursParticipant.findAll({
+                    where: { coursId: evaluation.coursId },
+                    attributes: ['id']
+                });
+                const notes = await NoteEvaluation.findAll({
+                    where: {
+                        listeNoteEvaluationId: evaluation.id,
+                        coursParticipantId: { [Op.in]: participants.map(item => Number(item.id)) }
+                    },
+                    attributes: ['coursParticipantId', 'note', 'statutSpecial']
+                });
+                const notesMap = new Map(notes.map(note => [Number(note.coursParticipantId), note]));
+                const manquants = participants
+                    .filter(participant => {
+                        const note = notesMap.get(Number(participant.id));
+                        return !note || (!note.statutSpecial && (note.note == null || Number.isNaN(Number(note.note))));
+                    })
+                    .map(participant => Number(participant.id));
+                if (manquants.length) {
+                    return res.status(400).json({
+                        success: false,
+                        code: 'NOTES_INCOMPLETES',
+                        message: "Tous les étudiants doivent avoir une note ou un statut spécial avant l’envoi",
+                        participantsManquants: manquants
+                    });
+                }
+
+                evaluation.statutGestion = 'en_attente';
+                evaluation.dateEnvoi = new Date();
+                evaluation.dateLimiteDepot = evaluation.dateLimiteDepot || new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+                evaluation.motifRetour = null;
+                await evaluation.save();
+                await AuditEvaluation.create({
+                    evaluationId: evaluation.id,
+                    effectuePar: req.utilisateurId!,
+                    action: 'envoi_pv',
+                    ancienneValeur: 'brouillon',
+                    nouvelleValeur: 'en_attente'
+                });
+                return res.status(200).json({ success: true, evaluation });
+            } catch (error) {
+                console.error("Erreur envoi PV:", error);
+                return res.status(500).json({ success: false, message: "Le PV n’a pas pu être envoyé" });
+            }
+        }
+
+        static async valider(req: Request, res: Response): Promise<Response> {
+            if (req.utilisateurRole !== RolesUtilisateur.SERVICE_EVALUATIONS && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
+                return res.status(403).json({ success: false, message: "Validation réservée au Service Évaluations" });
+            }
+            try {
+                const evaluation = await ListeNoteEvaluation.findByPk(req.params.id);
+                if (!evaluation) return res.status(404).json({ success: false, message: "PV non trouvé" });
+                if (evaluation.statutGestion !== 'en_attente') {
+                    return res.status(409).json({ success: false, message: "Seul un PV EN ATTENTE peut être validé" });
+                }
+                evaluation.statutGestion = 'valide';
+                evaluation.dateValidation = new Date();
+                evaluation.verrouillageDefinitif = true;
+                await evaluation.save();
+                await NoteEvaluation.update(
+                    { verrouillee: true, statut: 'publie' },
+                    { where: { listeNoteEvaluationId: evaluation.id } }
+                );
+                await AuditEvaluation.create({
+                    evaluationId: evaluation.id,
+                    effectuePar: req.utilisateurId!,
+                    action: 'validation_pv',
+                    ancienneValeur: 'en_attente',
+                    nouvelleValeur: 'valide'
+                });
+                return res.status(200).json({ success: true, evaluation });
+            } catch (error) {
+                console.error("Erreur validation PV:", error);
+                return res.status(500).json({ success: false, message: "Le PV n’a pas pu être validé" });
+            }
+        }
+
+        static async retourner(req: Request, res: Response): Promise<Response> {
+            if (req.utilisateurRole !== RolesUtilisateur.SERVICE_EVALUATIONS && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
+                return res.status(403).json({ success: false, message: "Retour réservé au Service Évaluations" });
+            }
+            const motif = typeof req.body?.motif === 'string' ? req.body.motif.trim() : '';
+            if (!motif) return res.status(400).json({ success: false, message: "Le motif du retour est obligatoire" });
+            try {
+                const evaluation = await ListeNoteEvaluation.findByPk(req.params.id);
+                if (!evaluation) return res.status(404).json({ success: false, message: "PV non trouvé" });
+                if (evaluation.statutGestion !== 'en_attente') {
+                    return res.status(409).json({ success: false, message: "Seul un PV EN ATTENTE peut être retourné" });
+                }
+                evaluation.statutGestion = 'retourne';
+                evaluation.motifRetour = motif;
+                evaluation.verrouillageDefinitif = false;
+                await evaluation.save();
+                await AuditEvaluation.create({
+                    evaluationId: evaluation.id,
+                    effectuePar: req.utilisateurId!,
+                    action: 'retour_pv',
+                    motif,
+                    ancienneValeur: 'en_attente',
+                    nouvelleValeur: 'retourne'
+                });
+                return res.status(200).json({ success: true, evaluation });
+            } catch (error) {
+                console.error("Erreur retour PV:", error);
+                return res.status(500).json({ success: false, message: "Le PV n’a pas pu être retourné" });
+            }
+        }
+
+        static async archiver(req: Request, res: Response): Promise<Response> {
+            if (req.utilisateurRole !== RolesUtilisateur.SERVICE_EVALUATIONS && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
+                return res.status(403).json({ success: false, message: "Archivage réservé au Service Évaluations" });
+            }
+            try {
+                const evaluation = await ListeNoteEvaluation.findByPk(req.params.id);
+                if (!evaluation) return res.status(404).json({ success: false, message: "PV non trouvé" });
+                if (evaluation.statutGestion !== 'valide') {
+                    return res.status(409).json({ success: false, message: "Seul un PV validé peut être archivé" });
+                }
+                evaluation.statutGestion = 'archive';
+                await evaluation.save();
+                await AuditEvaluation.create({
+                    evaluationId: evaluation.id,
+                    effectuePar: req.utilisateurId!,
+                    action: 'archive_pv',
+                    ancienneValeur: 'valide',
+                    nouvelleValeur: 'archive'
+                });
+                return res.status(200).json({ success: true, evaluation });
+            } catch (error) {
+                console.error("Erreur archivage PV:", error);
+                return res.status(500).json({ success: false, message: "Le PV n’a pas pu être archivé" });
+            }
+        }
+
+        static async getCorrections(req: Request, res: Response): Promise<Response> {
+            try {
+                const where: any = {};
+                if (req.query.statut) where.statut = String(req.query.statut);
+                const corrections = await DemandeCorrection.findAll({
+                    where,
+                    order: [['createdAt', 'DESC']]
+                });
+                return res.status(200).json(corrections);
+            } catch (error) {
+                console.error("Erreur liste corrections:", error);
+                return res.status(500).json({ success: false, message: "Les corrections n’ont pas pu être chargées" });
+            }
+        }
+
+        static async demanderCorrection(req: Request, res: Response): Promise<Response> {
+            const { pvId, noteId, ancienneValeur, nouvelleValeur, motif, justificatif } = req.body;
+            if (!Number.isSafeInteger(Number(pvId)) || !Number.isSafeInteger(Number(noteId))) {
+                return res.status(400).json({ success: false, message: "PV et note sont requis" });
+            }
+            if (!motif?.trim()) return res.status(400).json({ success: false, message: "Le motif est obligatoire" });
+            if (!justificatif?.trim()) return res.status(400).json({ success: false, message: "Le justificatif est obligatoire" });
+            const nouvelle = Number(nouvelleValeur);
+            if (!['ABSENT', 'DISPENSE', 'DEFAILLANT'].includes(String(nouvelleValeur).toUpperCase()) && (Number.isNaN(nouvelle) || nouvelle < 0 || nouvelle > 20)) {
+                return res.status(400).json({ success: false, message: "La nouvelle valeur doit être une note de 0 à 20 ou un statut spécial" });
+            }
+            try {
+                const pv = await ListeNoteEvaluation.findByPk(Number(pvId));
+                if (!pv) return res.status(404).json({ success: false, message: "PV non trouvé" });
+                if (pv.statutGestion === 'archive') {
+                    return res.status(409).json({ success: false, message: "Une correction sur PV ARCHIVÉ est interdite" });
+                }
+                const note = await NoteEvaluation.findByPk(Number(noteId));
+                if (!note || Number(note.listeNoteEvaluationId) !== Number(pvId)) {
+                    return res.status(404).json({ success: false, message: "Note du PV introuvable" });
+                }
+                const demande = await DemandeCorrection.create({
+                    pvId: Number(pvId),
+                    noteId: Number(noteId),
+                    ancienneValeur: String(ancienneValeur),
+                    nouvelleValeur: String(nouvelleValeur),
+                    motif: String(motif).trim(),
+                    justificatif: String(justificatif).trim(),
+                    statut: 'EN_ATTENTE',
+                    demandeurId: req.utilisateurId!
+                });
+                await AuditEvaluation.create({
+                    evaluationId: pv.id,
+                    effectuePar: req.utilisateurId!,
+                    action: 'demande_correction',
+                    motif: String(motif).trim(),
+                    ancienneValeur: String(ancienneValeur),
+                    nouvelleValeur: String(nouvelleValeur)
+                });
+                return res.status(201).json({ success: true, demande });
+            } catch (error) {
+                console.error("Erreur demande correction:", error);
+                return res.status(500).json({ success: false, message: "La demande de correction n’a pas pu être créée" });
+            }
+        }
+
+        static async approuverCorrection(req: Request, res: Response): Promise<Response> {
+            if (req.utilisateurRole !== RolesUtilisateur.INSTITUTION && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
+                return res.status(403).json({ success: false, message: "Seul le Directeur peut approuver cette correction" });
+            }
+            try {
+                const demande = await DemandeCorrection.findByPk(req.params.id);
+                if (!demande) return res.status(404).json({ success: false, message: "Demande introuvable" });
+                if (demande.statut !== 'EN_ATTENTE') return res.status(409).json({ success: false, message: "Cette demande n’est plus en attente" });
+                demande.statut = 'APPROUVEE';
+                demande.approbateurId = req.utilisateurId!;
+                await demande.save();
+                return res.status(200).json({ success: true, demande });
+            } catch (error) {
+                console.error("Erreur approbation correction:", error);
+                return res.status(500).json({ success: false, message: "La correction n’a pas pu être approuvée" });
+            }
+        }
+
+        static async executerCorrection(req: Request, res: Response): Promise<Response> {
+            if (req.utilisateurRole !== RolesUtilisateur.SERVICE_EVALUATIONS && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
+                return res.status(403).json({ success: false, message: "Seul le Service Évaluations peut exécuter la correction" });
+            }
+            try {
+                const demande = await DemandeCorrection.findByPk(req.params.id);
+                if (!demande) return res.status(404).json({ success: false, message: "Demande introuvable" });
+                if (demande.statut !== 'APPROUVEE') return res.status(409).json({ success: false, message: "La correction doit être approuvée avant exécution" });
+                if (Number(demande.approbateurId) === Number(req.utilisateurId)) {
+                    return res.status(403).json({ success: false, message: "La même personne ne peut pas approuver et exécuter la correction" });
+                }
+                const pv = await ListeNoteEvaluation.findByPk(demande.pvId);
+                const note = await NoteEvaluation.findByPk(demande.noteId);
+                if (!pv || !note) return res.status(404).json({ success: false, message: "PV ou note introuvable" });
+                if (pv.statutGestion === 'archive') return res.status(409).json({ success: false, message: "PV ARCHIVÉ : correction interdite" });
+
+                const nouvelle = String(demande.nouvelleValeur).toUpperCase();
+                if (['ABSENT', 'DISPENSE', 'DEFAILLANT'].includes(nouvelle)) {
+                    note.note = null;
+                    note.statutSpecial = nouvelle as any;
+                } else {
+                    const valeur = Number(nouvelle);
+                    if (valeur < 0 || valeur > 20) return res.status(400).json({ success: false, message: "Valeur corrigée hors limite" });
+                    note.note = valeur;
+                    note.statutSpecial = null;
+                }
+                note.verrouillee = false;
+                await note.save();
+                pv.statutGestion = 'en_attente';
+                pv.verrouillageDefinitif = false;
+                pv.dateValidation = null;
+                await pv.save();
+                demande.statut = 'EXECUTEE';
+                demande.executeurId = req.utilisateurId!;
+                await demande.save();
+                await AuditEvaluation.create({
+                    evaluationId: pv.id,
+                    effectuePar: req.utilisateurId!,
+                    action: 'execution_correction',
+                    ancienneValeur: demande.ancienneValeur,
+                    nouvelleValeur: demande.nouvelleValeur
+                });
+                return res.status(200).json({ success: true, demande, pv, note });
+            } catch (error) {
+                console.error("Erreur exécution correction:", error);
+                return res.status(500).json({ success: false, message: "La correction n’a pas pu être exécutée" });
             }
         }
 
@@ -872,11 +1308,6 @@ export default class ListeNoteEvaluationController {
 
     static async importPv(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
-                if (req.file?.path) fs.unlink(req.file.path, () => {})
-                return res.status(403).json({ success: false, message: "L’import des notes est réservé à l’enseignant affecté au cours" })
-            }
-
             if (!req.file) {
                 return res.status(400).json({ success: false, message: "Aucun fichier fourni" })
             }
@@ -885,6 +1316,16 @@ export default class ListeNoteEvaluationController {
 
             if (!evaluation) {
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" })
+            }
+            const policyUser = await EvaluationPolicyContextService.getUser(req);
+            const policyContext = await EvaluationPolicyContextService.getContext(
+                evaluation,
+                null,
+                policyUser.enseignantId
+            );
+            if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.IMPORTER, req.etablissementId)) {
+                if (req.file?.path) fs.unlink(req.file.path, () => {})
+                return res.status(403).json({ success: false, message: "Vous n’êtes pas autorisé à importer les notes de cette évaluation" })
             }
             if (
                 !evaluationOuvertePourSaisie(evaluation)

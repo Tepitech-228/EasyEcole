@@ -333,6 +333,7 @@
                         <input type="text" formControlName="numeroBordereau"
                             class="w-full rounded-md border border-gray-300 py-2.5 px-3 text-sm text-gray-900 shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
                             [class.border-red-500]="validationForm.get('numeroBordereau')?.invalid && validationForm.get('numeroBordereau')?.touched">
+                        <p *ngIf="selectedBordereau?.ocrNumeroBordereau" class="text-xs text-indigo-600 mt-1">Prérempli par OCR — à vérifier sur le reçu.</p>
                         <p *ngIf="validationForm.get('numeroBordereau')?.hasError('required') && validationForm.get('numeroBordereau')?.touched" class="text-xs text-red-500 mt-1">
                             <span class="material-symbols-outlined text-xs align-middle mr-0.5">error</span> Champ requis
                         </p>
@@ -352,6 +353,7 @@
                         <input type="date" formControlName="datePaiement" [max]="todayDate"
                             class="w-full rounded-md border border-gray-300 py-2.5 px-3 text-sm text-gray-900 shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition"
                             [class.border-red-500]="validationForm.get('datePaiement')?.invalid && validationForm.get('datePaiement')?.touched">
+                        <p *ngIf="selectedBordereau?.ocrDatePaiement" class="text-xs text-indigo-600 mt-1">Préremplie par OCR — à vérifier sur le reçu.</p>
                         <p *ngIf="validationForm.get('datePaiement')?.hasError('required') && validationForm.get('datePaiement')?.touched" class="text-xs text-red-500 mt-1">
                             <span class="material-symbols-outlined text-xs align-middle mr-0.5">error</span> Champ requis
                         </p>

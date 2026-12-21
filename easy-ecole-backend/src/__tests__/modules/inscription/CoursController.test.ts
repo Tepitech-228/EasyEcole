@@ -30,9 +30,17 @@ jest.mock('../../../modules/inscription/models/Parcours', () => ({
 
 jest.mock('../../../modules/auth/models/Enseignant', () => ({
   Enseignant: {
+    findOne: jest.fn(),
     associations: {
       utilisateur: 'utilisateur'
     }
+  }
+}))
+
+jest.mock('../../../modules/inscription/models/Ecue', () => ({
+  Ecue: {
+    findAll: jest.fn(),
+    associations: { cours: 'cours' }
   }
 }))
 
@@ -41,6 +49,8 @@ jest.mock('../../../core/helpers/SurveillantSiteScope', () => ({
 }))
 
 const { Cours } = require('../../../modules/inscription/models/Cours')
+const { Enseignant } = require('../../../modules/auth/models/Enseignant')
+const { Ecue } = require('../../../modules/inscription/models/Ecue')
 const { getSurveillantSiteId } = require('../../../core/helpers/SurveillantSiteScope')
 import Ctrl from '../../../modules/inscription/controllers/CoursController'
 
@@ -66,6 +76,7 @@ describe('getAllCours', () => {
           'ecues'
         ]
       })
+
     )
     expect(res.send).toHaveBeenCalledWith(mockData)
   })
@@ -388,5 +399,43 @@ describe('getCount', () => {
 
     expect(Cours.count).toHaveBeenCalled()
     expect(res.json).toHaveBeenCalledWith({ success: true, count: 5 })
+  })
+})
+
+describe('getEcuesPourEvaluation', () => {
+  it('returns only ECUEs assigned to the teacher in the active site', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'enseignant',
+      utilisateurId: 5,
+      etablissementId: 7,
+    } as any)
+    const res = mockResponse()
+    ;(Enseignant.findOne as jest.Mock).mockResolvedValue({ id: 12 })
+    const assignedEcues = [{ id: 30, coursId: 20, enseignantId: 12 }]
+    ;(Ecue.findAll as jest.Mock).mockResolvedValue(assignedEcues)
+
+    await Ctrl.getEcuesPourEvaluation(req, res)
+
+    expect(Ecue.findAll).toHaveBeenCalledWith({
+      where: { enseignantId: 12 },
+      include: [{
+        association: 'cours',
+        where: { etablissementId: 7 },
+        required: true,
+        attributes: [],
+      }],
+      order: [['libelle', 'ASC']],
+    })
+    expect(res.json).toHaveBeenCalledWith(assignedEcues)
+  })
+
+  it('returns an explicit site-selection error when the teacher has no active site', async () => {
+    const req = mockRequest({ utilisateurRole: 'enseignant', utilisateurId: 5 } as any)
+    const res = mockResponse()
+
+    await Ctrl.getEcuesPourEvaluation(req, res)
+
+    expect(res.status).toHaveBeenCalledWith(403)
+    expect(Enseignant.findOne).not.toHaveBeenCalled()
   })
 })

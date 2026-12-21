@@ -12,5 +12,6 @@ export enum RolesUtilisateur {
     PARENT = "parent",
     SECRETAIRE = "secretaire",
     SURVEILLANT = "surveillant",
-    SUPERVISEUR_GENERAL = "superviseur_general"
+    SUPERVISEUR_GENERAL = "superviseur_general",
+    SERVICE_EVALUATIONS = "service_evaluations"
 }

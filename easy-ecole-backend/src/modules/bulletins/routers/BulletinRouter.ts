@@ -8,6 +8,7 @@ import CheckPermission from "../../../core/middlewares/CheckPermission";
 import { RefuserRoles } from "../../../core/middlewares/RefuserRoles";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { validerGeneration, validerUpdate, validerPagination } from "../validators/BulletinValidator";
+import { AuthServiceEvaluations } from "../../../core/middlewares/AuthServiceEvaluations";
 
 const router = Router();
 const controller = new BulletinController();
@@ -37,7 +38,7 @@ const controller = new BulletinController();
  *       401:
  *         description: Non autorisé
  */
-router.post('/bulletins/generer', [AuthInstitution, CheckPermission('action.evaluation.bulletin.generer'), validerGeneration], controller.generer.bind(controller));
+router.post('/bulletins/generer', [Authenticate, AuthServiceEvaluations, CheckPermission('action.evaluation.releve.generer'), validerGeneration], controller.generer.bind(controller));
 router.post('/bulletins/:id/regenerer', [AuthInstitution, CheckPermission('action.evaluation.bulletin.regenerer')], controller.regenererUn.bind(controller));
 /**
  * @openapi

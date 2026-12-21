@@ -348,6 +348,7 @@
           <label class="block text-sm font-medium text-gray-700 mb-1">Montant réellement payé *</label>
            <input type="number" formControlName="montantPaiement" min="1" step="any" required
              class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+           <p *ngIf="selectedBordereau?.ocrMontant != null" class="text-xs text-indigo-600 mt-1">Prérempli par OCR — à vérifier sur le reçu.</p>
            <div *ngIf="saisieForm.get('montantPaiement')?.touched && saisieForm.get('montantPaiement')?.errors"
              class="text-red-600 text-xs mt-1">
              <span *ngIf="saisieForm.get('montantPaiement')?.errors?.['required']">Le montant réellement payé est obligatoire.</span>

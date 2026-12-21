@@ -119,6 +119,7 @@ describe('getArborescence', () => {
       niveauEtude: { libelle: 'Licence 3' }
     }]
     ;(Session.findByPk as jest.Mock).mockResolvedValue({
+      etablissementId: 1,
       niveauEtudeId: 3,
       niveauEtude: { libelle: 'Licence 3' }
     })
@@ -132,7 +133,13 @@ describe('getArborescence', () => {
         [Op.or]: [
           { niveauEtudeId: 3 },
           { niveauEtudeId: null, type: 'LICENCE' }
-        ]
+        ],
+        [Op.and]: [{
+          [Op.or]: [
+            { etablissementId: 1 },
+            { etablissementId: null }
+          ]
+        }]
       }
     }))
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
@@ -141,6 +148,43 @@ describe('getArborescence', () => {
         type: 'LICENCE',
         grades: [expect.objectContaining({ filieres: [expect.objectContaining({ id: 3 })] })]
       })]
+    }))
+  })
+
+  it('limits session parcours to the session site and shared parcours', async () => {
+    const req = mockRequest({ query: { sessionId: '5' } })
+    const res = mockResponse()
+    const exactParcours = [{
+      id: 3,
+      titre: 'Génie logiciel',
+      type: 'LICENCE',
+      grade: 'Licence 3',
+      niveauEtudeId: 3,
+      etablissementId: 1,
+      niveauEtude: { libelle: 'Licence 3' }
+    }]
+    ;(Session.findByPk as jest.Mock).mockResolvedValue({
+      etablissementId: 1,
+      niveauEtudeId: 3,
+      niveauEtude: { libelle: 'Licence 3' }
+    })
+    ;(Parcours.findAll as jest.Mock).mockResolvedValue(exactParcours)
+
+    await Ctrl.getArborescence(req, res)
+
+    expect(Parcours.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        [Op.or]: [
+          { niveauEtudeId: 3 },
+          { niveauEtudeId: null, type: 'LICENCE' }
+        ],
+        [Op.and]: [{
+          [Op.or]: [
+            { etablissementId: 1 },
+            { etablissementId: null }
+          ]
+        }]
+      }
     }))
   })
 
@@ -156,6 +200,7 @@ describe('getArborescence', () => {
       niveauEtude: { libelle: 'Licence 1' }
     }]
     ;(Session.findByPk as jest.Mock).mockResolvedValue({
+      etablissementId: 1,
       niveauEtudeId: 3,
       niveauEtude: { libelle: 'Licence 3' }
     })
@@ -170,11 +215,25 @@ describe('getArborescence', () => {
         [Op.or]: [
           { niveauEtudeId: 3 },
           { niveauEtudeId: null, type: 'LICENCE' }
-        ]
+        ],
+        [Op.and]: [{
+          [Op.or]: [
+            { etablissementId: 1 },
+            { etablissementId: null }
+          ]
+        }]
       }
     }))
     expect(Parcours.findAll).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      where: { type: 'LICENCE' }
+      where: {
+        type: 'LICENCE',
+        [Op.and]: [{
+          [Op.or]: [
+            { etablissementId: 1 },
+            { etablissementId: null }
+          ]
+        }]
+      }
     }))
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       success: true,

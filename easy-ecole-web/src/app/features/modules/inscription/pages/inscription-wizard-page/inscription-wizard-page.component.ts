@@ -82,6 +82,9 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
   modeDepotComplementaire = false
   documents: { [cle: string]: File | null } = {}
   bordereau: File | null = null
+  bordereauVerificationEnCours = false
+  bordereauVerificationErreur = ''
+  bordereauVerifie = false
   readonly PHOTOS_PATH = environment.MEDIAS_PATH.AUTH.PHOTOS
   photoEnregistree = false
   photoFichier = ''
@@ -485,6 +488,7 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
           etablissementId: valeursActuelles.etablissementId
             || (demande?.etablissementId ? String(demande.etablissementId) : '')
         }
+        this.formaterNomPrenoms()
         this.siteIdConfirme = Number(this.infos.etablissementId) || null
         this.sauvegarder()
       },
@@ -492,6 +496,16 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
         this.errorMessage = 'Les données personnelles enregistrées n’ont pas pu être chargées pour le récapitulatif.'
       }
     })
+  }
+
+  formaterNomPrenoms(): void {
+    this.infos.nom = this.infos.nom.trim().toLocaleUpperCase('fr-FR')
+    this.infos.prenoms = this.infos.prenoms
+      .trim()
+      .toLocaleLowerCase('fr-FR')
+      .replace(/(^|[\s'-’])([a-zà-öø-ÿ])/gi, (_match, separator: string, letter: string) =>
+        separator + letter.toLocaleUpperCase('fr-FR'))
+    this.sauvegarder()
   }
 
   /**
@@ -719,6 +733,9 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
       })).filter((d: any) => this.estBordereau(d))
     this.documents = {}
     this.documentsRequis = dossiersSession
+    this.bordereauVerificationEnCours = false
+    this.bordereauVerificationErreur = ''
+    this.bordereauVerifie = false
     // Nouvelle session ⇒ les pièces de la précédente ne sont plus attendues.
     this.documentsAReposer = {}
     this.bordereauAReposer = null
@@ -749,6 +766,11 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
   surDocument(cle: string, event: any): void {
     const file: File = event?.target?.files?.[0]
     if (file && this.validerFichierDocument(file, event)) {
+      const requis = this.documentsRequis.find((document) => document.id === cle)
+      if (requis && this.estBordereau(requis)) {
+        this.verifierBordereauAvantDepot(cle, file, event)
+        return
+      }
 
       // Le fichier est envoyé tel quel : le backend accepte nativement le HEIC
       // et redimensionne/convertit les images (NormaliserImage). On évite tout
@@ -757,13 +779,44 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
       this.documents[cle] = file
       // La pièce est de nouveau disponible : on retire l'alerte de re-sélection.
       delete this.documentsAReposer[cle]
-      const requis = this.documentsRequis.find((d) => d.id === cle)
-      if (requis && this.estBordereau(requis)) {
-        this.bordereau = file
-        this.bordereauAReposer = null
-      }
       this.sauvegarder()
     }
+  }
+
+  private verifierBordereauAvantDepot(cle: string, fichier: File, event: any): void {
+    this.documents[cle] = null
+    this.bordereau = null
+    this.bordereauVerificationEnCours = true
+    this.bordereauVerificationErreur = ''
+    this.bordereauVerifie = false
+    this.bordereauService.verifierAvantDepot(fichier).subscribe({
+      next: (resultat) => {
+        if (!resultat?.success) {
+          this.bordereauVerificationErreur = 'Le fichier n’a pas été reconnu comme un bordereau bancaire conforme.'
+          this.bordereauVerificationEnCours = false
+          if (event?.target) event.target.value = ''
+          return
+        }
+        this.documents[cle] = fichier
+        this.bordereau = fichier
+        this.bordereauAReposer = null
+        this.bordereauVerifie = true
+        this.bordereauVerificationEnCours = false
+        this.sauvegarder()
+      },
+      error: (err) => {
+        const motifs = Array.isArray(err?.error?.errors) ? err.error.errors.join(' ') : ''
+        this.bordereauVerificationErreur = motifs
+          ? `${err?.error?.message || 'Ce fichier ne correspond pas au modèle de bordereau attendu.'} ${motifs}`
+          : err?.error?.message || 'Le bordereau n’a pas pu être vérifié. Réessayez avec une photo nette du reçu complet.'
+        delete this.documents[cle]
+        this.bordereau = null
+        this.bordereauVerifie = false
+        this.bordereauAReposer = null
+        this.bordereauVerificationEnCours = false
+        if (event?.target) event.target.value = ''
+      },
+    })
   }
 
   surDocumentComplementaire(cle: string, event: any): void {
@@ -823,6 +876,7 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
   }
 
   get bordereauPret(): boolean {
+    if (this.bordereauVerificationEnCours || this.bordereauVerificationErreur) return false
     const bordereauRequis = this.documentsRequis.find(d => this.estBordereau(d))
     return !!bordereauRequis
       && (!!this.bordereau || this.piecesServeur.has(String(bordereauRequis.id)))
@@ -1058,6 +1112,9 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
     this.documentsRequis = []
     this.documents = {}
     this.bordereau = null
+    this.bordereauVerificationEnCours = false
+    this.bordereauVerificationErreur = ''
+    this.bordereauVerifie = false
     this.documentsAReposer = {}
     this.bordereauAReposer = null
     this.errorMessage = ''
@@ -1094,6 +1151,9 @@ export class InscriptionWizardPageComponent extends BaseComponentClass implement
     this.documentsRequis = []
     this.documents = {}
     this.bordereau = null
+    this.bordereauVerificationEnCours = false
+    this.bordereauVerificationErreur = ''
+    this.bordereauVerifie = false
     this.documentsAReposer = {}
     this.bordereauAReposer = null
     this.errorMessage = ''

@@ -63,7 +63,9 @@ export class InscriptionCompleteGuard implements CanActivate, CanLoad {
     return path === 'elearning'
       || path.startsWith('elearning/')
       || path === 'pole-elearning'
-      || path.startsWith('pole-elearning/');
+      || path.startsWith('pole-elearning/')
+      || path === 'pole-evaluations'
+      || path.startsWith('pole-evaluations/');
   }
 
   private decodeToken(token: string): any {

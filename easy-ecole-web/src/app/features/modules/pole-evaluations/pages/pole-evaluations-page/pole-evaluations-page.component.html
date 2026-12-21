@@ -1,0 +1,324 @@
+<div class="evaluations-page">
+  <section class="evaluations-hero">
+    <div>
+      <p class="evaluations-eyebrow">SERVICE ÉVALUATIONS</p>
+      <h1>Pôle Évaluations</h1>
+      <p>Validation des PV, génération des relevés et suivi des corrections.</p>
+    </div>
+    <button class="hero-action" (click)="openGeneration('PROVISOIRE')">
+      <span class="material-symbols-outlined">add_circle</span>
+      Générer un relevé
+    </button>
+  </section>
+
+  <nav class="evaluations-tabs" aria-label="Pages du Pôle Évaluations">
+    <button [class.active]="page === 'dashboard'" (click)="navigate('dashboard')">
+      <span class="material-symbols-outlined">dashboard</span> Tableau de bord
+    </button>
+    <button [class.active]="page === 'pv'" (click)="navigate('pv')">
+      <span class="material-symbols-outlined">description</span> PV de notes
+    </button>
+    <button [class.active]="page === 'releves'" (click)="navigate('releves')">
+      <span class="material-symbols-outlined">article</span> Relevés
+    </button>
+    <button [class.active]="page === 'corrections'" (click)="navigate('corrections')">
+      <span class="material-symbols-outlined">history</span> Corrections
+    </button>
+  </nav>
+
+  <app-loading-spinner *ngIf="loading"></app-loading-spinner>
+
+  <main *ngIf="!loading" class="evaluations-content">
+    <section *ngIf="page === 'dashboard'">
+      <div class="kpi-grid">
+        <button class="kpi-card kpi-orange" (click)="navigate('pv')">
+          <span class="kpi-icon material-symbols-outlined">pending_actions</span>
+          <span>
+            <small>PV en attente</small>
+            <strong>{{ pvEnAttente }}</strong>
+          </span>
+        </button>
+        <button class="kpi-card kpi-green" (click)="navigate('pv')">
+          <span class="kpi-icon material-symbols-outlined">verified</span>
+          <span>
+            <small>PV validés</small>
+            <strong>{{ pvValides }}</strong>
+          </span>
+        </button>
+        <button class="kpi-card kpi-blue" (click)="navigate('releves')">
+          <span class="kpi-icon material-symbols-outlined">workspace_premium</span>
+          <span>
+            <small>Relevés générés</small>
+            <strong>{{ releves.length }}</strong>
+          </span>
+        </button>
+        <button class="kpi-card kpi-red" (click)="navigate('corrections')">
+          <span class="kpi-icon material-symbols-outlined">rule</span>
+          <span>
+            <small>Corrections</small>
+            <strong>{{ corrections.length }}</strong>
+          </span>
+        </button>
+      </div>
+
+      <div class="dashboard-grid">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-eyebrow">FLUX DE VALIDATION</p>
+              <h2>PV récents</h2>
+            </div>
+            <button class="link-button" (click)="navigate('pv')">Voir tous les PV</button>
+          </div>
+          <div class="empty-state" *ngIf="pv.length === 0">
+            <span class="material-symbols-outlined">folder_open</span>
+            Aucun PV enregistré
+          </div>
+          <div class="pv-compact" *ngFor="let item of pv.slice(0, 6)">
+            <div class="pv-course">
+              <strong>{{ item.cours?.intitule || item.cours?.code || 'Matière' }}</strong>
+              <small>{{ item.cours?.classe?.libelle || 'Classe non renseignée' }}</small>
+            </div>
+            <span [ngClass]="badgePv(item).css">{{ badgePv(item).label }}</span>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-eyebrow">DOCUMENTS</p>
+              <h2>Derniers relevés</h2>
+            </div>
+            <button class="link-button" (click)="navigate('releves')">Voir la liste</button>
+          </div>
+          <div class="empty-state" *ngIf="releves.length === 0">
+            <span class="material-symbols-outlined">draft</span>
+            Aucun relevé généré
+          </div>
+          <div class="releve-compact" *ngFor="let item of releves.slice(0, 5)">
+            <div>
+              <strong>{{ item.classe?.libelle || item.classeId || 'Classe' }}</strong>
+              <small>{{ item.semestre }} · {{ formatDate(item.dateGeneration) }}</small>
+            </div>
+            <span class="badge-blue">V1</span>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <section *ngIf="page === 'pv'">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-eyebrow">CENTRALISATION DES PV</p>
+            <h2>Procès-verbaux par classe</h2>
+          </div>
+        </div>
+
+        <div class="filters">
+          <label>Classe
+            <input [(ngModel)]="classeFilter" placeholder="Ex. Licence 1">
+          </label>
+          <label>Semestre
+            <select [(ngModel)]="semestreFilter">
+              <option value="">Tous</option>
+              <option value="semestre1">Semestre 1</option>
+              <option value="semestre2">Semestre 2</option>
+              <option value="semestre3">Semestre 3</option>
+              <option value="semestre4">Semestre 4</option>
+            </select>
+          </label>
+          <label>Statut
+            <select [(ngModel)]="statutFilter">
+              <option value="">Tous</option>
+              <option value="BROUILLON">Brouillon</option>
+              <option value="EN_ATTENTE">En attente</option>
+              <option value="RETOURNE">Retourné</option>
+              <option value="VALIDE">Validé</option>
+              <option value="ARCHIVE">Archivé</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Matière</th>
+                <th>Classe</th>
+                <th>Type PV</th>
+                <th>Date</th>
+                <th>Statut</th>
+                <th class="actions-head">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let item of pvFiltres">
+                <td>
+                  <strong>{{ item.cours?.intitule || item.cours?.code || 'Matière' }}</strong>
+                  <small>{{ item.cours?.semestre || 'Semestre' }}</small>
+                </td>
+                <td>{{ item.cours?.classe?.libelle || '—' }}</td>
+                <td>{{ item.typeNoteEvaluation?.libelle || (item.typeNoteEvaluation?.categorie === 'devoir' ? 'Devoir 40%' : 'Examen 60%') }}</td>
+                <td>{{ formatDate(item.date) }}</td>
+                <td><span [ngClass]="badgePv(item).css">{{ badgePv(item).label }}</span></td>
+                <td class="actions-cell">
+                  <button class="icon-action" title="Exporter le PV" (click)="exportPv(item)">
+                    <span class="material-symbols-outlined">picture_as_pdf</span>
+                  </button>
+                  <button *ngIf="canValidate && pvStatut(item) === 'EN_ATTENTE'" class="validate-button" (click)="validerPv(item)">
+                    Valider
+                  </button>
+                  <button *ngIf="canValidate && pvStatut(item) === 'EN_ATTENTE'" class="return-button" (click)="retournerPv(item)">
+                    Retourner
+                  </button>
+                  <button *ngIf="(pvStatut(item) === 'BROUILLON' || pvStatut(item) === 'RETOURNE')" class="validate-button" (click)="envoyerPv(item)">
+                    Envoyer
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="empty-state" *ngIf="pvFiltres.length === 0">
+            <span class="material-symbols-outlined">inbox</span>
+            Aucun PV ne correspond aux filtres
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section *ngIf="page === 'releves'">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-eyebrow">DOCUMENTS ACADÉMIQUES</p>
+            <h2>Relevés générés</h2>
+          </div>
+          <div class="generation-actions">
+            <button class="secondary-button" (click)="openGeneration('PROVISOIRE')">Générer provisoire</button>
+            <button class="primary-button" (click)="openGeneration('OFFICIEL')">Générer officiel</button>
+          </div>
+        </div>
+
+        <div class="filters">
+          <label>Classe
+            <input [(ngModel)]="classeFilter" placeholder="Toutes les classes">
+          </label>
+          <label>Semestre
+            <select [(ngModel)]="semestreFilter">
+              <option value="">Tous</option>
+              <option value="semestre1">Semestre 1</option>
+              <option value="semestre2">Semestre 2</option>
+              <option value="semestre3">Semestre 3</option>
+              <option value="semestre4">Semestre 4</option>
+            </select>
+          </label>
+          <label>Type
+            <select [(ngModel)]="typeReleveFilter">
+              <option value="">Tous</option>
+              <option value="PROVISOIRE">Provisoire</option>
+              <option value="OFFICIEL">Officiel</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="releve-grid">
+          <div class="empty-state" *ngIf="relevesFiltres.length === 0">
+            <span class="material-symbols-outlined">draft</span>
+            Aucun relevé disponible
+          </div>
+          <article class="releve-card" *ngFor="let item of relevesFiltres">
+            <div class="releve-card-head">
+              <span class="releve-icon material-symbols-outlined">article</span>
+              <span class="badge-blue">{{ item.version || 'V1' }}</span>
+            </div>
+            <h3>{{ item.classe?.libelle || item.classeId || 'Classe' }}</h3>
+            <p>{{ item.semestre }} · {{ formatDate(item.dateGeneration) }}</p>
+            <span [ngClass]="(item.typeReleve || item.type || '').toUpperCase() === 'PROVISOIRE' ? 'badge-orange' : 'badge-green'">
+              {{ item.typeReleve || item.type || 'OFFICIEL' }}
+            </span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section *ngIf="page === 'corrections'">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="panel-eyebrow">HISTORIQUE DES MODIFICATIONS</p>
+            <h2>Demandes de correction</h2>
+          </div>
+        </div>
+        <div class="empty-state" *ngIf="corrections.length === 0">
+          <span class="material-symbols-outlined">rule</span>
+          Aucune demande de correction
+          <small>Les demandes validées conserveront l’ancien relevé en archive.</small>
+        </div>
+        <div class="correction-list" *ngIf="corrections.length > 0">
+          <div class="correction-row" *ngFor="let correction of corrections">
+            <div>
+              <strong>PV {{ correction.pvId }} · Note {{ correction.noteId }}</strong>
+              <small>{{ correction.ancienneValeur }} → {{ correction.nouvelleValeur }}</small>
+            </div>
+            <span [ngClass]="correction.statut === 'EXECUTEE' ? 'badge-green' : (correction.statut === 'REFUSEE' ? 'badge-red' : 'badge-orange')">
+              {{ correction.statut }}
+            </span>
+            <button *ngIf="correction.statut === 'EN_ATTENTE' && (rolesValue.isInstitution || rolesValue.isAdmin)" class="validate-button" (click)="approuverCorrection(correction)">
+              Approuver
+            </button>
+            <button *ngIf="correction.statut === 'APPROUVEE' && (canValidate)" class="validate-button" (click)="executerCorrection(correction)">
+              Exécuter
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal-backdrop" *ngIf="generationModal" (click)="closeGeneration()">
+  <section class="generation-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+    <button class="modal-close" (click)="closeGeneration()">
+      <span class="material-symbols-outlined">close</span>
+    </button>
+    <p class="panel-eyebrow">GÉNÉRATION DE RELEVÉ</p>
+    <h2>{{ generationType === 'PROVISOIRE' ? 'Relevé provisoire' : 'Relevé officiel' }}</h2>
+    <p class="modal-description">{{ generationResult?.message || 'Choisissez le type de relevé à générer.' }}</p>
+    <div class="generation-fields">
+      <label>Classe
+        <input type="number" [(ngModel)]="generationClasseId" placeholder="ID de la classe">
+      </label>
+      <label>Année académique
+        <input type="number" [(ngModel)]="generationAnneeId" placeholder="ID de l’année">
+      </label>
+      <label>Semestre
+        <select [(ngModel)]="generationSemestre">
+          <option value="">Tous les semestres</option>
+          <option value="semestre1">Semestre 1</option>
+          <option value="semestre2">Semestre 2</option>
+          <option value="semestre3">Semestre 3</option>
+          <option value="semestre4">Semestre 4</option>
+          <option value="semestre5">Semestre 5</option>
+          <option value="semestre6">Semestre 6</option>
+        </select>
+      </label>
+    </div>
+    <div class="generation-options">
+      <button [class.selected]="generationType === 'PROVISOIRE'" (click)="generationType = 'PROVISOIRE'">
+        <span class="material-symbols-outlined">draft</span>
+        <strong>Provisoire</strong>
+        <small>Génération anticipée possible</small>
+      </button>
+      <button [class.selected]="generationType === 'OFFICIEL'" (click)="generationType = 'OFFICIEL'">
+        <span class="material-symbols-outlined">verified</span>
+        <strong>Officiel</strong>
+        <small>Après validation complète des PV</small>
+      </button>
+    </div>
+    <div class="modal-actions">
+      <button class="secondary-button" (click)="closeGeneration()">Annuler</button>
+      <button class="primary-button" (click)="confirmerGeneration()">Continuer</button>
+    </div>
+  </section>
+</div>

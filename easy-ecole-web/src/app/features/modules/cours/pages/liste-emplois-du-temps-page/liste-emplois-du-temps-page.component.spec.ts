@@ -8,7 +8,7 @@ import { CoursService } from 'src/app/data/modules/inscription/services/cours.se
 import { SeanceService } from 'src/app/data/modules/inscription/services/seance.service';
 import { ClasseService } from 'src/app/data/modules/inscription/services/classe.service';
 import { SalleDeClasseService } from 'src/app/data/modules/inscription/services/salle-de-classe.service';
-import { PlanningEvent } from 'src/app/data/modules/inscription/models/Seance.model';
+import { ConflitSeance, PlanningEvent, Seance } from 'src/app/data/modules/inscription/models/Seance.model';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
 import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 
@@ -172,6 +172,50 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     const payload = (component as any).collectFormData(component.nouvelleSeanceForm);
 
     expect(payload.classeGroupeId).toBe('12');
+  });
+
+  it('allows creating a session without assigning a room', () => {
+    component.nouvelleSeanceForm.patchValue({
+      salle: null,
+      salleDeClasseId: null,
+    });
+
+    expect(component.nouvelleSeanceForm.get('salle')!.valid).toBe(true);
+    expect(component.nouvelleSeanceForm.get('salleDeClasseId')!.valid).toBe(true);
+
+    const payload = (component as any).collectFormData(component.nouvelleSeanceForm);
+    expect(payload.salle).toBeNull();
+    expect(payload.salleDeClasseId).toBeNull();
+  });
+
+  it('creates weekday sessions only for days without conflicts and reports skipped days', () => {
+    const seanceService = TestBed.inject(SeanceService);
+    const conflitMardi: ConflitSeance = {
+      type: 'enseignant',
+      message: 'Enseignant déjà occupé',
+      seance: new Seance(),
+    };
+    spyOn(seanceService, 'checkConflits').and.callFake((data) =>
+      of(data.jourSemaine === '2' ? [conflitMardi] : []),
+    );
+    const create = spyOn(seanceService, 'create').and.returnValue(of(new Seance()));
+    spyOn(component, 'loadPlanning');
+    component.nouvelleSeanceForm.patchValue({
+      titre: 'Cours de mission',
+      jourSemaine: component.optionJoursOuvrables,
+      dateDebut: '2026-12-01',
+      dateFin: '2026-12-31',
+      heureDebut: '08:00',
+      heureFin: '10:00',
+    });
+
+    component.verifierConflitsAvantCreation();
+
+    expect(seanceService.checkConflits).toHaveBeenCalledTimes(5);
+    expect(create).toHaveBeenCalledTimes(4);
+    expect(create.calls.allArgs().map(([seance]) => seance.jourSemaine)).toEqual(['1', '3', '4', '5']);
+    expect(component.actionResultMessage).toContain('4 séance(s) créée(s) sur 5.');
+    expect(component.actionResultMessage).toContain('Conflit Mardi');
   });
 
   it('asks for a reason before submitting an early course end', () => {

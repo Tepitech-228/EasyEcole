@@ -52,6 +52,7 @@ export interface AttendanceProcessingResult {
     recorded: boolean;
     mode: "arrivee" | "depart" | "passage" | "refuse";
     role: string | null;
+    matricule?: string | null;
     motifRefus: string | null;
     avertissementPaiement: string | null;
     avertissementRetard?: string | null;
@@ -553,11 +554,9 @@ export default class PointageTerminalController {
                 if (!dossierEtudiant) {
                     motifRefus = "Aucun dossier d’inscription actif pour cet étudiant.";
                 } else {
-                    situationFinanciere = SituationFinanciereService.calculer(dossierEtudiant);
+                    const situation = SituationFinanciereService.calculer(dossierEtudiant);
                     const paiement = await VerificationPaiementService.verifierDossierAvecRecouvrement(dossierEtudiant);
-                    situationFinanciere.statutPointage = paiement.statut;
-                    situationFinanciere.messagePointage = paiement.message;
-                    situationFinanciere.estAJour = paiement.statut !== "rouge";
+                    situationFinanciere = SituationFinanciereService.appliquerResultatVerification(situation, paiement);
                     if (dossierEtudiant.statut === "suspendu" || dossierEtudiant.statut === "archive") {
                         motifRefus = paiement.message;
                     } else {
@@ -652,6 +651,7 @@ export default class PointageTerminalController {
                         recorded: false,
                         mode: "refuse",
                         role: utilisateur?.role ?? null,
+                        matricule: dossierEtudiant?.matricule || null,
                         motifRefus,
                         avertissementPaiement: null,
                         situationFinanciere,
@@ -783,6 +783,7 @@ export default class PointageTerminalController {
                         prenoms: utilisateur.prenoms,
                         role: utilisateur.role,
                         employeeNoString: log.pin,
+                        matricule: dossierEtudiant?.matricule || null,
                         date: log.date,
                         time: log.time,
                         mode,
@@ -801,6 +802,7 @@ export default class PointageTerminalController {
                     recorded: true,
                     mode,
                     role: utilisateur.role,
+                    matricule: dossierEtudiant?.matricule || null,
                     motifRefus: null,
                     avertissementPaiement,
                     avertissementRetard,

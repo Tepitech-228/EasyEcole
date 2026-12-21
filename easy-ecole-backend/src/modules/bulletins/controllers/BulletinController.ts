@@ -14,6 +14,9 @@ import { Cours } from "../../inscription/models/Cours";
 import { Mcc } from "../../inscription/models/Mcc";
 import { Classe } from "../../inscription/models/Classe";
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
+import { ListeNoteEvaluation } from "../../inscription/models/ListeNoteEvaluation";
+import { TypeNoteEvaluation } from "../../inscription/models/TypeNoteEvaluation";
+import { randomUUID } from "crypto";
 
 export default class BulletinController {
   constructor() {}
@@ -30,7 +33,7 @@ export default class BulletinController {
     const t = await DatabaseConnection.getInstance().sequelize.transaction();
 
     try {
-      const { classeId, semestre, anneeAcademiqueId, salleId } = req.body;
+      const { classeId, semestre, anneeAcademiqueId, salleId, typeReleve } = req.body;
 
       if (!classeId || !anneeAcademiqueId) {
         await t.rollback();
@@ -39,6 +42,58 @@ export default class BulletinController {
       if (!await this.classeAccessible(req, Number(classeId))) {
         await t.rollback();
         return res.status(404).json({ message: 'Classe non trouvée sur ce site' });
+      }
+
+      const typeDocument = String(typeReleve || 'PROVISOIRE').toUpperCase();
+      if (!['PROVISOIRE', 'OFFICIEL'].includes(typeDocument)) {
+        await t.rollback();
+        return res.status(400).json({ success: false, message: 'Type de relevé invalide' });
+      }
+      if (req.utilisateurRole !== RolesUtilisateur.SERVICE_EVALUATIONS
+        && req.utilisateurRole !== RolesUtilisateur.ADMIN
+        && typeDocument === 'OFFICIEL') {
+        await t.rollback();
+        return res.status(403).json({ success: false, message: 'Seul le Service Évaluations peut générer un relevé officiel' });
+      }
+
+      if (typeDocument === 'OFFICIEL') {
+        const coursClasse = await Cours.findAll({
+          where: { classeId: Number(classeId), ...(semestre ? { semestre } : {}) },
+          attributes: ['id', 'intitule']
+        });
+        const coursIds = coursClasse.map(cours => Number(cours.id));
+        const evaluations = await ListeNoteEvaluation.findAll({
+          where: {
+            coursId: { [Op.in]: coursIds },
+            anneeAcademiqueId: Number(anneeAcademiqueId)
+          },
+          include: [ListeNoteEvaluation.associations.typeNoteEvaluation]
+        });
+        const manquants: Array<{ coursId: number; cours: string; types: string[] }> = [];
+        for (const cours of coursClasse) {
+          const evaluationsCours = evaluations.filter(item => Number(item.coursId) === Number(cours.id));
+          const categoriesValidees = new Set(
+            evaluationsCours
+              .filter((item: any) => item.statutGestion === 'valide')
+              .map((item: any) => String(item.typeNoteEvaluation?.categorie || '').toLowerCase())
+          );
+          const typesManquants: string[] = [];
+          if (!categoriesValidees.has('devoir')) typesManquants.push('Devoir');
+          if (!categoriesValidees.has('examen')) typesManquants.push('Examen');
+          if (typesManquants.length) {
+            manquants.push({ coursId: Number(cours.id), cours: cours.intitule, types: typesManquants });
+          }
+        }
+        if (manquants.length) {
+          await t.rollback();
+          return res.status(400).json({
+            success: false,
+            code: 'RELEVE_OFFICIEL_INCOMPLET',
+            message: 'La génération officielle est bloquée',
+            pvManquants: manquants,
+            proposition: 'Générez un relevé provisoire'
+          });
+        }
       }
 
       // Salle optionnelle : si fournie, le bulletin porte salleId et seuls les étudiants
@@ -85,6 +140,24 @@ export default class BulletinController {
       }
 
       await t.commit();
+
+      if (bulletinsCrees.length) {
+        await Bulletin.update({
+          typeReleve: typeDocument as any,
+          formuleAppliquee: 'Devoir 40% + Examen 60%; moyenne generale ponderee ECTS; arrondi classique 2 decimales'
+        }, { where: { id: { [Op.in]: bulletinsCrees } }, transaction: undefined });
+        for (const bulletinId of bulletinsCrees) {
+          const bulletin = await Bulletin.findByPk(bulletinId);
+          if (!bulletin?.numeroUnique) {
+            const numeroUnique = `ECO-${randomUUID().replace(/-/g, '').toUpperCase()}`;
+            await bulletin?.update({
+              numeroUnique,
+              qrCode: `/verification/releve/${numeroUnique}`,
+              version: 'V1'
+            });
+          }
+        }
+      }
 
       const bulletins = await Bulletin.findAll({
         where: { id: { [Op.in]: bulletinsCrees } },

@@ -35,6 +35,7 @@ import { PaiementDocumentsWizardPageComponent } from './pages/paiement-documents
 import { FileImpressionDocumentsPageComponent } from './pages/file-impression-documents-page/file-impression-documents-page.component';
 import { TarifsDocumentsPageComponent } from './pages/tarifs-documents-page/tarifs-documents-page.component';
 import { ReaffectationFilierePageComponent } from './pages/reaffectation-filiere-page/reaffectation-filiere-page.component';
+import { CreationPvPageComponent } from './pages/creation-pv-page/creation-pv-page.component';
 
 @NgModule({
   declarations: [
@@ -65,7 +66,8 @@ import { ReaffectationFilierePageComponent } from './pages/reaffectation-filiere
     PaiementDocumentsWizardPageComponent,
     FileImpressionDocumentsPageComponent,
     TarifsDocumentsPageComponent,
-    ReaffectationFilierePageComponent
+    ReaffectationFilierePageComponent,
+    CreationPvPageComponent
   ],
   imports: [
     CommonModule,

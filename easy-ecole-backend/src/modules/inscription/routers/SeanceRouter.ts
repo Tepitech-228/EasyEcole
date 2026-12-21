@@ -9,6 +9,10 @@ import SeancePointageController from "../controllers/SeancePointageController"
 const router = express.Router()
 
 router
+    .get('/approbations', [Authenticate], SeanceController.getApprobationsEmploiDuTemps)
+    .post('/approbations', [AuthPilotagePedagogique], SeanceController.soumettreEmploiDuTemps)
+    .post('/approbations/:id/approuver', [Authenticate], SeanceController.approuverEmploiDuTemps)
+    .post('/approbations/:id/correction', [Authenticate], SeanceController.demanderCorrectionEmploiDuTemps)
     .get('/', SeanceController.getAllSeances)
     .post('/', [AuthPilotagePedagogique], SeanceController.createSeance)
     .get('/planning', SeanceController.getPlanning)

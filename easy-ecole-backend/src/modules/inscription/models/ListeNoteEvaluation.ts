@@ -14,13 +14,19 @@ export class ListeNoteEvaluation extends Model<InferAttributes<ListeNoteEvaluati
   declare date: Date
   declare datePublication: CreationOptional<Date | null>
   declare dateLimiteSaisie: CreationOptional<Date | null>
-  declare statutGestion: CreationOptional<'brouillon' | 'publie' | 'annulee'>
+  declare statutGestion: CreationOptional<'brouillon' | 'publie' | 'en_attente' | 'retourne' | 'valide' | 'archive' | 'annulee'>
+  declare dateLimiteDepot: CreationOptional<Date | null>
+  declare dateEnvoi: CreationOptional<Date | null>
+  declare dateValidation: CreationOptional<Date | null>
+  declare motifRetour: CreationOptional<string | null>
   declare saisieBloquee: CreationOptional<boolean>
   declare saisieBloqueeJusqua: CreationOptional<Date | null>
   declare fenetreCorrectionJusqua: CreationOptional<Date | null>
   declare verrouillageDefinitif: CreationOptional<boolean>
   declare motifBlocage: CreationOptional<string | null>
   declare bloqueePar: CreationOptional<number | null>
+  declare creeParId: CreationOptional<number | null>
+  declare creeParRole: CreationOptional<string | null>
   declare heureDebut: Date
   declare heureFin: Date
   declare commentaire: CreationOptional<string>
@@ -78,10 +84,14 @@ ListeNoteEvaluation.init({
     allowNull: true
   },
   statutGestion: {
-    type: DataTypes.ENUM('brouillon', 'publie', 'annulee'),
+    type: DataTypes.ENUM('brouillon', 'publie', 'en_attente', 'retourne', 'valide', 'archive', 'annulee'),
     allowNull: false,
     defaultValue: 'brouillon'
   },
+  dateLimiteDepot: { type: DataTypes.DATE, allowNull: true },
+  dateEnvoi: { type: DataTypes.DATE, allowNull: true },
+  dateValidation: { type: DataTypes.DATE, allowNull: true },
+  motifRetour: { type: DataTypes.TEXT, allowNull: true },
   saisieBloquee: {
     type: DataTypes.BOOLEAN,
     allowNull: false,
@@ -108,6 +118,8 @@ ListeNoteEvaluation.init({
     type: DataTypes.INTEGER.UNSIGNED,
     allowNull: true
   },
+  creeParId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+  creeParRole: { type: DataTypes.STRING(50), allowNull: true },
   heureDebut: {
     type: DataTypes.TIME,
     allowNull: false

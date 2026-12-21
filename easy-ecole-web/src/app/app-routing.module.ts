@@ -156,6 +156,13 @@ const routes: Routes = [
         canLoad: [AuthGuard]
       },
 
+      // Espace direction
+      {
+        path: 'direction',
+        loadChildren: () => import('./features/modules/direction/direction.module').then(m => m.DirectionModule),
+        canLoad: [AuthGuard]
+      },
+
       // Module "Communication"
       {
         path: 'communication',
@@ -196,6 +203,13 @@ const routes: Routes = [
         path: 'pole-elearning',
         loadChildren: () => import('./features/modules/pole-elearning/pole-elearning.module').then(m => m.PoleElearningModule),
         canLoad: [AuthGuard, InscriptionCompleteGuard]
+      },
+
+      // Module "Pôle Évaluations"
+      {
+        path: 'pole-evaluations',
+        loadChildren: () => import('./features/modules/pole-evaluations/pole-evaluations.module').then(m => m.PoleEvaluationsModule),
+        canLoad: [AuthGuard]
       },
 
       // Module "Espace Parents"

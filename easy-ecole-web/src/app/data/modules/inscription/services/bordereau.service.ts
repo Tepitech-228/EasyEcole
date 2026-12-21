@@ -124,6 +124,26 @@ export class BordereauService {
     return this.httpClient.post<Bordereau>(`${this.SERVICE_URL}`, formData)
   }
 
+  verifierAvantDepot(fichier: File): Observable<{
+    success: boolean;
+    extraction: {
+      numeroBordereau: string | null;
+      datePaiement: string | null;
+      montant: number | null;
+    } | null;
+  }> {
+    const formData = new FormData()
+    formData.append('fichier', fichier, fichier.name)
+    return this.httpClient.post<{
+      success: boolean;
+      extraction: {
+        numeroBordereau: string | null;
+        datePaiement: string | null;
+        montant: number | null;
+      } | null;
+    }>(`${this.SERVICE_URL}/verifier`, formData)
+  }
+
   valider(id: string, payload: { referenceBancaire: string; numeroBordereau: string; datePaiement: string; commentaire?: string }): Observable<Bordereau> {
     return this.httpClient.put<Bordereau>(`${this.SERVICE_URL}/${id}/valider`, payload)
   }

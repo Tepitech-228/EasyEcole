@@ -1,0 +1,27 @@
+:host { display: block; }
+.creation-pv-page { min-height: 100%; background: #f8fafc; }
+.creation-pv-header { min-height: 120px; display: flex; align-items: center; padding: 24px clamp(18px, 4vw, 44px); color: #fff; background: linear-gradient(135deg, #1e3a8a, #315b96); }
+.creation-pv-header p { margin: 0 0 4px; color: #bfdbfe; font-size: 11px; font-weight: 800; letter-spacing: .16em; }
+.creation-pv-header h1 { margin: 0; font-size: 32px; }
+.creation-pv-content { max-width: 1200px; margin: 0 auto; padding: 28px 20px 50px; }
+.creation-card, .pv-list-card { border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(15,23,42,.04); }
+.creation-card { padding: 20px; margin-bottom: 18px; }
+.creation-card-head { display: flex; align-items: center; justify-content: space-between; }
+.creation-card h2, .pv-list-card h2 { margin: 0; color: #172a49; font-size: 17px; }
+.lot-toggle { display: flex; align-items: center; gap: 8px; color: #475569; font-size: 13px; }
+.form-grid { display: grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap: 12px; margin-top: 18px; }
+.form-grid label { display: flex; flex-direction: column; gap: 6px; color: #475569; font-size: 11px; font-weight: 800; text-transform: uppercase; }
+.form-grid select { min-height: 42px; border: 1px solid #dbe3ee; border-radius: 9px; padding: 8px 10px; color: #1e293b; background: #fff; }
+.duplicate-message { display: flex; align-items: center; gap: 8px; margin-top: 14px; border: 1px solid #86efac; border-radius: 10px; padding: 10px 12px; color: #047857; background: #f0fdf4; }
+.duplicate-message.exists { border-color: #fca5a5; color: #b91c1c; background: #fff1f2; }
+.duplicate-message a { margin-left: auto; color: #1d4ed8; font-weight: 800; }
+.lot-report { display: flex; gap: 14px; margin-top: 14px; border: 1px solid #bfdbfe; border-radius: 10px; padding: 10px 12px; color: #1d4ed8; background: #eff6ff; }
+.create-button { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; border: 0; border-radius: 10px; padding: 11px 14px; color: #fff; background: #1d4ed8; font-weight: 800; cursor: pointer; }
+.create-button:disabled { cursor: not-allowed; opacity: .55; }
+.pv-list-card { overflow: hidden; }
+.pv-list-card h2 { padding: 16px 18px; border-bottom: 1px solid #edf2f7; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { padding: 12px 16px; color: #64748b; background: #f8fafc; text-align: left; font-size: 11px; text-transform: uppercase; }
+td { border-top: 1px solid #edf2f7; padding: 13px 16px; color: #334155; font-size: 13px; }
+@media (max-width: 760px) { .form-grid { grid-template-columns: 1fr; } .lot-report { flex-direction: column; } }

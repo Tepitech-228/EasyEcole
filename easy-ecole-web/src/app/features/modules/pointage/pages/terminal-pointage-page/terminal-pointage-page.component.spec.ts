@@ -134,6 +134,13 @@ describe('TerminalPointagePageComponent', () => {
     expect(fixture.nativeElement.querySelector('.pointage-state-card--solde')).not.toBeNull();
   });
 
+  it('formats FCFA amounts without decimal fractions', () => {
+    const formatted = fixture.componentInstance.formatCurrency(44999.9);
+
+    expect(formatted.replace(/\D/g, '')).toBe('45000');
+    expect(formatted).not.toMatch(/[.,]\d/);
+  });
+
   it('fills the entire scanned student card with the financial status color', () => {
     const component = fixture.componentInstance as any;
     const cases = [
@@ -432,7 +439,8 @@ describe('TerminalPointagePageComponent', () => {
       nom: 'Doe',
       prenoms: 'Jane',
       role: 'apprenant',
-      employeeNoString: 'ESA001',
+      employeeNoString: '68624276',
+      matricule: '2026-L1-J-26-ESA',
       date: '2026-10-18',
       time: '09:18:22',
       mode: 'arrivee',
@@ -485,7 +493,7 @@ describe('TerminalPointagePageComponent', () => {
 
     expect(fixture.componentInstance.lastAttendanceName).toBe('Jane Doe');
     expect(fixture.componentInstance.lastAttendanceRole).toBe('Étudiant autorisé');
-    expect(fixture.componentInstance.lastAttendanceMatricule).toBe('ESA001');
+    expect(fixture.componentInstance.lastAttendanceMatricule).toBe('2026-L1-J-26-ESA');
     expect(fixture.componentInstance.lastAttendancePhotoUrl).toContain('/media/photos/apprenants/jane-doe.jpg');
     expect(fixture.componentInstance.scanSuccess).toBe(
       '🟢 Bravo Jane Doe - 1ère année, vous êtes à jour.\nProchaine échéance : Échéance 2 - 1 500 F avant le 5 Décembre à 17h.\nPassage : 09h18'
@@ -500,7 +508,7 @@ describe('TerminalPointagePageComponent', () => {
     expect(fixture.nativeElement.querySelector('.pointage-state-card--success img')?.getAttribute('src'))
       .toContain('/media/photos/apprenants/jane-doe.jpg');
     expect(fixture.nativeElement.querySelector('.pointage-success-matricule')?.textContent)
-      .toContain('ESA001');
+      .toContain('2026-L1-J-26-ESA');
   });
 
   it('keeps the Hikvision result in automatic-wait mode without a continue button', () => {
@@ -839,9 +847,17 @@ describe('TerminalPointagePageComponent', () => {
     fixture.detectChanges();
 
     const summary = fixture.nativeElement.querySelector('.pointage-finance--result');
-    expect(summary.textContent).toContain('MONTANT GLOBAL');
-    expect(summary.textContent).toContain('MONTANT PAYÉ');
-    expect(summary.textContent).toContain('RESTE');
+    const recap = summary.querySelector('.pointage-finance-summary');
+    const installmentsTable = summary.querySelector('table');
+    if (!recap || !installmentsTable) {
+      fail('Le récapitulatif et le tableau des échéances doivent être affichés.');
+      return;
+    }
+    expect(summary.textContent).toContain('Montant global');
+    expect(summary.textContent).toContain('Montant payé');
+    expect(summary.textContent).toContain('Reste dû');
+    expect(recap.querySelectorAll('.pointage-finance-summary-item').length).toBe(3);
+    expect(recap.compareDocumentPosition(installmentsTable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(summary.textContent).toContain('Échéance 2');
     const installments = summary.querySelectorAll('tbody tr');
     expect(installments.length).toBe(1);

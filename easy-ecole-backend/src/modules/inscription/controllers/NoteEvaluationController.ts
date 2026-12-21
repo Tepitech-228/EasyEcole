@@ -13,6 +13,8 @@ import { Cours } from "../models/Cours";
 import { Op, Transaction } from "sequelize";
 import { BulletinNoteRefreshService } from "../../bulletins/services/BulletinNoteRefreshService";
 import { Ecue } from "../models/Ecue";
+import { EvaluationAction, canOnEvaluation } from "../policies/evaluation.policy";
+import { EvaluationPolicyContextService } from "../services/EvaluationPolicyContextService";
 
 async function creerAudit(
     noteEvaluationId: number,
@@ -42,6 +44,7 @@ function isPositiveInteger(value: unknown): boolean {
 class PublishedNoteError extends Error {}
 class NoteLockedError extends Error {}
 class EvaluationClosedError extends Error {}
+class CorrectionForbiddenError extends Error {}
 
 async function enseignantAutorise(req: Request, evaluation: ListeNoteEvaluation): Promise<boolean> {
     if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) return true;
@@ -272,16 +275,18 @@ export default class NoteEvaluationController {
 
     static async upsert(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
-                return res.status(403).json({ success: false, message: "Accès refusé" });
+            const { listeNoteEvaluationId, coursParticipantId, note, motif, statutSpecial } = req.body;
+            const noteProvided = Object.prototype.hasOwnProperty.call(req.body || {}, 'note');
+            const statutSpecialNormalise = typeof statutSpecial === 'string'
+                ? statutSpecial.trim().toUpperCase()
+                : null;
+            if (statutSpecialNormalise && !['ABSENT', 'DISPENSE', 'DEFAILLANT'].includes(statutSpecialNormalise)) {
+                return res.status(400).json({ success: false, message: "Statut spécial invalide" });
             }
 
-            const { listeNoteEvaluationId, coursParticipantId, note, motif } = req.body;
-            const noteProvided = Object.prototype.hasOwnProperty.call(req.body || {}, 'note');
-
-            let noteValidee: number | null;
+            let noteValidee: number | null = null;
             try {
-                noteValidee = validateNoteValue(note);
+                noteValidee = statutSpecialNormalise ? null : validateNoteValue(note);
             } catch (error) {
                 if (error instanceof ValidationError) return res.status(400).json({ success: false, message: error.message });
                 throw error;
@@ -294,6 +299,15 @@ export default class NoteEvaluationController {
             const evaluation = await ListeNoteEvaluation.findByPk(listeNoteEvaluationId);
             if (!evaluation) {
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" });
+            }
+            const policyUser = await EvaluationPolicyContextService.getUser(req);
+            const policyContext = await EvaluationPolicyContextService.getContext(
+                evaluation,
+                null,
+                policyUser.enseignantId
+            );
+            if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.SAISIR, req.etablissementId)) {
+                return res.status(403).json({ success: false, message: "Vous n’êtes pas autorisé à saisir les notes de cette évaluation" });
             }
             const evaluationCheck = evaluationOuvertePourSaisie(evaluation);
             if (!evaluationCheck.autorisee) {
@@ -316,10 +330,6 @@ export default class NoteEvaluationController {
                 return res.status(400).json({ success: false, message: "Le participant n’appartient pas au cours de cette évaluation." });
             }
 
-            if (!(await enseignantAutorise(req, evaluation))) {
-                return res.status(403).json({ success: false, message: "Vous n'êtes pas l'enseignant de ce cours" });
-            }
-
             const result = await DatabaseConnection.getInstance().sequelize.transaction(async transaction => {
                 const currentEvaluation = await ListeNoteEvaluation.findByPk(listeNoteEvaluationId, {
                     transaction,
@@ -332,13 +342,17 @@ export default class NoteEvaluationController {
                     lock: transaction.LOCK.UPDATE
                 });
                 if (existing?.verrouillee) throw new NoteLockedError();
-                if (existing?.statut === 'publie' && !fenetreCorrectionOuverte(currentEvaluation)) {
-                    throw new PublishedNoteError();
+                if (existing?.statut === 'publie') {
+                    if (!fenetreCorrectionOuverte(currentEvaluation)) throw new PublishedNoteError();
+                    if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.CORRIGER, req.etablissementId)) {
+                        throw new CorrectionForbiddenError();
+                    }
                 }
 
                 if (existing) {
                     const ancienneNote = existing.note;
                     existing.note = noteProvided ? noteValidee : existing.note;
+                    existing.statutSpecial = statutSpecialNormalise as any;
                     await existing.save({ transaction });
                     await creerAudit(existing.id as number, ancienneNote, existing.note, req.utilisateurId!, motif, transaction);
                     return { note: existing, created: false };
@@ -347,7 +361,8 @@ export default class NoteEvaluationController {
                 const newNote = await NoteEvaluation.create({
                     listeNoteEvaluationId: Number(listeNoteEvaluationId),
                     coursParticipantId: Number(coursParticipantId),
-                    note: noteValidee
+                    note: noteValidee,
+                    statutSpecial: statutSpecialNormalise as any
                 }, { transaction });
                 await creerAudit(newNote.id as number, null, newNote.note, req.utilisateurId!, motif, transaction, 'saisie_initiale');
                 return { note: newNote, created: true };
@@ -381,6 +396,9 @@ export default class NoteEvaluationController {
             if (error instanceof EvaluationClosedError) {
                 return res.status(409).json({ success: false, message: "L’évaluation n’est plus ouverte à la saisie" });
             }
+            if (error instanceof CorrectionForbiddenError) {
+                return res.status(403).json({ success: false, message: "La correction d’une note publiée est réservée à l’administration et à l’Institution" });
+            }
             console.error("Erreur upsert:", error);
             return res.status(500).json({ success: false, message: "Erreur lors de la sauvegarde de la note" });
         }
@@ -388,10 +406,6 @@ export default class NoteEvaluationController {
 
     static async bulkUpsert(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
-                return res.status(403).json({ success: false, message: "Accès refusé" });
-            }
-
             const { listeNoteEvaluationId, notes } = req.body;
             try {
                 validateBulkNotesInput(req.body);
@@ -402,6 +416,7 @@ export default class NoteEvaluationController {
             if (!isPositiveInteger(listeNoteEvaluationId)) return res.status(400).json({ success: false, message: "listeNoteEvaluationId invalide" });
             const ids: number[] = [];
             const noteValues = new Map<number, number | null>();
+            const specialValues = new Map<number, 'ABSENT' | 'DISPENSE' | 'DEFAILLANT' | null>();
             try {
                 for (const item of notes) {
                     const id = (item as any).coursParticipantId;
@@ -409,7 +424,14 @@ export default class NoteEvaluationController {
                     const participantId = Number(id);
                     if (noteValues.has(participantId)) return res.status(400).json({ success: false, message: "Un participant ne peut apparaître qu’une fois." });
                     ids.push(participantId);
-                    noteValues.set(participantId, validateNoteValue((item as any).note));
+                    const special = typeof (item as any).statutSpecial === 'string'
+                        ? String((item as any).statutSpecial).trim().toUpperCase()
+                        : null;
+                    if (special && !['ABSENT', 'DISPENSE', 'DEFAILLANT'].includes(special)) {
+                        return res.status(400).json({ success: false, message: "Statut spécial invalide" });
+                    }
+                    specialValues.set(participantId, special as any);
+                    noteValues.set(participantId, special ? null : validateNoteValue((item as any).note));
                 }
             } catch (error) {
                 if (error instanceof ValidationError) return res.status(400).json({ success: false, message: error.message });
@@ -420,14 +442,19 @@ export default class NoteEvaluationController {
             if (!evaluation) {
                 return res.status(404).json({ success: false, message: "Évaluation non trouvée" });
             }
+            const policyUser = await EvaluationPolicyContextService.getUser(req);
+            const policyContext = await EvaluationPolicyContextService.getContext(
+                evaluation,
+                null,
+                policyUser.enseignantId
+            );
+            if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.SAISIR, req.etablissementId)) {
+                return res.status(403).json({ success: false, message: "Vous n’êtes pas autorisé à saisir les notes de cette évaluation" });
+            }
             const evaluationCheck = evaluationOuvertePourSaisie(evaluation);
             if (!evaluationCheck.autorisee) {
                 return res.status(409).json({ success: false, message: evaluationCheck.message });
             }
-            if (!(await enseignantAutorise(req, evaluation))) {
-                return res.status(403).json({ success: false, message: "Vous n'êtes pas l'enseignant de ce cours" });
-            }
-
             const correctionOuverte = fenetreCorrectionOuverte(evaluation);
             const semesterCheck: { allowed: boolean; reason?: string } = correctionOuverte
                 ? { allowed: true }
@@ -457,8 +484,11 @@ export default class NoteEvaluationController {
                     lock: transaction.LOCK.UPDATE
                 });
                 if (existing.some(note => note.verrouillee)) throw new NoteLockedError();
-                if (existing.some(note => note.statut === 'publie') && !fenetreCorrectionOuverte(currentEvaluation)) {
-                    throw new PublishedNoteError();
+                if (existing.some(note => note.statut === 'publie')) {
+                    if (!fenetreCorrectionOuverte(currentEvaluation)) throw new PublishedNoteError();
+                    if (!canOnEvaluation(policyUser, policyContext, EvaluationAction.CORRIGER, req.etablissementId)) {
+                        throw new CorrectionForbiddenError();
+                    }
                 }
                 const existingByParticipant = new Map(existing.map(note => [Number(note.coursParticipantId), note]));
                 const saved: NoteEvaluation[] = [];
@@ -469,6 +499,7 @@ export default class NoteEvaluationController {
                     if (current) {
                         const oldValue = current.note;
                         current.note = noteValue;
+                        current.statutSpecial = specialValues.get(participantId) as any;
                         await current.save({ transaction });
                         await creerAudit(current.id!, oldValue, current.note, req.utilisateurId!, undefined, transaction);
                         saved.push(current);
@@ -476,7 +507,8 @@ export default class NoteEvaluationController {
                         const created = await NoteEvaluation.create({
                             listeNoteEvaluationId: Number(listeNoteEvaluationId),
                             coursParticipantId: participantId,
-                            note: noteValue
+                            note: noteValue,
+                            statutSpecial: specialValues.get(participantId) as any
                         }, { transaction });
                         await creerAudit(created.id!, null, created.note, req.utilisateurId!, undefined, transaction, 'saisie_initiale');
                         saved.push(created);
@@ -515,6 +547,9 @@ export default class NoteEvaluationController {
             }
             if (error instanceof EvaluationClosedError) {
                 return res.status(409).json({ success: false, message: "L’évaluation n’est plus ouverte à la saisie" });
+            }
+            if (error instanceof CorrectionForbiddenError) {
+                return res.status(403).json({ success: false, message: "La correction d’une note publiée est réservée à l’administration et à l’Institution" });
             }
             console.error("Erreur bulkUpsert:", error);
             return res.status(500).json({ success: false, message: "Erreur lors de la sauvegarde des notes" });
@@ -577,7 +612,7 @@ export default class NoteEvaluationController {
 
     static async delete(req: Request, res: Response): Promise<Response> {
         try {
-            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT) {
+            if (req.utilisateurRole !== RolesUtilisateur.ENSEIGNANT && req.utilisateurRole !== RolesUtilisateur.ADMIN) {
                 return res.status(403).json({ success: false, message: "Accès refusé" });
             }
 

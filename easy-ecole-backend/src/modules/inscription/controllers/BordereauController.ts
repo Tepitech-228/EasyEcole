@@ -558,6 +558,14 @@ export default class BordereauController {
             bordereau.etablissementId = etablissementId
             bordereau.fichier = fichier
             bordereau.montant = req.body.montant ? Number(req.body.montant) : null
+            const ocrBordereau = (req as any).ocrBordereau as {
+                numeroBordereau: string | null;
+                datePaiement: string | null;
+                montant: number | null;
+            } | undefined;
+            bordereau.ocrNumeroBordereau = ocrBordereau?.numeroBordereau ?? null;
+            bordereau.ocrDatePaiement = ocrBordereau?.datePaiement ?? null;
+            bordereau.ocrMontant = ocrBordereau?.montant ?? null;
             bordereau.statut = 'en_attente'
             bordereau.dateSoumission = new Date()
             bordereau.modalite = req.body.modalite ?? '1x'
