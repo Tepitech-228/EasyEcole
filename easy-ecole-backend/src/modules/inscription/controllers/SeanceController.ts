@@ -48,6 +48,11 @@ export default class SeanceController {
         return role === RolesUtilisateur.SUPERVISEUR_GENERAL || role === RolesUtilisateur.ADMIN;
     }
 
+    private static peutDeciderPlanning(req: Request): boolean {
+        const role = (req as any).utilisateurRole;
+        return role === RolesUtilisateur.INSTITUTION || role === RolesUtilisateur.ADMIN;
+    }
+
     private static baseIncludes() {
         return [
             { association: Seance.associations.etablissement },
@@ -223,8 +228,8 @@ export default class SeanceController {
     }
 
     static async approuverEmploiDuTemps(req: Request, res: Response): Promise<Response> {
-        if (req.utilisateurRole !== RolesUtilisateur.INSTITUTION) {
-            return res.status(403).json({ success: false, message: "Seul le Directeur peut approuver et publier l'emploi du temps" });
+        if (!SeanceController.peutDeciderPlanning(req)) {
+            return res.status(403).json({ success: false, message: "Seul le Directeur ou un administrateur peut approuver et publier l'emploi du temps" });
         }
         try {
             const etablissementId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
@@ -284,8 +289,8 @@ export default class SeanceController {
     }
 
     static async demanderCorrectionEmploiDuTemps(req: Request, res: Response): Promise<Response> {
-        if (req.utilisateurRole !== RolesUtilisateur.INSTITUTION) {
-            return res.status(403).json({ success: false, message: "Seul le Directeur peut demander une correction" });
+        if (!SeanceController.peutDeciderPlanning(req)) {
+            return res.status(403).json({ success: false, message: "Seul le Directeur ou un administrateur peut demander une correction" });
         }
         const commentaire = String(req.body.commentaire || '').trim();
         if (!commentaire || commentaire.length > 1000) {
@@ -1059,7 +1064,7 @@ export default class SeanceController {
         seance.titre = req.body.titre
         seance.etablissementId = etablissementId
         seance.jourSemaine = req.body.jourSemaine
-        seance.salle = req.body.salle
+        seance.salle = req.body.salle || null
         seance.dateDebut = req.body.dateDebut
         seance.dateFin = req.body.dateFin
         seance.heureDebut = req.body.heureDebut
@@ -1119,7 +1124,7 @@ export default class SeanceController {
             await seance.update({
                 titre: req.body.titre,
                 jourSemaine: req.body.jourSemaine,
-                salle: req.body.salle,
+                salle: req.body.salle === undefined ? seance.salle : req.body.salle || null,
                 dateDebut: req.body.dateDebut,
                 dateFin: req.body.dateFin,
                 heureDebut: req.body.heureDebut,

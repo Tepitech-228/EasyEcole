@@ -27,6 +27,38 @@ export interface MenuPoleConfig {
 
 export const MENU_CONFIG: MenuPoleConfig[] = [
     {
+        label: 'Évaluations',
+        icon: 'assessment',
+        allowedRoles: [
+            RolesUtilisateur.SERVICE_EVALUATIONS,
+            RolesUtilisateur.INSTITUTION,
+            RolesUtilisateur.ENSEIGNANT,
+            RolesUtilisateur.SECRETAIRE,
+            RolesUtilisateur.ADMIN,
+            RolesUtilisateur.SUPERVISEUR_GENERAL
+        ],
+        groups: [
+            {
+                label: 'Pôle Évaluations',
+                icon: 'fact_check',
+                allowedRoles: [
+                    RolesUtilisateur.SERVICE_EVALUATIONS,
+                    RolesUtilisateur.INSTITUTION,
+                    RolesUtilisateur.ENSEIGNANT,
+                    RolesUtilisateur.SECRETAIRE,
+                    RolesUtilisateur.ADMIN,
+                    RolesUtilisateur.SUPERVISEUR_GENERAL
+                ],
+                items: [
+                    { label: 'Tableau de bord', route: '/pole-evaluations', icon: 'dashboard', allowedRoles: [RolesUtilisateur.SERVICE_EVALUATIONS, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ENSEIGNANT, RolesUtilisateur.SECRETAIRE, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL] },
+                    { label: 'PV de notes', route: '/pole-evaluations/pv', icon: 'description', allowedRoles: [RolesUtilisateur.SERVICE_EVALUATIONS, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ENSEIGNANT, RolesUtilisateur.SECRETAIRE, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL] },
+                    { label: 'Relevés', route: '/pole-evaluations/releves', icon: 'article', allowedRoles: [RolesUtilisateur.SERVICE_EVALUATIONS, RolesUtilisateur.INSTITUTION, RolesUtilisateur.SECRETAIRE, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL] },
+                    { label: 'Corrections', route: '/pole-evaluations/corrections', icon: 'history', allowedRoles: [RolesUtilisateur.SERVICE_EVALUATIONS, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL] }
+                ]
+            }
+        ]
+    },
+    {
         label: 'Direction',
         icon: 'groups',
         allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN],
@@ -555,13 +587,14 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
     {
         label: 'Secretariat',
         icon: 'manage_accounts',
-        allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN],
+        allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.SUPERVISEUR_GENERAL, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN],
         groups: [
             {
                 label: 'General',
                 icon: 'dashboard',
                 items: [
                     { label: 'Tableau de bord', route: '/scolarite/secretariat/dashboard', icon: 'dashboard', permissionKey: 'menu.secretariat.dashboard', allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.PERSONNEL_ADMINISTRATIF, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
+                    { label: 'Création des PV', route: '/scolarite/secretariat/creation-pv', icon: 'description', allowedRoles: [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.SUPERVISEUR_GENERAL, RolesUtilisateur.ADMIN], roleRestricted: true },
                 ]
             },
             {

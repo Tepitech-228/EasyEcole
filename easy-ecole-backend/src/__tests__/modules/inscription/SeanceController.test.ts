@@ -259,7 +259,7 @@ describe('SeanceController.createSeance', () => {
     await SeanceController.createSeance(mockRequest({ utilisateurRole: 'enseignant' } as any), res)
     expect(res.status).toHaveBeenCalledWith(403)
   })
-  it('crée et retourne 201', async () => {
+  it('crée une séance sans salle et retourne 201', async () => {
     ;(Cours.findByPk as jest.Mock).mockResolvedValue({ id: 1 })
     ;(Enseignant.findByPk as jest.Mock).mockResolvedValue({ utilisateurId: 8 })
     ;(SiteUtilisateur.findOne as jest.Mock).mockResolvedValue({ id: 9 })
@@ -271,7 +271,7 @@ describe('SeanceController.createSeance', () => {
       body: { coursId: 1, enseignantId: 9 }
     } as any), res)
     expect(res.status).toHaveBeenCalledWith(201)
-    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ etablissementId: 3 }))
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ etablissementId: 3, salle: null }))
   })
   it('autorise un administrateur à créer une séance sur le site actif', async () => {
     ;(Cours.findByPk as jest.Mock).mockResolvedValue({ id: 1, etablissementId: null })
@@ -580,7 +580,10 @@ describe('SeanceController.publierEmploiDuTemps', () => {
     expect(res.status).toHaveBeenCalledWith(409)
   })
 
-  it('publishes the timetable automatically when the director approves the unchanged submission', async () => {
+  it.each([
+    ['director', 'institution'],
+    ['administrator', 'admin'],
+  ])('publishes the timetable automatically when the %s approves the unchanged submission', async (_actor, utilisateurRole) => {
     const transaction = { LOCK: { UPDATE: 'UPDATE' } }
     const sequelize = DatabaseConnection.getInstance().sequelize as any
     sequelize.transaction = jest.fn(async (callback: (value: any) => Promise<any>) => callback(transaction))
@@ -622,7 +625,7 @@ describe('SeanceController.publierEmploiDuTemps', () => {
     await SeanceController.approuverEmploiDuTemps(mockRequest({
       params: { id: '12' },
       body: {},
-      utilisateurRole: 'institution',
+      utilisateurRole,
       utilisateurId: 2,
       etablissementId: 3,
     } as any), res)
@@ -639,5 +642,47 @@ describe('SeanceController.publierEmploiDuTemps', () => {
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       message: "Emploi du temps approuvé et publié automatiquement.",
     }))
+  })
+
+  it('allows an administrator to request corrections on a pending timetable', async () => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } }
+    const sequelize = DatabaseConnection.getInstance().sequelize as any
+    sequelize.transaction = jest.fn(async (callback: (value: any) => Promise<any>) => callback(transaction))
+    const approval = {
+      id: 12,
+      etablissementId: 3,
+      statut: 'en_attente',
+      update: jest.fn().mockResolvedValue(undefined),
+    }
+    ;(ApprobationEmploiDuTemps.findByPk as jest.Mock).mockResolvedValue(approval)
+    const res = mockResponse()
+
+    await SeanceController.demanderCorrectionEmploiDuTemps(mockRequest({
+      params: { id: '12' },
+      body: { commentaire: 'Corriger les horaires du samedi.' },
+      utilisateurRole: 'admin',
+      utilisateurId: 7,
+      etablissementId: 3,
+    } as any), res)
+
+    expect(approval.update).toHaveBeenCalledWith(expect.objectContaining({
+      statut: 'a_corriger',
+      traitePar: 7,
+      commentaire: 'Corriger les horaires du samedi.',
+    }), { transaction })
+    expect(res.status).toHaveBeenCalledWith(200)
+  })
+
+  it('does not allow the scheduling supervisor to decide a pending timetable', async () => {
+    const res = mockResponse()
+
+    await SeanceController.approuverEmploiDuTemps(mockRequest({
+      params: { id: '12' },
+      body: {},
+      utilisateurRole: 'superviseur_general',
+      etablissementId: 3,
+    } as any), res)
+
+    expect(res.status).toHaveBeenCalledWith(403)
   })
 })

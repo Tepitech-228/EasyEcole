@@ -61,3 +61,373 @@
   min-width: 0;
   overflow: hidden;
 }
+
+:host {
+  display: block;
+  min-height: 100%;
+  background: #f3f4f6;
+}
+
+:host ::ng-deep app-custom-modal.seance-modal > div:first-child > div > div {
+  position: relative;
+  width: min(900px, calc(100vw - 32px));
+  max-width: 900px !important;
+  max-height: calc(100vh - 32px);
+  padding: 0 !important;
+  overflow: auto;
+  border-radius: 16px !important;
+  background: #fff !important;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+}
+
+:host ::ng-deep app-custom-modal.seance-modal > div:first-child > div > div > div:first-child {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  margin: 0;
+  padding: 0;
+}
+
+:host ::ng-deep app-custom-modal.seance-modal > div:first-child > div > div > div:first-child > div:first-child {
+  display: none;
+}
+
+:host ::ng-deep app-custom-modal.seance-modal > div:first-child > div > div > div:first-child > button {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+:host ::ng-deep app-custom-modal.seance-modal > div:first-child > div > div > div:first-child > button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+:host ::ng-deep app-custom-modal.seance-modal > div:first-child > div > div > div:nth-child(2) {
+  margin: 0;
+  padding: 0;
+}
+
+.seance-form-card {
+  overflow: hidden;
+  color: #111827;
+  background: #fff;
+}
+
+.seance-form-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 104px;
+  padding: 20px 68px 20px 24px;
+  color: #fff;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+}
+
+.seance-form-header__icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  place-items: center;
+  border-radius: 14px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.seance-form-header__icon mat-icon {
+  width: 26px;
+  height: 26px;
+  font-size: 26px;
+}
+
+.seance-form-header__copy {
+  min-width: 0;
+}
+
+.seance-form-header__copy h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.seance-form-header__copy p {
+  margin: 4px 0 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 14px;
+}
+
+.seance-site-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 230px;
+  margin-left: auto;
+  padding: 9px 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  color: #1f2937;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.seance-site-badge span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seance-site-badge__dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.seance-form-body {
+  padding: 24px;
+}
+
+.seance-form-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.seance-field {
+  min-width: 0;
+}
+
+.seance-field--wide {
+  grid-column: 1 / -1;
+}
+
+.seance-field > label,
+.seance-field-heading > label:first-child {
+  display: block;
+  margin-bottom: 8px;
+  color: #111827;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.seance-field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.seance-field-heading > label:first-child {
+  margin-bottom: 8px;
+}
+
+.seance-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  color: #4b5563;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.seance-checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: #7c3aed;
+}
+
+.seance-control {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  background: #fff;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.seance-control:focus-within {
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.14);
+}
+
+.seance-control__icon {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  font-size: 20px;
+}
+
+.seance-control__icon--purple {
+  color: #7c3aed;
+}
+
+.seance-control__icon--blue {
+  color: #2563eb;
+}
+
+.seance-control input,
+.seance-control select,
+.seance-control textarea {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  color: #111827;
+  background: transparent;
+  font: inherit;
+}
+
+.seance-control input,
+.seance-control select {
+  height: 46px;
+}
+
+.seance-control select {
+  cursor: pointer;
+}
+
+.seance-control input::placeholder,
+.seance-control textarea::placeholder {
+  color: #9ca3af;
+}
+
+.seance-control--select {
+  padding-right: 8px;
+}
+
+.seance-control--textarea {
+  align-items: flex-start;
+  padding-top: 12px;
+}
+
+.seance-control--textarea textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+
+.seance-field__message {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.seance-field__message--error {
+  color: #dc2626;
+}
+
+.seance-teacher {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+}
+
+.seance-teacher__avatar {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #7c3aed;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.seance-teacher__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.seance-teacher__copy strong {
+  overflow: hidden;
+  color: #111827;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seance-teacher__copy small {
+  color: #6b7280;
+  font-size: 11px;
+}
+
+.seance-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 0 24px 24px;
+}
+
+:host ::ng-deep .seance-control--select .ng-select {
+  width: 100%;
+  min-width: 0;
+}
+
+:host ::ng-deep .seance-control--select .ng-select-container {
+  min-height: 44px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+:host ::ng-deep .seance-control--select .ng-select.ng-select-focused:not(.ng-select-opened) > .ng-select-container {
+  border: 0;
+  box-shadow: none;
+}
+
+:host ::ng-deep .seance-control--select .ng-value-container {
+  padding-left: 0;
+}
+
+@media (max-width: 640px) {
+  .seance-form-header {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 18px 58px 18px 18px;
+  }
+
+  .seance-form-header__icon {
+    width: 42px;
+    height: 42px;
+    flex-basis: 42px;
+  }
+
+  .seance-form-header__copy h2 {
+    font-size: 19px;
+  }
+
+  .seance-site-badge {
+    max-width: 100%;
+    margin-left: 54px;
+  }
+
+  .seance-form-body {
+    padding: 20px 18px;
+  }
+
+  .seance-form-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seance-field--wide {
+    grid-column: auto;
+  }
+
+  .seance-form-actions {
+    padding: 0 18px 20px;
+  }
+}

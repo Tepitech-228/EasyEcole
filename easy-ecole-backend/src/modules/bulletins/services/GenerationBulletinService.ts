@@ -391,8 +391,17 @@ export class GenerationBulletinService {
       })
     ]);
 
+    let rangPrecedent = 0;
+    let moyennePrecedente: number | null = null;
     for (let index = 0; index < bulletins.length; index++) {
       const moyenne = bulletins[index].moyenneGenerale;
+      let rang = index + 1;
+      if (moyennePrecedente != null && moyenne != null && Number(moyenne) === Number(moyennePrecedente)) {
+        rang = rangPrecedent;
+      } else {
+        rangPrecedent = rang;
+      }
+      moyennePrecedente = moyenne;
       let mention = 'Insuffisant';
       for (const echelle of echelles) {
         if (moyenne != null && moyenne >= echelle.noteMin) {
@@ -401,7 +410,7 @@ export class GenerationBulletinService {
         }
       }
       await bulletins[index].update({
-        rang: index + 1,
+        rang,
         effectifClasse: bulletins.length,
         mention: moyenne != null ? mention : null
       }, { transaction });
@@ -412,24 +421,19 @@ export class GenerationBulletinService {
     listesDuCours: ListeEvalGroup[],
     coursParticipantId: number
   ): number {
-    let sommePonderee = 0;
-    let sommePoids = 0;
-
+    let noteDevoir: number | null = null;
+    let noteExamen: number | null = null;
     for (const g of listesDuCours) {
       if (g.notesParParticipant.has(coursParticipantId)) {
         const note = g.notesParParticipant.get(coursParticipantId) as number;
         if (note == null) continue;
-        const poids = Number(g.liste.poidsTypeNoteEvaluation) || 0;
-        if (poids > 0) {
-          sommePonderee += note * poids;
-          sommePoids += poids;
-        }
+        const categorie = String((g.liste as any).typeNoteEvaluation?.categorie || '').toLowerCase();
+        if (categorie === 'devoir') noteDevoir = note;
+        if (categorie === 'examen') noteExamen = note;
       }
     }
-
-    return sommePoids > 0
-      ? Math.round((sommePonderee / sommePoids) * 100) / 100
-      : 0;
+    if (noteDevoir == null || noteExamen == null) return 0;
+    return Math.round((noteDevoir * 0.40 + noteExamen * 0.60) * 100) / 100;
   }
 
   private static calculerMoyenneCC(

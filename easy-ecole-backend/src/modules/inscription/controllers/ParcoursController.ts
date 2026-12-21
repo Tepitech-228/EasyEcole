@@ -180,6 +180,15 @@ export default class ParcoursController {
                 const session = await Session.findByPk(req.query.sessionId as string, {
                     include: [Session.associations.niveauEtude]
                 })
+                const sessionEtablissementId = Number(session?.etablissementId)
+                if (Number.isSafeInteger(sessionEtablissementId) && sessionEtablissementId > 0) {
+                    filtres[Op.and] = [{
+                        [Op.or]: [
+                            { etablissementId: sessionEtablissementId },
+                            { etablissementId: null },
+                        ],
+                    }]
+                }
                 if (session?.niveauEtudeId) {
                     filtres.niveauEtudeId = session.niveauEtudeId
                     typeCycleSession = getTypeCycle(session.niveauEtude?.libelle)

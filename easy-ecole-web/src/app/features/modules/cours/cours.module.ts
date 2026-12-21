@@ -1,5 +1,6 @@
 import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { MatIconModule } from '@angular/material/icon';
 
 import { CoursRoutingModule } from './cours-routing.module';
 import { SharedModule } from 'src/app/shared/shared.module';
@@ -67,6 +68,7 @@ import { AffectationsEcuePageComponent } from './pages/affectations-ecue-page/af
   ],
   imports: [
     CommonModule,
+    MatIconModule,
     CoursRoutingModule,
     SharedModule,
     QuillModule.forRoot(),

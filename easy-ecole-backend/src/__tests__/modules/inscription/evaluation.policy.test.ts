@@ -18,7 +18,9 @@ function expectedAuthorization(
     const administration = role === RolesUtilisateur.ADMIN || role === RolesUtilisateur.INSTITUTION;
     switch (action) {
         case EvaluationAction.CREER:
-            return administration || (role === RolesUtilisateur.ENSEIGNANT && enseignantConcerne && categorie === 'devoir');
+            return role === RolesUtilisateur.SECRETAIRE
+                || role === RolesUtilisateur.SUPERVISEUR_GENERAL
+                || (role === RolesUtilisateur.ENSEIGNANT && enseignantConcerne && categorie === 'devoir');
         case EvaluationAction.SAISIR:
         case EvaluationAction.IMPORTER:
         case EvaluationAction.PUBLIER_NOTES:

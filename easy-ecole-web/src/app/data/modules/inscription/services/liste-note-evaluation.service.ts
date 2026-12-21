@@ -29,6 +29,30 @@ export class ListeNoteEvaluationService {
     return this.httpClient.post<ListeNoteEvaluation>(`${this.SERVICE_URL}/${id}/publier`, {})
   }
 
+  envoyer(id: number): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/${id}/envoyer`, {})
+  }
+
+  valider(id: number): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/${id}/valider`, {})
+  }
+
+  retourner(id: number, motif: string): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/${id}/retourner`, { motif })
+  }
+
+  getCorrections(): Observable<any[]> {
+    return this.httpClient.get<any[]>(`${this.SERVICE_URL}/corrections`)
+  }
+
+  validerCorrection(id: number): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/corrections/${id}/valider`, {})
+  }
+
+  executerCorrection(id: number): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/corrections/${id}/executer`, {})
+  }
+
   getSuivi(): Observable<any[]> {
     return this.httpClient.get<any[]>(`${this.SERVICE_URL}/suivi`)
   }
@@ -51,6 +75,21 @@ export class ListeNoteEvaluationService {
 
   create(liste: ListeNoteEvaluation): Observable<ListeNoteEvaluation> {
     return this.httpClient.post<ListeNoteEvaluation>(`${this.SERVICE_URL}`, liste)
+  }
+
+  verifierDoublon(params: {
+    anneeAcademiqueId: number;
+    semestre?: string;
+    classeId: number;
+    coursId: number;
+    ecueId: number;
+    typeNoteEvaluationId: number;
+  }): Observable<any> {
+    return this.httpClient.get(`${this.SERVICE_URL}/verifier-doublon`, { params: params as any })
+  }
+
+  creerEnLot(body: any): Observable<any> {
+    return this.httpClient.post(`${this.SERVICE_URL}/creation-lot`, body)
   }
 
   update(liste: ListeNoteEvaluation): Observable<ListeNoteEvaluation> {

@@ -19,8 +19,8 @@ export interface ValidationBordereauOcr {
 }
 
 export class OcrBordereauIndisponibleError extends Error {
-  constructor() {
-    super("Le contrôle automatique des justificatifs est momentanément indisponible.");
+  constructor(dependance: string) {
+    super(`Le contrôle OCR est indisponible : ${dependance} est introuvable ou inaccessible sur le serveur. Contactez l’administrateur.`);
     this.name = "OcrBordereauIndisponibleError";
   }
 }
@@ -38,23 +38,17 @@ function normaliserTexte(texte: string): string {
 
 export function validerTexteBordereau(texte: string): ValidationBordereauOcr {
   const normalise = normaliserTexte(texte);
-  const motsObligatoires = /\bBORDEREAU\b/.test(normalise)
-    && /\bVERSEMENT\b/.test(normalise)
-    && /\bESPECES\b/.test(normalise);
-  const deviseReconnue = /\b(XOF|CFA|FCFA|FRANC BCEAO)\b/.test(normalise);
+  const motsCles = ["BORDEREAU", "VERSEMENT", "ESPECES"];
+  const motsClesDetectes = motsCles.filter(mot => new RegExp(`\\b${mot}\\b`).test(normalise));
   const extraction = extraireDonneesBordereau(texte, normalise);
-  const preuveMontant = extraction.montant != null;
-  const preuveDate = extraction.datePaiement != null;
-  const preuveNumero = extraction.numeroBordereau != null;
   const motifs: string[] = [];
 
-  const valide = motsObligatoires
-    && preuveNumero
-    && preuveMontant
-    && (preuveDate || deviseReconnue);
+  const valide = motsClesDetectes.length > 0;
 
-  if (!valide) {
-    motifs.push("Les mots-clés du bordereau sont insuffisants pour confirmer un justificatif de paiement.");
+  if (!normalise) {
+    motifs.push("Aucun texte lisible n’a été extrait du fichier. Envoyez une photo nette et bien éclairée du reçu complet, ou un PDF lisible.");
+  } else if (!valide) {
+    motifs.push("Aucun des mots-clés « BORDEREAU », « VERSEMENT » ou « ESPECES » n’a été reconnu. Un seul de ces mots suffit ; vérifiez qu’au moins l’un d’eux est visible et lisible sur le document.");
   }
 
   return {
@@ -66,18 +60,33 @@ export function validerTexteBordereau(texte: string): ValidationBordereauOcr {
 
 const MOIS: Record<string, number> = {
   JANVIER: 1,
+  JANV: 1,
+  JAN: 1,
   FEVRIER: 2,
+  FEVR: 2,
+  FEV: 2,
   MARS: 3,
   AVRIL: 4,
+  AVR: 4,
   MAI: 5,
   JUIN: 6,
   JUILLET: 7,
+  JUIL: 7,
   AOUT: 8,
+  AOU: 8,
   SEPTEMBRE: 9,
+  SEPT: 9,
   OCTOBRE: 10,
+  OCT: 10,
   NOVEMBRE: 11,
+  NOV: 11,
   DECEMBRE: 12,
+  DEC: 12,
 };
+
+function corrigerChiffresOcr(valeur: string): string {
+  return valeur.toUpperCase().replace(/[OQ]/g, "0").replace(/[IL]/g, "1");
+}
 
 function formaterDateIso(annee: number, mois: number, jour: number): string | null {
   const date = new Date(Date.UTC(annee, mois - 1, jour));
@@ -90,22 +99,35 @@ function formaterDateIso(annee: number, mois: number, jour: number): string | nu
 }
 
 function extraireDatePaiement(texte: string, normalise: string): string | null {
+  const moisPattern = Object.keys(MOIS).sort((a, b) => b.length - a.length).join("|");
   const dateAvecMois = normalise.match(
-    /\b(\d{1,2})\s+(JANVIER|FEVRIER|MARS|AVRIL|MAI|JUIN|JUILLET|AOUT|SEPTEMBRE|OCTOBRE|NOVEMBRE|DECEMBRE)\s+(20\d{2})\b/,
+    new RegExp(`\\b(\\d{1,2})\\s+(${moisPattern})\\s+([0-9OQIL]{4})\\b`),
   );
   if (dateAvecMois) {
-    return formaterDateIso(Number(dateAvecMois[3]), MOIS[dateAvecMois[2]], Number(dateAvecMois[1]));
+    return formaterDateIso(
+      Number(corrigerChiffresOcr(dateAvecMois[3])),
+      MOIS[dateAvecMois[2]],
+      Number(dateAvecMois[1]),
+    );
   }
 
-  const isoDate = texte.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
+  const isoDate = texte.match(/\b([0-9OQIL]{4})[-/]\s*([0-9OQIL]{1,2})[-/]\s*([0-9OQIL]{1,2})\b/i);
   if (isoDate) {
-    return formaterDateIso(Number(isoDate[1]), Number(isoDate[2]), Number(isoDate[3]));
+    return formaterDateIso(
+      Number(corrigerChiffresOcr(isoDate[1])),
+      Number(corrigerChiffresOcr(isoDate[2])),
+      Number(corrigerChiffresOcr(isoDate[3])),
+    );
   }
 
-  const numericDate = texte.match(/\b(\d{1,2})[/. -](\d{1,2})[/. -](20\d{2})\b/)
-    || normalise.match(/\b(\d{1,2})\s+(\d{1,2})\s+(20\d{2})\b/);
+  const numericDate = texte.match(/\b([0-9OQIL]{1,2})\s*[/. -]\s*([0-9OQIL]{1,2})\s*[/. -]\s*([0-9OQIL]{4})\b/i)
+    || normalise.match(/\b([0-9OQIL]{1,2})\s+([0-9OQIL]{1,2})\s+([0-9OQIL]{4})\b/);
   if (numericDate) {
-    return formaterDateIso(Number(numericDate[3]), Number(numericDate[2]), Number(numericDate[1]));
+    return formaterDateIso(
+      Number(corrigerChiffresOcr(numericDate[3])),
+      Number(corrigerChiffresOcr(numericDate[2])),
+      Number(corrigerChiffresOcr(numericDate[1])),
+    );
   }
   return null;
 }
@@ -114,22 +136,27 @@ function extraireDonneesBordereau(
   texte: string,
   normalise = normaliserTexte(texte),
 ): ValidationBordereauOcr["extraction"] {
-  const debutBordereau = normalise.indexOf("BORDEREAU");
-  const finZoneNumero = normalise.indexOf("OPERATION", debutBordereau);
-  const zoneNumero = normalise.slice(
-    debutBordereau >= 0 ? debutBordereau : 0,
-    finZoneNumero > debutBordereau ? finZoneNumero : debutBordereau + 180,
-  );
-  const numero = zoneNumero.match(
-    /\b(?:N|NO|NUMERO)(?:\s+DE)?\s*([A-Z0-9][A-Z0-9/-]{2,})\b/,
-  )?.[1] || null;
+  const debutsBordereau = Array.from(normalise.matchAll(/\bBORDEREAU\b/g), match => match.index ?? 0);
+  const debuts = debutsBordereau.length > 0 ? debutsBordereau : [0];
+  const numero = debuts
+    .map(debut => {
+      const finZoneNumero = normalise.indexOf("OPERATION", debut);
+      const zoneNumero = normalise.slice(
+        debut,
+        finZoneNumero > debut ? finZoneNumero : debut + 180,
+      );
+      return zoneNumero.match(
+        /\b(?:N|NO|NUMERO)(?:\s+DE)?\s*([A-Z0-9][A-Z0-9/-]{2,})\b/,
+      )?.[1] || null;
+    })
+    .find(Boolean) || null;
 
   let montant: number | null = null;
-  const montantMatches = normalise.matchAll(/\bMONTANT\s+((?:\d[\d ]{0,14})\s*)(?:XOF|CFA|FCFA)?\b/g);
+  const montantMatches = normalise.matchAll(
+    /\b(?:MONTANT|SOMME|TOTAL)(?:\s+(?:DU|DE|DEPOT|VERSEMENT|VERSE|PAYE|PAYER|TOTAL|EN|CHIFFRES|A)){0,5}\s+(?:(?:XOF|CFA|FCFA)\s+)?((?:[0-9OQIL]{1,3}(?:\s+[0-9OQIL]{3})+)|[0-9OQIL]{1,15})\b(?:\s+(?:XOF|CFA|FCFA))?\b/g,
+  );
   for (const match of montantMatches) {
-    const apresLibelle = normalise.slice((match.index || 0) + "MONTANT".length).trimStart();
-    if (/^(NET|RECU)\b/.test(apresLibelle)) continue;
-    const valeur = Number(match[1].replace(/\D/g, ""));
+    const valeur = Number(corrigerChiffresOcr(match[1]).replace(/\D/g, ""));
     if (Number.isSafeInteger(valeur) && valeur > 0) {
       montant = valeur;
       break;
@@ -153,7 +180,7 @@ async function executerOcr(imagePath: string): Promise<string> {
     return result.stdout;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new OcrBordereauIndisponibleError();
+      throw new OcrBordereauIndisponibleError("Tesseract");
     }
     throw error;
   }
@@ -175,7 +202,7 @@ function scoreTexteBordereau(texte: string): number {
 async function executerOcrAvecRotations(imagePath: string): Promise<string> {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "bordereau-rotation-"));
   try {
-    const textes: string[] = [];
+    const candidats: Array<{ rotation: number; texte: string }> = [];
     for (const rotation of [0, 90, 180, 270]) {
       const candidatePath = path.join(tempDir, `candidate-${rotation}.png`);
       await sharp(imagePath, { failOn: "none" })
@@ -185,12 +212,50 @@ async function executerOcrAvecRotations(imagePath: string): Promise<string> {
         .sharpen()
         .png({ compressionLevel: 9 })
         .toFile(candidatePath);
-      textes.push(await executerOcr(candidatePath));
+      candidats.push({ rotation, texte: await executerOcr(candidatePath) });
     }
 
-    return textes
-      .map(texte => ({ texte, score: scoreTexteBordereau(texte) }))
-      .sort((a, b) => b.score - a.score)[0]?.texte || textes[0] || "";
+    const assemblerTextes = (): string => {
+      const meilleurTexte = candidats
+        .map(candidat => candidat.texte)
+        .sort((a, b) => scoreTexteBordereau(b) - scoreTexteBordereau(a))[0];
+
+      return [meilleurTexte, ...candidats.map(candidat => candidat.texte)]
+      .filter((texte): texte is string => Boolean(texte))
+      .filter((texte, index, liste) => liste.indexOf(texte) === index)
+      .join("\n");
+    };
+
+    let texteComplet = assemblerTextes();
+    let extraction = extraireDonneesBordereau(texteComplet);
+    if (extraction.datePaiement == null || extraction.montant == null) {
+      const dimensions = await sharp(imagePath, { failOn: "none" }).metadata();
+      const largeurRenforcee = Math.min((dimensions.width || 1200) * 2, 4800);
+      const rotationsATraiter = candidats
+        .slice()
+        .sort((a, b) => scoreTexteBordereau(b.texte) - scoreTexteBordereau(a.texte));
+
+      for (const candidat of rotationsATraiter) {
+        const candidatePath = path.join(tempDir, `enhanced-${candidat.rotation}.png`);
+        await sharp(imagePath, { failOn: "none" })
+          .rotate(candidat.rotation)
+          .resize({ width: largeurRenforcee })
+          .grayscale()
+          .normalize()
+          .threshold(175)
+          .png({ compressionLevel: 9 })
+          .toFile(candidatePath);
+        candidats.push({
+          rotation: candidat.rotation,
+          texte: await executerOcr(candidatePath),
+        });
+        texteComplet = assemblerTextes();
+        extraction = extraireDonneesBordereau(texteComplet);
+        if (extraction.datePaiement != null && extraction.montant != null) break;
+      }
+    }
+
+    return texteComplet;
   } finally {
     await fs.rm(tempDir, { recursive: true, force: true });
   }
@@ -211,7 +276,7 @@ async function ocrPdf(filePath: string): Promise<string> {
       );
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        throw new OcrBordereauIndisponibleError();
+        throw new OcrBordereauIndisponibleError("Poppler (pdftoppm)");
       }
       throw error;
     }

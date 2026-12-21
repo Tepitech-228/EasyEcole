@@ -61,7 +61,7 @@
     </div>
     <article *ngFor="let item of demandesEnAttente" class="approval-summary">
       <div>
-        <span class="status-pill status-pending">En attente du DG</span>
+        <span class="status-pill status-pending">En attente de décision</span>
         <h3>Emploi du temps — demande #{{ item.id }}</h3>
         <p>Soumis le {{ item.soumisLe | date:'dd/MM/yyyy à HH:mm' }}</p>
       </div>
@@ -73,6 +73,18 @@
     <div class="section-heading">
       <div><h2>Demandes d’approbation</h2><p>En approuvant, vous publiez immédiatement le planning et déclenchez les notifications.</p></div>
     </div>
+    <div class="site-filter">
+      <label for="validation-site">Site concerné</label>
+      <select *ngIf="sites.length" id="validation-site" [ngModel]="selectedSiteId"
+        (ngModelChange)="onSiteChange($event)" [disabled]="loadingSites || actionId !== null">
+        <option *ngFor="let site of sites" [ngValue]="site.id">{{ site.nom }}</option>
+      </select>
+      <span *ngIf="!sites.length && !loadingSites">
+        {{ selectedSiteId ? 'Site actif du compte' : 'Aucun site accessible' }}
+      </span>
+      <span *ngIf="loadingSites" class="site-loading">Chargement des sites…</span>
+      <p *ngIf="sitesError" class="site-error" role="status">{{ sitesError }}</p>
+    </div>
     <div *ngIf="loadingApprobations" class="loading-card">Chargement des demandes…</div>
     <div *ngIf="!loadingApprobations && demandesEnAttente.length === 0" class="empty-card">
       Il n’y a aucune demande à traiter.
@@ -80,27 +92,12 @@
     <article *ngFor="let item of demandesEnAttente" class="approval-card">
       <div class="approval-card-header">
         <div>
-          <span class="status-pill status-pending">En attente du DG</span>
+          <span class="status-pill status-pending">En attente de décision</span>
           <h3>Emploi du temps — demande #{{ item.id }}</h3>
           <p>Soumis le {{ item.soumisLe | date:'dd/MM/yyyy à HH:mm' }} · {{ apercu.length }} séance(s) à examiner</p>
         </div>
       </div>
-      <div *ngIf="apercu.length" class="table-wrap">
-        <table>
-          <thead><tr><th>Date</th><th>Horaire</th><th>Cours</th><th>Enseignant</th><th>Salle</th></tr></thead>
-          <tbody>
-            <tr *ngFor="let seance of apercu">
-              <td>{{ seance.dateDebut | date:'dd/MM/yyyy' }}<span *ngIf="seance.dateFin !== seance.dateDebut"> – {{ seance.dateFin | date:'dd/MM/yyyy' }}</span></td>
-              <td>{{ seance.heureDebut | slice:0:5 }} – {{ seance.heureFin | slice:0:5 }}</td>
-              <td>{{ seance.cours?.intitule || seance.titre || 'Cours non précisé' }}</td>
-              <td>{{ seance.enseignant?.utilisateur?.prenoms }} {{ seance.enseignant?.utilisateur?.nom }}</td>
-              <td>{{ seance.salleDeClasse?.nom || seance.salle }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p *ngIf="!apercu.length" class="empty-inline">Aucune séance à afficher pour cette demande.</p>
-      <div *ngIf="isDirecteur" class="decision-actions">
+      <div *ngIf="peutDeciderPlanning" class="decision-actions">
         <button type="button" class="approve-button" [disabled]="actionId === item.id" (click)="approuver(item.id)">
           {{ actionId === item.id ? 'Publication en cours…' : 'Approuver et publier' }}
         </button>
@@ -111,7 +108,26 @@
             (click)="demanderCorrection(item.id)">Demander une correction</button>
         </div>
       </div>
-      <p *ngIf="!isDirecteur" class="empty-inline">Seul le Directeur peut approuver et publier cet emploi du temps.</p>
+      <p *ngIf="!peutDeciderPlanning" class="empty-inline">Seul le Directeur ou un administrateur peut traiter cette demande.</p>
+      <div *ngIf="apercu.length" class="table-wrap">
+        <table>
+          <thead><tr><th>Date</th><th>Horaire</th><th>Cours</th><th>Enseignant</th><th>Salle</th></tr></thead>
+          <tbody>
+            <ng-container *ngFor="let groupe of apercuParDate">
+              <tr *ngFor="let seance of groupe.seances; let premiere = first" [class.date-group-start]="premiere">
+                <td *ngIf="premiere" [attr.rowspan]="groupe.seances.length">
+                  {{ groupe.date | date:'dd/MM/yyyy' }}<span *ngIf="groupe.dateFin && groupe.dateFin.slice(0, 10) !== groupe.date.slice(0, 10)"> – {{ groupe.dateFin | date:'dd/MM/yyyy' }}</span>
+                </td>
+                <td>{{ seance.heureDebut | slice:0:5 }} – {{ seance.heureFin | slice:0:5 }}</td>
+                <td>{{ seance.cours?.intitule || seance.titre || 'Cours non précisé' }}</td>
+                <td>{{ seance.enseignant?.utilisateur?.prenoms }} {{ seance.enseignant?.utilisateur?.nom }}</td>
+                <td>{{ seance.salleDeClasse?.nom || seance.salle }}</td>
+              </tr>
+            </ng-container>
+          </tbody>
+        </table>
+      </div>
+      <p *ngIf="!apercu.length" class="empty-inline">Aucune séance à afficher pour cette demande.</p>
     </article>
   </section>
 
@@ -119,6 +135,18 @@
     <div class="section-heading">
       <div><h2>Suivi des emplois du temps</h2><p>Les demandes en attente sont visibles ici avant publication.</p></div>
       <a routerLink="/cours/emplois-du-temps" class="text-link">Ouvrir la gestion du planning</a>
+    </div>
+    <div class="site-filter">
+      <label for="planning-site">Site concerné</label>
+      <select *ngIf="sites.length" id="planning-site" [ngModel]="selectedSiteId"
+        (ngModelChange)="onSiteChange($event)" [disabled]="loadingSites || actionId !== null">
+        <option *ngFor="let site of sites" [ngValue]="site.id">{{ site.nom }}</option>
+      </select>
+      <span *ngIf="!sites.length && !loadingSites">
+        {{ selectedSiteId ? 'Site actif du compte' : 'Aucun site accessible' }}
+      </span>
+      <span *ngIf="loadingSites" class="site-loading">Chargement des sites…</span>
+      <p *ngIf="sitesError" class="site-error" role="status">{{ sitesError }}</p>
     </div>
     <div *ngIf="approbations[0] as latest" class="workflow-card">
       <span class="status-pill" [ngClass]="statutClass(latest.statut)">{{ statutLabel(latest.statut) }}</span>
@@ -131,13 +159,17 @@
       <table>
         <thead><tr><th>Date</th><th>Horaire</th><th>Cours</th><th>Enseignant</th><th>Salle</th></tr></thead>
         <tbody>
-          <tr *ngFor="let seance of apercu">
-            <td>{{ seance.dateDebut | date:'dd/MM/yyyy' }}</td>
+        <ng-container *ngFor="let groupe of apercuParDate">
+          <tr *ngFor="let seance of groupe.seances; let premiere = first" [class.date-group-start]="premiere">
+            <td *ngIf="premiere" [attr.rowspan]="groupe.seances.length">
+              {{ groupe.date | date:'dd/MM/yyyy' }}<span *ngIf="groupe.dateFin && groupe.dateFin.slice(0, 10) !== groupe.date.slice(0, 10)"> – {{ groupe.dateFin | date:'dd/MM/yyyy' }}</span>
+            </td>
             <td>{{ seance.heureDebut | slice:0:5 }} – {{ seance.heureFin | slice:0:5 }}</td>
             <td>{{ seance.cours?.intitule || seance.titre || 'Cours non précisé' }}</td>
             <td>{{ seance.enseignant?.utilisateur?.prenoms }} {{ seance.enseignant?.utilisateur?.nom }}</td>
             <td>{{ seance.salleDeClasse?.nom || seance.salle }}</td>
           </tr>
+        </ng-container>
         </tbody>
       </table>
     </div>
@@ -146,13 +178,15 @@
       <table>
         <thead><tr><th>Date</th><th>Horaire</th><th>Cours</th><th>Enseignant</th><th>Salle</th></tr></thead>
         <tbody>
-          <tr *ngFor="let seance of seancesPubliees">
-            <td>{{ seance.date | date:'dd/MM/yyyy' }}</td>
+        <ng-container *ngFor="let groupe of seancesPublieesParDate">
+          <tr *ngFor="let seance of groupe.seances; let premiere = first" [class.date-group-start]="premiere">
+            <td *ngIf="premiere" [attr.rowspan]="groupe.seances.length">{{ groupe.date | date:'dd/MM/yyyy' }}</td>
             <td>{{ seance.heureDebut | slice:0:5 }} – {{ seance.heureFin | slice:0:5 }}</td>
             <td>{{ seance.cours?.intitule || seance.titre || 'Cours non précisé' }}</td>
             <td>{{ seance.enseignant?.utilisateur?.prenoms }} {{ seance.enseignant?.utilisateur?.nom }}</td>
             <td>{{ seance.salle || '—' }}</td>
           </tr>
+        </ng-container>
         </tbody>
       </table>
     </div>

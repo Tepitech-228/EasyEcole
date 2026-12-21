@@ -29,6 +29,12 @@ export class Bulletin extends Model<InferAttributes<Bulletin>, InferCreationAttr
   declare mention: CreationOptional<string | null>
   declare appreciation: CreationOptional<string | null>
   declare statut: CreationOptional<string>
+  declare typeReleve: CreationOptional<'PROVISOIRE' | 'OFFICIEL'>
+  declare version: CreationOptional<string>
+  declare numeroUnique: CreationOptional<string | null>
+  declare qrCode: CreationOptional<string | null>
+  declare formuleAppliquee: CreationOptional<string>
+  declare dateArchive: CreationOptional<Date | null>
   declare dateGeneration: CreationOptional<Date | null>
   declare datePublication: CreationOptional<Date | null>
   declare signatureEnseignant: CreationOptional<string | null>
@@ -106,10 +112,16 @@ Bulletin.init({
   mention: { type: DataTypes.STRING(50), allowNull: true },
   appreciation: { type: DataTypes.TEXT, allowNull: true },
   statut: {
-    type: DataTypes.ENUM('brouillon', 'publie'),
+    type: DataTypes.ENUM('brouillon', 'publie', 'archive'),
     allowNull: false,
     defaultValue: 'brouillon'
   },
+  typeReleve: { type: DataTypes.ENUM('PROVISOIRE', 'OFFICIEL'), allowNull: false, defaultValue: 'OFFICIEL' },
+  version: { type: DataTypes.STRING(10), allowNull: false, defaultValue: 'V1' },
+  numeroUnique: { type: DataTypes.STRING(100), allowNull: true, unique: true },
+  qrCode: { type: DataTypes.STRING(255), allowNull: true },
+  formuleAppliquee: { type: DataTypes.STRING(255), allowNull: false, defaultValue: 'Devoir 40% + Examen 60%; moyenne generale ponderee ECTS; arrondi classique 2 decimales' },
+  dateArchive: { type: DataTypes.DATE, allowNull: true },
   dateGeneration: { type: DataTypes.DATE, allowNull: true },
   datePublication: { type: DataTypes.DATE, allowNull: true },
   signatureEnseignant: { type: DataTypes.TEXT, allowNull: true },

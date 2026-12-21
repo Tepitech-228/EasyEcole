@@ -205,6 +205,13 @@ const routes: Routes = [
         canLoad: [AuthGuard, InscriptionCompleteGuard]
       },
 
+      // Module "Pôle Évaluations"
+      {
+        path: 'pole-evaluations',
+        loadChildren: () => import('./features/modules/pole-evaluations/pole-evaluations.module').then(m => m.PoleEvaluationsModule),
+        canLoad: [AuthGuard]
+      },
+
       // Module "Espace Parents"
       {
         path: 'parent',

@@ -20,6 +20,32 @@ h1 { margin: 0; font-size: 1.8rem; font-weight: 750; }
 .section-heading h2 { margin: 0; font-size: 1.15rem; font-weight: 700; }
 .compact-heading { margin-top: 2rem; }
 
+.site-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  padding: .9rem 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: .75rem;
+  background: #fff;
+}
+.site-filter label { color: #334155; font-size: .9rem; font-weight: 700; }
+.site-filter select {
+  min-width: 13rem;
+  max-width: 100%;
+  padding: .55rem 2rem .55rem .7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .5rem;
+  background: #fff;
+  color: #172033;
+  font: inherit;
+}
+.site-filter select:focus { outline: 2px solid #93c5fd; outline-offset: 1px; }
+.site-loading, .site-error { color: #64748b; font-size: .85rem; }
+.site-error { flex-basis: 100%; margin: 0; color: #9a3412; }
+
 .refresh-button, .approve-button, .correction-button {
   border: 0;
   border-radius: .55rem;
@@ -93,6 +119,7 @@ table { width: 100%; border-collapse: collapse; min-width: 700px; }
 th, td { padding: .75rem 1rem; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: .85rem; }
 th { color: #475569; background: #f8fafc; font-weight: 700; }
 tbody tr:last-child td { border-bottom: 0; }
+.table-wrap tbody tr.date-group-start > td { border-top: 3px solid #1e3a8a; }
 
 .decision-actions { display: flex; align-items: flex-start; gap: 1rem; margin-top: 1rem; }
 .correction-form { display: flex; flex: 1; align-items: flex-start; gap: .65rem; }

@@ -20,6 +20,7 @@ const DEFAULT_ROLES = [
     { nom: 'Ressources Humaines', description: 'Gestion du personnel et de la paie' },
     { nom: 'Secrétaire', description: 'Accueil et traitement des dossiers administratifs' },
     { nom: 'Superviseur Général', description: 'Pilotage pédagogique transversal de l’établissement' },
+    { nom: 'Service Évaluations', description: 'Validation des PV, relevés et corrections académiques' },
 ];
 
 export const ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -235,6 +236,23 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
         'action.evaluation.deliberation.organiser', 'action.evaluation.deliberation.creer',
         'action.evaluation.deliberation.modifier', 'action.evaluation.deliberation.charger-resultats',
         'action.evaluation.rattrapage.assigner', 'action.evaluation.rattrapage.notifier',
+    ],
+    'Service Évaluations': [
+        'menu.tableau-de-bord',
+        'menu.evaluations',
+        'menu.evaluations.bulletins',
+        'menu.evaluations.deliberations',
+        'menu.evaluations.deliberations-jury',
+        'menu.evaluations.moyennes',
+        'menu.evaluations.rattrapages',
+        'menu.evaluations.pole',
+        'menu.evaluations.pv-notes',
+        'menu.evaluations.releves',
+        'menu.evaluations.corrections',
+        'action.evaluation.pv.valider',
+        'action.evaluation.pv.retourner',
+        'action.evaluation.releve.generer',
+        'action.evaluation.correction.valider',
     ],
 };
 

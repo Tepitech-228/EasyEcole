@@ -275,12 +275,18 @@ export default class NoteEvaluationController {
 
     static async upsert(req: Request, res: Response): Promise<Response> {
         try {
-            const { listeNoteEvaluationId, coursParticipantId, note, motif } = req.body;
+            const { listeNoteEvaluationId, coursParticipantId, note, motif, statutSpecial } = req.body;
             const noteProvided = Object.prototype.hasOwnProperty.call(req.body || {}, 'note');
+            const statutSpecialNormalise = typeof statutSpecial === 'string'
+                ? statutSpecial.trim().toUpperCase()
+                : null;
+            if (statutSpecialNormalise && !['ABSENT', 'DISPENSE', 'DEFAILLANT'].includes(statutSpecialNormalise)) {
+                return res.status(400).json({ success: false, message: "Statut spécial invalide" });
+            }
 
-            let noteValidee: number | null;
+            let noteValidee: number | null = null;
             try {
-                noteValidee = validateNoteValue(note);
+                noteValidee = statutSpecialNormalise ? null : validateNoteValue(note);
             } catch (error) {
                 if (error instanceof ValidationError) return res.status(400).json({ success: false, message: error.message });
                 throw error;
@@ -346,6 +352,7 @@ export default class NoteEvaluationController {
                 if (existing) {
                     const ancienneNote = existing.note;
                     existing.note = noteProvided ? noteValidee : existing.note;
+                    existing.statutSpecial = statutSpecialNormalise as any;
                     await existing.save({ transaction });
                     await creerAudit(existing.id as number, ancienneNote, existing.note, req.utilisateurId!, motif, transaction);
                     return { note: existing, created: false };
@@ -354,7 +361,8 @@ export default class NoteEvaluationController {
                 const newNote = await NoteEvaluation.create({
                     listeNoteEvaluationId: Number(listeNoteEvaluationId),
                     coursParticipantId: Number(coursParticipantId),
-                    note: noteValidee
+                    note: noteValidee,
+                    statutSpecial: statutSpecialNormalise as any
                 }, { transaction });
                 await creerAudit(newNote.id as number, null, newNote.note, req.utilisateurId!, motif, transaction, 'saisie_initiale');
                 return { note: newNote, created: true };
@@ -408,6 +416,7 @@ export default class NoteEvaluationController {
             if (!isPositiveInteger(listeNoteEvaluationId)) return res.status(400).json({ success: false, message: "listeNoteEvaluationId invalide" });
             const ids: number[] = [];
             const noteValues = new Map<number, number | null>();
+            const specialValues = new Map<number, 'ABSENT' | 'DISPENSE' | 'DEFAILLANT' | null>();
             try {
                 for (const item of notes) {
                     const id = (item as any).coursParticipantId;
@@ -415,7 +424,14 @@ export default class NoteEvaluationController {
                     const participantId = Number(id);
                     if (noteValues.has(participantId)) return res.status(400).json({ success: false, message: "Un participant ne peut apparaître qu’une fois." });
                     ids.push(participantId);
-                    noteValues.set(participantId, validateNoteValue((item as any).note));
+                    const special = typeof (item as any).statutSpecial === 'string'
+                        ? String((item as any).statutSpecial).trim().toUpperCase()
+                        : null;
+                    if (special && !['ABSENT', 'DISPENSE', 'DEFAILLANT'].includes(special)) {
+                        return res.status(400).json({ success: false, message: "Statut spécial invalide" });
+                    }
+                    specialValues.set(participantId, special as any);
+                    noteValues.set(participantId, special ? null : validateNoteValue((item as any).note));
                 }
             } catch (error) {
                 if (error instanceof ValidationError) return res.status(400).json({ success: false, message: error.message });
@@ -483,6 +499,7 @@ export default class NoteEvaluationController {
                     if (current) {
                         const oldValue = current.note;
                         current.note = noteValue;
+                        current.statutSpecial = specialValues.get(participantId) as any;
                         await current.save({ transaction });
                         await creerAudit(current.id!, oldValue, current.note, req.utilisateurId!, undefined, transaction);
                         saved.push(current);
@@ -490,7 +507,8 @@ export default class NoteEvaluationController {
                         const created = await NoteEvaluation.create({
                             listeNoteEvaluationId: Number(listeNoteEvaluationId),
                             coursParticipantId: participantId,
-                            note: noteValue
+                            note: noteValue,
+                            statutSpecial: specialValues.get(participantId) as any
                         }, { transaction });
                         await creerAudit(created.id!, null, created.note, req.utilisateurId!, undefined, transaction, 'saisie_initiale');
                         saved.push(created);

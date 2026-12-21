@@ -13,4 +13,5 @@ export type RolesValueType = {
     isSecretaire: boolean
     isSurveillant: boolean
     isSuperviseurGeneral: boolean
+    isServiceEvaluations?: boolean
 }

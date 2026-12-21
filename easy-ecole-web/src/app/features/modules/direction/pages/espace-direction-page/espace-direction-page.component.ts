@@ -5,6 +5,7 @@ import { catchError, map } from 'rxjs/operators';
 import { untilDestroyed } from 'src/app/core/utils/take-until-destroy';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
 import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
+import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 import { ReportingService } from 'src/app/data/modules/reporting/services/reporting.service';
 import { EmploiDuTempsApprobation, SeanceService } from 'src/app/data/modules/inscription/services/seance.service';
 
@@ -21,6 +22,12 @@ interface ServiceLink extends DirectionLink {
   description: string;
   metric: string;
   metricUnavailable: boolean;
+}
+
+interface SeanceDateGroup {
+  date: string;
+  dateFin?: string;
+  seances: any[];
 }
 
 @Component({
@@ -63,18 +70,28 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
   approbations: EmploiDuTempsApprobation[] = [];
   apercu: any[] = [];
   seancesPubliees: any[] = [];
+  apercuParDate: SeanceDateGroup[] = [];
+  seancesPublieesParDate: SeanceDateGroup[] = [];
   loadingDashboard = false;
   loadingApprobations = false;
   loadingPlanning = false;
+  sites: SiteUtilisateur[] = [];
+  selectedSiteId?: number;
+  loadingSites = false;
+  sitesError = '';
   actionId: number | null = null;
   commentaireCorrection = '';
   error = '';
   success = '';
+  private sitesLoaded = false;
+  private approbationsLoadId = 0;
+  private planningLoadId = 0;
 
   constructor(
     private route: ActivatedRoute,
     private reportingService: ReportingService,
     private seanceService: SeanceService,
+    private authService: AuthService,
   ) {
     super();
   }
@@ -86,15 +103,16 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
       this.success = '';
       if (this.page === 'accueil') this.loadDashboard();
       if (this.page === 'services') this.loadServiceSummaries();
-      if (this.page === 'validations' || this.page === 'planning' || this.page === 'services' || this.page === 'decisions' || this.page === 'accueil') {
-        this.loadApprobations();
+      if (this.sitesLoaded) {
+        this.loadPageData();
       }
-      if (this.page === 'planning') this.loadPublishedPlanning();
     });
+    this.loadSites();
   }
 
-  get isDirecteur(): boolean {
-    return BaseComponentClass.utilisateur.role === RolesUtilisateur.INSTITUTION;
+  get peutDeciderPlanning(): boolean {
+    const role = BaseComponentClass.utilisateur.role;
+    return role === RolesUtilisateur.INSTITUTION || role === RolesUtilisateur.ADMIN;
   }
 
   get pageTitle(): string {
@@ -116,6 +134,70 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
   private get etablissementId(): number | undefined {
     const id = Number(BaseComponentClass.utilisateur.etablissementId);
     return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  }
+
+  private get siteIdPourRequete(): number | undefined {
+    return this.selectedSiteId ?? this.etablissementId;
+  }
+
+  private grouperSeancesParDate(seances: any[], dateField: string, dateFinField?: string): SeanceDateGroup[] {
+    const groupes = new Map<string, SeanceDateGroup>();
+    for (const seance of seances) {
+      const date = String(seance[dateField] || '');
+      const dateFin = dateFinField ? String(seance[dateFinField] || '') : '';
+      const dateDebutKey = date.slice(0, 10);
+      const dateFinKey = dateFin ? dateFin.slice(0, 10) : dateDebutKey;
+      const cle = `${dateDebutKey}|${dateFinKey}`;
+      let groupe = groupes.get(cle);
+      if (!groupe) {
+        groupe = { date, dateFin, seances: [] };
+        groupes.set(cle, groupe);
+      }
+      groupe.seances.push(seance);
+    }
+    return Array.from(groupes.values());
+  }
+
+  private loadSites(): void {
+    this.loadingSites = true;
+    this.authService.getSitesMoi().pipe(untilDestroyed(this)).subscribe({
+      next: sites => {
+        this.sites = sites;
+        this.selectedSiteId = sites.find(site => Number(site.id) === this.etablissementId)?.id
+          ?? sites[0]?.id
+          ?? this.etablissementId;
+        this.loadingSites = false;
+        this.sitesLoaded = true;
+        this.loadPageData();
+      },
+      error: () => {
+        this.sitesError = 'La liste des sites autorisés ne peut pas être chargée.';
+        this.selectedSiteId = this.etablissementId;
+        this.loadingSites = false;
+        this.sitesLoaded = true;
+        this.loadPageData();
+      },
+    });
+  }
+
+  private loadPageData(): void {
+    if (this.page === 'validations' || this.page === 'planning' || this.page === 'services' || this.page === 'decisions' || this.page === 'accueil') {
+      this.loadApprobations();
+    }
+    if (this.page === 'planning') this.loadPublishedPlanning();
+  }
+
+  onSiteChange(siteId: number): void {
+    if (this.actionId !== null || !this.sites.some(site => Number(site.id) === Number(siteId))) return;
+    this.selectedSiteId = Number(siteId);
+    this.error = '';
+    this.success = '';
+    this.approbations = [];
+    this.apercu = [];
+    this.seancesPubliees = [];
+    this.apercuParDate = [];
+    this.seancesPublieesParDate = [];
+    this.loadPageData();
   }
 
   loadDashboard(): void {
@@ -173,11 +255,14 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
   }
 
   loadApprobations(): void {
+    const requestId = ++this.approbationsLoadId;
     this.loadingApprobations = true;
-    this.seanceService.getApprobations(this.etablissementId).pipe(untilDestroyed(this)).subscribe({
+    this.seanceService.getApprobations(this.siteIdPourRequete).pipe(untilDestroyed(this)).subscribe({
       next: result => {
+        if (requestId !== this.approbationsLoadId) return;
         this.approbations = result.data || [];
         this.apercu = result.apercu || [];
+        this.apercuParDate = this.grouperSeancesParDate(this.apercu, 'dateDebut', 'dateFin');
         if (this.page === 'services') {
           this.serviceLinks[2].metric = this.demandesEnAttente.length
             ? `${this.demandesEnAttente.length} validation(s) de planning en attente`
@@ -186,6 +271,7 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
         this.loadingApprobations = false;
       },
       error: err => {
+        if (requestId !== this.approbationsLoadId) return;
         this.error = err.error?.message || 'Le suivi des validations est indisponible.';
         this.loadingApprobations = false;
       },
@@ -196,19 +282,23 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
     const debut = new Date();
     const fin = new Date(debut);
     fin.setDate(fin.getDate() + 60);
+    const requestId = ++this.planningLoadId;
     this.loadingPlanning = true;
     this.seanceService.getPlanning(
       debut.toISOString().slice(0, 10),
       fin.toISOString().slice(0, 10),
       undefined,
       undefined,
-      this.etablissementId ? String(this.etablissementId) : undefined,
+      this.siteIdPourRequete ? String(this.siteIdPourRequete) : undefined,
     ).pipe(untilDestroyed(this)).subscribe({
       next: events => {
+        if (requestId !== this.planningLoadId) return;
         this.seancesPubliees = events || [];
+        this.seancesPublieesParDate = this.grouperSeancesParDate(this.seancesPubliees, 'date');
         this.loadingPlanning = false;
       },
       error: () => {
+        if (requestId !== this.planningLoadId) return;
         this.loadingPlanning = false;
         this.error = 'Le planning publié ne peut pas être chargé.';
       },
@@ -219,7 +309,7 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
     this.actionId = id;
     this.error = '';
     this.success = '';
-    this.seanceService.approuverEmploiDuTemps(id, this.etablissementId).pipe(untilDestroyed(this)).subscribe({
+    this.seanceService.approuverEmploiDuTemps(id, this.siteIdPourRequete).pipe(untilDestroyed(this)).subscribe({
       next: result => {
         this.actionId = null;
         const notifications = result.notifications;
@@ -246,7 +336,7 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
     this.actionId = id;
     this.error = '';
     this.success = '';
-    this.seanceService.demanderCorrectionEmploiDuTemps(id, commentaire, this.etablissementId).pipe(untilDestroyed(this)).subscribe({
+    this.seanceService.demanderCorrectionEmploiDuTemps(id, commentaire, this.siteIdPourRequete).pipe(untilDestroyed(this)).subscribe({
       next: () => {
         this.actionId = null;
         this.commentaireCorrection = '';
@@ -269,7 +359,7 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
 
   statutLabel(statut: string): string {
     const labels: Record<string, string> = {
-      en_attente: 'En attente du DG',
+      en_attente: 'En attente de décision',
       a_corriger: 'À corriger',
       publie: 'Approuvé et publié',
       obsolet: 'Soumission obsolète',

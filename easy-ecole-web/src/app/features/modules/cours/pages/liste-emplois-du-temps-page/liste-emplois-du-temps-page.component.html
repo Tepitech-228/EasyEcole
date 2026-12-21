@@ -80,12 +80,12 @@
     </section>
 </div>
 
-<div *ngIf="showImportResult" class="mb-6 p-4 rounded-xl border"
-    [ngClass]="importResultType === 'success' ? 'bg-emerald-50 border-emerald-200' : (importResultType === 'warning' ? 'bg-amber-50 border-amber-200' : 'bg-red-50 border-red-200')">
+<div *ngIf="showActionResult" class="mb-6 p-4 rounded-xl border"
+    [ngClass]="actionResultType === 'success' ? 'bg-emerald-50 border-emerald-200' : (actionResultType === 'warning' ? 'bg-amber-50 border-amber-200' : 'bg-red-50 border-red-200')">
     <div class="flex items-center gap-3 text-sm"
-        [ngClass]="importResultType === 'success' ? 'text-emerald-800' : (importResultType === 'warning' ? 'text-amber-800' : 'text-red-800')">
+        [ngClass]="actionResultType === 'success' ? 'text-emerald-800' : (actionResultType === 'warning' ? 'text-amber-800' : 'text-red-800')">
         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-        <span>{{ importResultMessage }}</span>
+        <span>{{ actionResultMessage }}</span>
     </div>
 </div>
 
@@ -144,7 +144,7 @@
                                 </div>
                                 <div class="planning-event__row planning-event__row--detail flex items-start gap-x-1 mb-1">
                                     <img src="assets/icons/location_on.svg" alt="icon">
-                                    <div class="planning-event__text min-w-0">{{ arg.event.extendedProps.salle }}</div>
+                                    <div class="planning-event__text min-w-0">{{ arg.event.extendedProps.salle || 'Salle non attribuée' }}</div>
                                 </div>
                                 <div *ngIf="arg.event.extendedProps.etablissement" class="planning-event__site text-xs font-semibold">
                                     {{ arg.event.extendedProps.etablissement }}
@@ -234,154 +234,166 @@
 </div>
 
 <!-- Modals -->
-<app-custom-modal title="Nouvelle seance" subtitle="Ajouter une nouvelle séance hebdomadaire" (onCloseModal)="closeNouvelleSeanceModal()" [center]="true" [showModal]="showNouvelleSeanceModal">
-    <form [formGroup]="nouvelleSeanceForm">
-        <div class="grid grid-cols-6 md:gap-x-24 gap-x-0 gap-y-10 mb-8">
-            <div class="col-span-full rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">
-                Site de programmation : {{ siteCiblePlanning?.nom || 'choisissez un site dans le filtre du planning' }}
+<app-custom-modal class="seance-modal" title="" subtitle="" (onCloseModal)="closeNouvelleSeanceModal()" [center]="true" [showModal]="showNouvelleSeanceModal">
+    <section class="seance-form-card">
+        <header class="seance-form-header">
+            <div class="seance-form-header__icon"><mat-icon aria-hidden="true">calendar_month</mat-icon></div>
+            <div class="seance-form-header__copy">
+                <h2>Nouvelle séance</h2>
+                <p>Planifiez une séance d'enseignement</p>
             </div>
-            <div class="col-span-full">
-                <div class="flex justify-between items-center">
-                    <label for="titre" class="mb-2 block text-sm leading-6 text-gray-600">Titre</label>
-                    <div class="flex items-center gap-x-3">
-                        <label for="choisirParmiLesCours" class="text-sm text-gray-600">Choisir parmi les cours</label>
-                        <input id="choisirParmiLesCours" type="checkbox" formControlName="choisirParmiLesCours" class="h-4 w-4 border-gray-600 text-indigo-600 focus:ring-indigo-600">
+            <div class="seance-site-badge">
+                <span class="seance-site-badge__dot"></span>
+                <span>Site : {{ siteCiblePlanning?.nom || 'à sélectionner' }}</span>
+            </div>
+        </header>
+        <form [formGroup]="nouvelleSeanceForm" class="seance-form-body">
+            <div class="seance-form-fields">
+                <div class="seance-field seance-field--wide">
+                    <div class="seance-field-heading">
+                        <label for="titre">{{ nouvelleSeanceForm.get('choisirParmiLesCours')!.value ? 'Module' : 'Nom de la séance' }}</label>
+                        <label class="seance-checkbox" for="choisirParmiLesCours">
+                            <input id="choisirParmiLesCours" type="checkbox" formControlName="choisirParmiLesCours">
+                            <span>Choisir parmi les cours</span>
+                        </label>
+                    </div>
+                    <div class="seance-control" *ngIf="!nouvelleSeanceForm.get('choisirParmiLesCours')!.value">
+                        <mat-icon class="seance-control__icon seance-control__icon--purple" aria-hidden="true">edit</mat-icon>
+                        <input type="text" id="titre" formControlName="titre" placeholder="Ex: Cours de Mathématiques">
+                    </div>
+                    <div class="seance-control seance-control--select" *ngIf="nouvelleSeanceForm.get('choisirParmiLesCours')!.value">
+                        <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">menu_book</mat-icon>
+                        <ng-select [items]="cours" bindValue="id" [loading]="coursLoading"
+                            [searchFn]="customCoursSearchFn" formControlName="cours"
+                            placeholder="Sélectionnez un module" (change)="onCoursChange($event)">
+                            <ng-template ng-label-tmp let-item="item">{{ item.code }}</ng-template>
+                            <ng-template ng-option-tmp let-item="item">
+                                {{ item.intitule }}<br><small>{{ item.code }}</small>
+                            </ng-template>
+                        </ng-select>
+                    </div>
+                    <div *ngIf="nouvelleSeanceForm.get('titre')!.invalid && (nouvelleSeanceForm.get('titre')!.dirty || nouvelleSeanceForm.get('titre')!.touched)">
+                        <app-form-message *ngIf="nouvelleSeanceForm.get('titre')!.errors?.['required']"
+                            text="Veuillez saisir le titre ou choisir un cours"></app-form-message>
                     </div>
                 </div>
 
-                <input *ngIf="!nouvelleSeanceForm.get('choisirParmiLesCours')!.value" type="text" id="titre" formControlName="titre" placeholder="Saisir le titre ici..."
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-
-                <ng-select *ngIf="nouvelleSeanceForm.get('choisirParmiLesCours')!.value"
-                    [items]="cours"
-                    bindValue="id"
-                    [loading]="coursLoading"
-                    [searchFn]="customCoursSearchFn"
-                    formControlName="cours"
-                    placeholder="Sélectionner un cours"
-                    (change)="onCoursChange($event)"
-                    class="block w-full rounded-md text-gray-900 placeholder:text-gray-400 sm:text-sm sm:leading-6">
-                    <ng-template ng-label-tmp let-item="item">
-                        {{ item.code }}
-                    </ng-template>
-                    <ng-template ng-option-tmp let-item="item">
-                        {{ item.intitule }} <br />
-                        <small>{{ item.code }}</small>
-                    </ng-template>
-                </ng-select>
-
-                <div *ngIf="nouvelleSeanceForm.get('titre')!.invalid && (nouvelleSeanceForm.get('titre')!.dirty || nouvelleSeanceForm.get('titre')!.touched)">
-                    <app-form-message *ngIf="nouvelleSeanceForm.get('titre')!.errors?.['required']"
-                        text="Veuillez saisir le titre ou choisir un cours"></app-form-message>
+                <div class="seance-field">
+                    <label for="jourSemaine">Jour de la semaine</label>
+                    <div class="seance-control">
+                        <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">calendar_today</mat-icon>
+                        <select id="jourSemaine" formControlName="jourSemaine">
+                            <option [value]="null">Sélectionner un jour</option>
+                            <option *ngFor="let j of joursSemaineCreationList" [value]="j.value">{{ j.label }}</option>
+                        </select>
+                    </div>
+                    <p *ngIf="nouvelleSeanceForm.get('jourSemaine')!.value === optionJoursOuvrables" class="seance-field__message">
+                        5 séances seront créées avec les mêmes horaires. Le samedi se programme séparément.
+                    </p>
+                    <div *ngIf="nouvelleSeanceForm.get('jourSemaine')!.invalid && (nouvelleSeanceForm.get('jourSemaine')!.dirty || nouvelleSeanceForm.get('jourSemaine')!.touched)">
+                        <app-form-message *ngIf="nouvelleSeanceForm.get('jourSemaine')!.errors?.['required']" text="Veuillez choisir le jour"></app-form-message>
+                    </div>
+                </div>
+                <div class="seance-field">
+                    <label for="salleNouvelle">Salle (facultative)</label>
+                    <div class="seance-control">
+                        <mat-icon class="seance-control__icon seance-control__icon--purple" aria-hidden="true">meeting_room</mat-icon>
+                        <select id="salleNouvelle" formControlName="salleDeClasseId"
+                            (change)="onSalleChange($any($event.target).value)"
+                            [disabled]="sallesLoading || sallesDisponibles.length === 0">
+                            <option value="">{{ sallesLoading ? 'Chargement des salles…' : (sallesDisponibles.length ? 'Sélectionnez une salle' : 'Aucune salle disponible') }}</option>
+                            <option *ngFor="let salle of sallesDisponibles" [value]="salle.id">
+                                {{ salle.libelle }}{{ salle.code ? ' (' + salle.code + ')' : '' }}
+                            </option>
+                        </select>
+                    </div>
+                    <p *ngIf="sallesError" class="seance-field__message seance-field__message--error">{{ sallesError }}</p>
+                </div>
+                <div class="seance-field seance-field--wide">
+                    <label for="classeNouvelle">Classe / groupe (filière — niveau)</label>
+                    <div class="seance-control">
+                        <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">group</mat-icon>
+                        <select id="classeNouvelle" formControlName="classeGroupeId"
+                            [disabled]="classesLoading || classes.length === 0">
+                            <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Aucune classe (optionnel)' : 'Aucune classe disponible') }}</option>
+                            <option *ngFor="let classe of classes" [ngValue]="classe.id">
+                                {{ classe.libelle }}{{ classe.parcours?.titre ? ' — ' + classe.parcours?.titre : '' }}{{ classe.niveauEtude?.libelle ? ' — ' + classe.niveauEtude?.libelle : '' }}
+                            </option>
+                        </select>
+                    </div>
+                    <p *ngIf="classesError" class="seance-field__message seance-field__message--error">{{ classesError }}</p>
+                </div>
+                <div class="seance-field">
+                    <label for="dateDebut">Date début</label>
+                    <div class="seance-control">
+                        <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">calendar_today</mat-icon>
+                        <input type="date" id="dateDebut" formControlName="dateDebut">
+                    </div>
+                    <div *ngIf="nouvelleSeanceForm.get('dateDebut')!.invalid && (nouvelleSeanceForm.get('dateDebut')!.dirty || nouvelleSeanceForm.get('dateDebut')!.touched)">
+                        <app-form-message *ngIf="nouvelleSeanceForm.get('dateDebut')!.errors?.['required']" text="Veuillez choisir la date de début"></app-form-message>
+                    </div>
+                </div>
+                <div class="seance-field">
+                    <label for="dateFin">Date fin</label>
+                    <div class="seance-control">
+                        <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">calendar_today</mat-icon>
+                        <input type="date" id="dateFin" formControlName="dateFin">
+                    </div>
+                    <div *ngIf="nouvelleSeanceForm.get('dateFin')!.invalid && (nouvelleSeanceForm.get('dateFin')!.dirty || nouvelleSeanceForm.get('dateFin')!.touched)">
+                        <app-form-message *ngIf="nouvelleSeanceForm.get('dateFin')!.errors?.['required']" text="Veuillez choisir la date de fin"></app-form-message>
+                    </div>
+                </div>
+                <div class="seance-field">
+                    <label for="heureDebut">Heure de début</label>
+                    <div class="seance-control">
+                        <mat-icon class="seance-control__icon seance-control__icon--purple" aria-hidden="true">schedule</mat-icon>
+                        <input type="time" id="heureDebut" formControlName="heureDebut">
+                    </div>
+                    <div *ngIf="nouvelleSeanceForm.get('heureDebut')!.invalid && (nouvelleSeanceForm.get('heureDebut')!.dirty || nouvelleSeanceForm.get('heureDebut')!.touched)">
+                        <app-form-message *ngIf="nouvelleSeanceForm.get('heureDebut')!.errors?.['required']" text="Veuillez entrer l'heure de début"></app-form-message>
+                    </div>
+                </div>
+                <div class="seance-field">
+                    <label for="heureFin">Heure de fin</label>
+                    <div class="seance-control">
+                        <mat-icon class="seance-control__icon seance-control__icon--purple" aria-hidden="true">schedule</mat-icon>
+                        <input type="time" id="heureFin" formControlName="heureFin">
+                    </div>
+                    <div *ngIf="nouvelleSeanceForm.get('heureFin')!.invalid && (nouvelleSeanceForm.get('heureFin')!.dirty || nouvelleSeanceForm.get('heureFin')!.touched)">
+                        <app-form-message *ngIf="nouvelleSeanceForm.get('heureFin')!.errors?.['required']" text="Veuillez entrer l'heure de fin"></app-form-message>
+                    </div>
+                </div>
+                <div class="seance-field seance-field--wide">
+                    <label for="enseignant">Enseignant</label>
+                    <div class="seance-control seance-control--select">
+                        <mat-icon class="seance-control__icon seance-control__icon--purple" aria-hidden="true">person</mat-icon>
+                        <ng-select [items]="enseignants" bindValue="id" [loading]="enseignantsLoading"
+                            [searchFn]="customEnseignantSearchFn" formControlName="enseignant"
+                            placeholder="Choisir l'enseignant concerné">
+                            <ng-template ng-label-tmp let-item="item">
+                                <span class="seance-teacher">
+                                    <span class="seance-teacher__avatar">{{ (item.utilisateur?.nom || 'E').substring(0, 1) }}{{ (item.utilisateur?.prenoms || '').substring(0, 1) }}</span>
+                                    <span class="seance-teacher__copy"><strong>{{ item.utilisateur?.nom }} {{ item.utilisateur?.prenoms }}</strong><small>Enseignant</small></span>
+                                </span>
+                            </ng-template>
+                            <ng-template ng-option-tmp let-item="item">{{ item.utilisateur?.nom }} {{ item.utilisateur?.prenoms }}</ng-template>
+                        </ng-select>
+                    </div>
+                </div>
+                <div class="seance-field seance-field--wide">
+                    <label for="description">Description (facultative)</label>
+                    <div class="seance-control seance-control--textarea">
+                        <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">notes</mat-icon>
+                        <textarea rows="4" id="description" formControlName="description" placeholder="Ajouter une description"></textarea>
+                    </div>
                 </div>
             </div>
-            <div class="col-span-2">
-                <label for="jourSemaine" class="mb-2 block text-sm leading-6 text-gray-600">Jour de la semaine</label>
-                <select id="jourSemaine" formControlName="jourSemaine"
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-                    <option [value]="null">Sélectionner un jour</option>
-                    <option *ngFor="let j of joursSemaineList" [value]="j.value">{{ j.label }}</option>
-                </select>
-                <div *ngIf="nouvelleSeanceForm.get('jourSemaine')!.invalid && (nouvelleSeanceForm.get('jourSemaine')!.dirty || nouvelleSeanceForm.get('jourSemaine')!.touched)">
-                    <app-form-message *ngIf="nouvelleSeanceForm.get('jourSemaine')!.errors?.['required']"
-                        text="Veuillez choisir le jour"></app-form-message>
-                </div>
-            </div>
-            <div class="col-span-2">
-                <label for="salleNouvelle" class="mb-2 block text-sm leading-6 text-gray-600">Salle</label>
-                <select id="salleNouvelle" formControlName="salleDeClasseId"
-                    (change)="onSalleChange($any($event.target).value)"
-                    [disabled]="sallesLoading || sallesDisponibles.length === 0"
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6 disabled:bg-gray-100">
-                    <option value="">{{ sallesLoading ? 'Chargement des salles…' : (sallesDisponibles.length ? 'Choisir une salle' : 'Aucune salle disponible') }}</option>
-                    <option *ngFor="let salle of sallesDisponibles" [value]="salle.id">
-                        {{ salle.libelle }}{{ salle.code ? ' (' + salle.code + ')' : '' }}
-                    </option>
-                </select>
-                <p *ngIf="sallesError" class="mt-1 text-xs text-red-600">{{ sallesError }}</p>
-                <div *ngIf="nouvelleSeanceForm.get('salle')!.invalid && (nouvelleSeanceForm.get('salleDeClasseId')!.dirty || nouvelleSeanceForm.get('salleDeClasseId')!.touched)">
-                    <app-form-message *ngIf="nouvelleSeanceForm.get('salle')!.errors?.['required']"
-                        text="Veuillez choisir une salle"></app-form-message>
-                </div>
-            </div>
-            <div class="col-span-2">
-                <label for="classeNouvelle" class="mb-2 block text-sm leading-6 text-gray-600">Classe / groupe (filière — niveau)</label>
-                <select id="classeNouvelle" formControlName="classeGroupeId"
-                    [disabled]="classesLoading || classes.length === 0"
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6 disabled:bg-gray-100">
-                    <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Aucune classe (optionnel)' : 'Aucune classe disponible') }}</option>
-                    <option *ngFor="let classe of classes" [ngValue]="classe.id">
-                        {{ classe.libelle }}{{ classe.parcours?.titre ? ' — ' + classe.parcours?.titre : '' }}{{ classe.niveauEtude?.libelle ? ' — ' + classe.niveauEtude?.libelle : '' }}
-                    </option>
-                </select>
-                <p *ngIf="classesError" class="mt-1 text-xs text-red-600">{{ classesError }}</p>
-            </div>
-            <div class="col-span-2">
-                <label for="dateDebut" class="mb-2 block text-sm leading-6 text-gray-600">Date début</label>
-                <input type="date" id="dateDebut" formControlName="dateDebut"
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-                <div *ngIf="nouvelleSeanceForm.get('dateDebut')!.invalid && (nouvelleSeanceForm.get('dateDebut')!.dirty || nouvelleSeanceForm.get('dateDebut')!.touched)">
-                    <app-form-message *ngIf="nouvelleSeanceForm.get('dateDebut')!.errors?.['required']"
-                        text="Veuillez choisir la date de début"></app-form-message>
-                </div>
-            </div>
-            <div class="col-span-2">
-                <label for="dateFin" class="mb-2 block text-sm leading-6 text-gray-600">Date fin</label>
-                <input type="date" id="dateFin" formControlName="dateFin"
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-                <div *ngIf="nouvelleSeanceForm.get('dateFin')!.invalid && (nouvelleSeanceForm.get('dateFin')!.dirty || nouvelleSeanceForm.get('dateFin')!.touched)">
-                    <app-form-message *ngIf="nouvelleSeanceForm.get('dateFin')!.errors?.['required']"
-                        text="Veuillez choisir la date de fin"></app-form-message>
-                </div>
-            </div>
-            <div class="col-span-2">
-                <label for="heureDebut" class="mb-2 block text-sm leading-6 text-gray-600">Heure de début</label>
-                <input type="time" id="heureDebut" formControlName="heureDebut" placeholder="Saisir l'heure de début..."
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-                <div *ngIf="nouvelleSeanceForm.get('heureDebut')!.invalid && (nouvelleSeanceForm.get('heureDebut')!.dirty || nouvelleSeanceForm.get('heureDebut')!.touched)">
-                    <app-form-message *ngIf="nouvelleSeanceForm.get('heureDebut')!.errors?.['required']"
-                        text="Veuillez entrer l'heure de début"></app-form-message>
-                </div>
-            </div>
-            <div class="col-span-2">
-                <label for="heureFin" class="mb-2 block text-sm leading-6 text-gray-600">Heure de fin</label>
-                <input type="time" id="heureFin" formControlName="heureFin" placeholder="Saisir l'heure de fin..."
-                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-                <div *ngIf="nouvelleSeanceForm.get('heureFin')!.invalid && (nouvelleSeanceForm.get('heureFin')!.dirty || nouvelleSeanceForm.get('heureFin')!.touched)">
-                    <app-form-message *ngIf="nouvelleSeanceForm.get('heureFin')!.errors?.['required']"
-                        text="Veuillez entrer l'heure de fin"></app-form-message>
-                </div>
-            </div>
-            <div class="col-span-full">
-                <label for="enseignant" class="mb-2 block text-sm leading-6 text-gray-600">Enseignant</label>
-                <ng-select
-                    [items]="enseignants"
-                    bindValue="id"
-                    [loading]="enseignantsLoading"
-                    [searchFn]="customEnseignantSearchFn"
-                    formControlName="enseignant"
-                    placeholder="Choisir l'enseignant concerné"
-                    class="block w-full rounded-md text-gray-900 placeholder:text-gray-400 sm:text-sm sm:leading-6">
-                    <ng-template ng-label-tmp let-item="item">
-                        {{ item.utilisateur?.nom + ' ' + item.utilisateur?.prenoms }}
-                    </ng-template>
-                    <ng-template ng-option-tmp let-item="item">
-                        {{ item.utilisateur?.nom + ' ' + item.utilisateur?.prenoms }}
-                    </ng-template>
-                </ng-select>
-            </div>
-            <div class="col-span-full">
-                <label for="description" class="mb-2 block text-sm leading-6 text-gray-600">Description (facultative)</label>
-                <textarea rows="5" id="description" formControlName="description"
-                placeholder="Saisir la description ici..."
-                class="w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6"></textarea>
-            </div>
-        </div>
-    </form>
-    <div class="flex items-center justify-between py-3">
-        <app-custom-button (click)="closeNouvelleSeanceModal()" text="Annuler" color="gray" [outlined]="true"></app-custom-button>
-        <app-custom-button (click)="verifierConflitsAvantCreation()" text="Enregistrer"></app-custom-button>
-    </div>
+        </form>
+        <footer class="seance-form-actions">
+            <app-custom-button (click)="closeNouvelleSeanceModal()" text="Annuler" color="gray" [outlined]="true"></app-custom-button>
+            <app-custom-button (click)="verifierConflitsAvantCreation()" [text]="creationSemaineLoading ? 'Création en cours…' : 'Enregistrer'"></app-custom-button>
+        </footer>
+    </section>
 </app-custom-modal>
 
 <app-custom-modal title="Modifier la séance" subtitle="Editer les informations de cette séance hebdomadaire" (onCloseModal)="closeModificationSeanceModal()" [center]="true" [showModal]="showModificationSeanceModal">
@@ -438,21 +450,17 @@
                 </div>
             </div>
             <div class="col-span-2">
-                <label for="salleModification" class="mb-2 block text-sm leading-6 text-gray-600">Salle</label>
+                <label for="salleModification" class="mb-2 block text-sm leading-6 text-gray-600">Salle (facultative)</label>
                 <select id="salleModification" formControlName="salleDeClasseId"
                     (change)="onSalleChange($any($event.target).value, true)"
                     [disabled]="sallesLoading || sallesDisponibles.length === 0"
                     class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6 disabled:bg-gray-100">
-                    <option value="">{{ sallesLoading ? 'Chargement des salles…' : (sallesDisponibles.length ? 'Choisir une salle' : 'Aucune salle disponible') }}</option>
+                    <option value="">{{ sallesLoading ? 'Chargement des salles…' : (sallesDisponibles.length ? 'Aucune salle (facultatif)' : 'Aucune salle disponible — facultatif') }}</option>
                     <option *ngFor="let salle of sallesDisponibles" [value]="salle.id">
                         {{ salle.libelle }}{{ salle.code ? ' (' + salle.code + ')' : '' }}
                     </option>
                 </select>
                 <p *ngIf="sallesError" class="mt-1 text-xs text-red-600">{{ sallesError }}</p>
-                <div *ngIf="modificationSeanceForm.get('salle')!.invalid && (modificationSeanceForm.get('salleDeClasseId')!.dirty || modificationSeanceForm.get('salleDeClasseId')!.touched)">
-                    <app-form-message *ngIf="modificationSeanceForm.get('salle')!.errors?.['required']"
-                        text="Veuillez choisir une salle"></app-form-message>
-                </div>
             </div>
             <div class="col-span-2">
                 <label for="classeModification" class="mb-2 block text-sm leading-6 text-gray-600">Classe / groupe (filière — niveau)</label>

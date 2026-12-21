@@ -121,7 +121,7 @@ const validerJustificatifBordereau = async (req: Request, res: Response, next: e
         res.status(422).json({
             success: false,
             code: "BORDEREAU_DOCUMENT_NON_RECONNU",
-            message: "Le fichier ne semble pas être un bordereau bancaire conforme au modèle attendu.",
+            message: "Le bordereau n’a pas pu être reconnu.",
             errors: resultat.motifs,
         });
     } catch (error) {
@@ -129,15 +129,19 @@ const validerJustificatifBordereau = async (req: Request, res: Response, next: e
             console.error("[BORDEREAU][OCR] Échec du nettoyage du fichier après erreur:", cleanupError);
         });
         if (error instanceof OcrBordereauIndisponibleError) {
-            res.status(503).json({ success: false, message: error.message });
+            res.status(503).json({
+                success: false,
+                code: "OCR_DEPENDANCE_INDISPONIBLE",
+                message: error.message,
+            });
             return;
         }
         console.error("[BORDEREAU][OCR] Échec de lecture du justificatif:", error);
         res.status(422).json({
             success: false,
             code: "BORDEREAU_DOCUMENT_ILLISIBLE",
-            message: "Le justificatif n’a pas pu être lu. Envoyez une photo nette ou un PDF lisible du bordereau.",
-            errors: ["Le document est illisible ou son format ne peut pas être contrôlé."],
+            message: "La lecture automatique du justificatif a échoué.",
+            errors: ["Vérifiez que le reçu complet est net, bien éclairé et non rogné, puis réessayez avec une image ou un PDF lisible."],
         });
     }
 };

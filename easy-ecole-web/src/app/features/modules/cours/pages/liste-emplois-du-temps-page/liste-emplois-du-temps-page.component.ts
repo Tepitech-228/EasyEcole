@@ -22,10 +22,36 @@ import { SalleDeClasseService } from 'src/app/data/modules/inscription/services/
 import { BaseComponentClass } from 'src/app/core/base-component-class';
 import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 import { saveAs } from 'file-saver';
+import { from, Observable, of } from 'rxjs';
+import { catchError, concatMap, map, toArray } from 'rxjs/operators';
 
 const COULEURS_PALETTE = [
   '#2563eb', '#ca8a04',
 ];
+
+const OPTION_JOURS_OUVRABLES = 'LUNDI_VENDREDI';
+const JOURS_OUVRABLES: JoursSemaine[] = [
+  JoursSemaine.LUNDI,
+  JoursSemaine.MARDI,
+  JoursSemaine.MERCREDI,
+  JoursSemaine.JEUDI,
+  JoursSemaine.VENDREDI,
+];
+const JOURS_SEMAINE_OPTIONS = [
+  { value: JoursSemaine.LUNDI, label: 'Lundi' },
+  { value: JoursSemaine.MARDI, label: 'Mardi' },
+  { value: JoursSemaine.MERCREDI, label: 'Mercredi' },
+  { value: JoursSemaine.JEUDI, label: 'Jeudi' },
+  { value: JoursSemaine.VENDREDI, label: 'Vendredi' },
+  { value: JoursSemaine.SAMEDI, label: 'Samedi' },
+];
+
+interface ResultatCreationJour {
+  jourSemaine: JoursSemaine;
+  statut: 'cree' | 'conflit' | 'erreur';
+  conflits?: ConflitSeance[];
+  message?: string;
+}
 
 @Component({
   selector: 'app-liste-emplois-du-temps-page',
@@ -37,6 +63,8 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   alreadyExists: boolean = false
   error: boolean = false
   apiErrorMessage: string = ''
+  creationSemaineLoading: boolean = false
+  readonly optionJoursOuvrables = OPTION_JOURS_OUVRABLES
 
   calendarOptions?: CalendarOptions
   @ViewChild('calendar') calendarComponent!: FullCalendarComponent;
@@ -93,23 +121,20 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   showImportPreview: boolean = false
   importCandidates: any[] = []
   importLoading: boolean = false
-  showImportResult: boolean = false
-  importResultMessage: string = ''
-  importResultType: 'success' | 'warning' | 'error' = 'success'
+  showActionResult: boolean = false
+  actionResultMessage: string = ''
+  actionResultType: 'success' | 'warning' | 'error' = 'success'
 
-  joursSemaineList = [
-    { value: JoursSemaine.LUNDI, label: 'Lundi' },
-    { value: JoursSemaine.MARDI, label: 'Mardi' },
-    { value: JoursSemaine.MERCREDI, label: 'Mercredi' },
-    { value: JoursSemaine.JEUDI, label: 'Jeudi' },
-    { value: JoursSemaine.VENDREDI, label: 'Vendredi' },
-    { value: JoursSemaine.SAMEDI, label: 'Samedi' },
+  joursSemaineList = JOURS_SEMAINE_OPTIONS
+  joursSemaineCreationList = [
+    ...JOURS_SEMAINE_OPTIONS,
+    { value: OPTION_JOURS_OUVRABLES, label: 'Du lundi au vendredi — mêmes horaires' },
   ]
 
   nouvelleSeanceForm: FormGroup = new FormGroup({
     titre: new FormControl(null, [Validators.required]),
     jourSemaine: new FormControl(null, [Validators.required]),
-    salle: new FormControl(null, [Validators.required]),
+    salle: new FormControl(null),
     salleDeClasseId: new FormControl(null),
     classeGroupeId: new FormControl(null),
     dateDebut: new FormControl(null, [Validators.required]),
@@ -125,7 +150,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   modificationSeanceForm: FormGroup = new FormGroup({
     titre: new FormControl(null, [Validators.required]),
     jourSemaine: new FormControl(null, [Validators.required]),
-    salle: new FormControl(null, [Validators.required]),
+    salle: new FormControl(null),
     salleDeClasseId: new FormControl(null),
     classeGroupeId: new FormControl(null),
     dateDebut: new FormControl(null, [Validators.required]),
@@ -647,7 +672,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   onSalleChange(salleId: string | null, modification: boolean = false): void {
     const form = modification ? this.modificationSeanceForm : this.nouvelleSeanceForm
     const salle = this.sallesDisponibles.find(item => String(item.id) === String(salleId))
-    form.get('salle')!.setValue(salle?.libelle || '')
+    form.get('salle')!.setValue(salle?.libelle || null)
   }
 
   private synchroniserSalleModification(): void {
@@ -681,7 +706,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return {
       titre: form.get('titre')!.value,
       jourSemaine: form.get('jourSemaine')!.value,
-      salle: form.get('salle')!.value,
+      salle: form.get('salle')!.value || null,
       salleDeClasseId: form.get('salleDeClasseId')!.value || null,
       etablissementId: this.siteCiblePlanningId,
       classeGroupeId: form.get('classeGroupeId')!.value || null,
@@ -696,12 +721,18 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   }
 
   verifierConflitsAvantCreation(): void {
+    if (this.creationSemaineLoading) return
     this.nouvelleSeanceForm.markAllAsTouched()
     if (!this.nouvelleSeanceForm.valid) return
     this.conflits = []
     this.showConflits = false
     this.forceSave = false
     const data = this.collectFormData(this.nouvelleSeanceForm)
+
+    if (data.jourSemaine === OPTION_JOURS_OUVRABLES) {
+      this.creerSeancesJoursOuvrables(data)
+      return
+    }
 
     this.seanceService.checkConflits(data).subscribe({
       next: (conflits) => {
@@ -717,6 +748,83 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
         this.ajouterSeance()
       }
     })
+  }
+
+  private creerSeancesJoursOuvrables(data: any): void {
+    this.creationSemaineLoading = true
+    from(JOURS_OUVRABLES).pipe(
+      concatMap((jourSemaine) => this.verifierEtCreerJour(data, jourSemaine)),
+      toArray(),
+    ).subscribe({
+      next: (resultats) => {
+        this.creationSemaineLoading = false
+        const crees = resultats.filter((resultat) => resultat.statut === 'cree')
+        const problemes = resultats.filter((resultat) => resultat.statut !== 'cree')
+        const message = [
+          `${crees.length} séance(s) créée(s) sur ${JOURS_OUVRABLES.length}.`,
+          ...problemes.map((resultat) => {
+            const jour = this.joursSemaineList.find((option) => option.value === resultat.jourSemaine)?.label || resultat.jourSemaine
+            if (resultat.statut === 'conflit') {
+              const details = resultat.conflits?.map((conflit) => conflit.message).join(' ; ')
+              return `Conflit ${jour}${details ? ` : ${details}` : '.'}`
+            }
+            return `${jour} : ${resultat.message || 'la séance n’a pas pu être vérifiée ou créée.'}`
+          }),
+        ].join(' ')
+
+        if (crees.length > 0) {
+          this.loadPlanning(this.currentWeekStart, this.currentWeekEnd)
+        }
+        this.closeNouvelleSeanceModal()
+        this.afficherResultat(
+          problemes.length === 0 ? 'success' : 'warning',
+          message,
+        )
+      },
+      error: (error) => {
+        this.creationSemaineLoading = false
+        this.apiErrorMessage = error?.error?.message || 'La programmation du lundi au vendredi n’a pas pu être terminée.'
+      },
+    })
+  }
+
+  private verifierEtCreerJour(data: any, jourSemaine: JoursSemaine): Observable<ResultatCreationJour> {
+    const donneesJour = { ...data, jourSemaine }
+    return this.seanceService.checkConflits(donneesJour).pipe(
+      concatMap((conflits) => {
+        if (conflits.length > 0) {
+          return of<ResultatCreationJour>({ jourSemaine, statut: 'conflit', conflits })
+        }
+
+        const seance = new Seance()
+        seance.titre = donneesJour.titre
+        seance.jourSemaine = jourSemaine
+        seance.salle = donneesJour.salle
+        seance.salleDeClasseId = donneesJour.salleDeClasseId
+        seance.classeGroupeId = donneesJour.classeGroupeId
+        seance.dateDebut = donneesJour.dateDebut
+        seance.dateFin = donneesJour.dateFin
+        seance.heureDebut = donneesJour.heureDebut
+        seance.heureFin = donneesJour.heureFin
+        seance.description = donneesJour.description
+        seance.coursId = donneesJour.coursId
+        seance.enseignantId = donneesJour.enseignantId
+
+        return this.seanceService.create(seance).pipe(
+          map((): ResultatCreationJour => ({ jourSemaine, statut: 'cree' })),
+          catchError((error) => of<ResultatCreationJour>(
+            error.status === 409
+              ? { jourSemaine, statut: 'conflit', conflits: error.error?.conflits || [] }
+              : { jourSemaine, statut: 'erreur', message: error.error?.message || error.message || 'erreur lors de la création.' },
+          )),
+        )
+      }),
+      catchError((error) => of<ResultatCreationJour>({
+        jourSemaine,
+        statut: 'erreur',
+        message: `vérification impossible : ${error.error?.message || error.message || 'erreur technique.'}`,
+      })),
+    )
   }
 
   verifierConflitsAvantModification(): void {
@@ -1038,7 +1146,10 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       dayRows.forEach((row) => {
         html += '<tr>'
         html += `<td>${this.escapeXml(row.debut)}</td><td>${this.escapeXml(row.fin)}</td>`
-        html += `<td>${this.escapeXml(row.cours)}</td><td>${this.escapeXml(row.enseignant)}</td><td>${this.escapeXml(row.salle)}</td>`
+        const coursAvecDescription = row.description && row.description !== row.cours
+          ? `${row.cours} (${row.description})`
+          : row.cours
+        html += `<td>${this.escapeXml(coursAvecDescription)}</td><td>${this.escapeXml(row.enseignant)}</td><td>${this.escapeXml(row.salle)}</td>`
         html += '</tr>'
       })
       html += '</table>'
@@ -1100,13 +1211,13 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       } else if (nom.endsWith('.xls') || nom.endsWith('.xml')) {
         rows = this.parseXmlExcel(text)
       } else {
-        this.afficherResultatImport('error', 'Format non supporté. Utilisez un fichier .csv ou le modèle .xls téléchargé.')
+        this.afficherResultat('error', 'Format non supporté. Utilisez un fichier .csv ou le modèle .xls téléchargé.')
         input.value = ''
         return
       }
       const candidates = this.buildImportCandidates(rows)
       if (!candidates.length) {
-        this.afficherResultatImport('error', 'Aucune séance reconnue dans le fichier. Vérifiez que les colonnes correspondent au modèle.')
+        this.afficherResultat('error', 'Aucune séance reconnue dans le fichier. Vérifiez que les colonnes correspondent au modèle.')
         input.value = ''
         return
       }
@@ -1296,7 +1407,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
         const message = echec === 0
           ? `${ok} séance(s) importée(s) avec succès.`
           : `${ok} séance(s) importée(s), ${echec} en échec (conflit ou erreur).`
-        this.afficherResultatImport(echec === 0 ? 'success' : 'warning', message)
+        this.afficherResultat(echec === 0 ? 'success' : 'warning', message)
         return
       }
       const c = queue.shift()
@@ -1329,11 +1440,11 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     this.importLoading = false
   }
 
-  private afficherResultatImport(type: 'success' | 'warning' | 'error', message: string): void {
-    this.importResultType = type
-    this.importResultMessage = message
-    this.showImportResult = true
-    setTimeout(() => { this.showImportResult = false }, 8000)
+  private afficherResultat(type: 'success' | 'warning' | 'error', message: string): void {
+    this.actionResultType = type
+    this.actionResultMessage = message
+    this.showActionResult = true
+    setTimeout(() => { this.showActionResult = false }, 8000)
   }
 
   // Modals

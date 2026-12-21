@@ -25,6 +25,11 @@ function estAdministration(user: EvaluationPolicyUser): boolean {
     return user.role === RolesUtilisateur.ADMIN || user.role === RolesUtilisateur.INSTITUTION;
 }
 
+function peutCreerPvSecretariat(user: EvaluationPolicyUser): boolean {
+    return user.role === RolesUtilisateur.SECRETAIRE
+        || user.role === RolesUtilisateur.SUPERVISEUR_GENERAL;
+}
+
 function estEnseignantConcerne(user: EvaluationPolicyUser, context: EvaluationPolicyContext): boolean {
     if (user.role !== RolesUtilisateur.ENSEIGNANT || user.enseignantId == null) return false;
     return Number(context.coursEnseignantId) === Number(user.enseignantId)
@@ -47,7 +52,7 @@ export function canOnEvaluation(
 
     switch (action) {
         case EvaluationAction.CREER:
-            return estAdministration(user)
+            return peutCreerPvSecretariat(user)
                 || (
                     estEnseignantConcerne(user, evaluation)
                     && String(evaluation.categorie || '').toLowerCase() === 'devoir'

@@ -11,6 +11,7 @@ export class NoteEvaluation extends Model<InferAttributes<NoteEvaluation>, Infer
   declare verrouillee: CreationOptional<boolean>
   declare motifVerrouillage: CreationOptional<string | null>
   declare verrouilleePar: CreationOptional<number | null>
+  declare statutSpecial: CreationOptional<'ABSENT' | 'DISPENSE' | 'DEFAILLANT' | null>
 
   declare listeNoteEvaluationId: ForeignKey<ListeNoteEvaluation['id']>
   declare listeNoteEvaluation?: NonAttribute<ListeNoteEvaluation>
@@ -53,6 +54,11 @@ NoteEvaluation.init({
   verrouilleePar: {
     type: DataTypes.INTEGER.UNSIGNED,
     allowNull: true
+  },
+  statutSpecial: {
+    type: DataTypes.ENUM('ABSENT', 'DISPENSE', 'DEFAILLANT'),
+    allowNull: true,
+    defaultValue: null
   },
   createdAt: DataTypes.DATE,
   updatedAt: DataTypes.DATE,

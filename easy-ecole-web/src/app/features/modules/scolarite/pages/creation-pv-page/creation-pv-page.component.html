@@ -1,0 +1,102 @@
+<div class="creation-pv-page">
+  <header class="creation-pv-header">
+    <div>
+      <p>POLE SECRETARIAT</p>
+      <h1>Création des PV</h1>
+    </div>
+  </header>
+
+  <main class="creation-pv-content">
+    <section class="creation-card">
+      <div class="creation-card-head">
+        <h2>Créer un PV</h2>
+        <label class="lot-toggle">
+          <input type="checkbox" [(ngModel)]="modeLot">
+          Création en lot
+        </label>
+      </div>
+
+      <div class="form-grid">
+        <label>Année académique
+          <select [(ngModel)]="anneeId" (ngModelChange)="verifierDoublon()">
+            <option [ngValue]="null">Sélectionner</option>
+            <option *ngFor="let annee of annees" [ngValue]="annee.id">{{ annee.libelle }}</option>
+          </select>
+        </label>
+        <label>Semestre
+          <select [(ngModel)]="semestre" (ngModelChange)="onClasseChange(); verifierDoublon()">
+            <option value="semestre1">Semestre 1</option>
+            <option value="semestre2">Semestre 2</option>
+            <option value="semestre3">Semestre 3</option>
+            <option value="semestre4">Semestre 4</option>
+            <option value="semestre5">Semestre 5</option>
+            <option value="semestre6">Semestre 6</option>
+          </select>
+        </label>
+        <label>Classe
+          <select [(ngModel)]="classeId" (ngModelChange)="onClasseChange(); verifierDoublon()">
+            <option [ngValue]="null">Sélectionner</option>
+            <option *ngFor="let classe of classes" [ngValue]="classe.id">{{ classe.libelle }}</option>
+          </select>
+        </label>
+        <label *ngIf="!modeLot">Matière
+          <select [(ngModel)]="matiereId" (ngModelChange)="onMatiereChange(); verifierDoublon()">
+            <option [ngValue]="null">Sélectionner</option>
+            <option *ngFor="let matiere of matieres" [ngValue]="matiere.id">{{ matiere.intitule || matiere.code }}</option>
+          </select>
+        </label>
+        <label *ngIf="!modeLot">ECUE
+          <select [(ngModel)]="ecueId" (ngModelChange)="verifierDoublon()">
+            <option [ngValue]="null">Sélectionner</option>
+            <option *ngFor="let ecue of ecues" [ngValue]="ecue.id">{{ ecue.intitule || ecue.code }}</option>
+          </select>
+        </label>
+        <label>Type de PV
+          <select [(ngModel)]="typeId" (ngModelChange)="verifierDoublon()">
+            <option [ngValue]="null">Sélectionner</option>
+            <option *ngFor="let type of types" [ngValue]="type.id">
+              {{ type.categorie === 'examen' ? 'EXAMEN' : 'DEVOIR' }}
+            </option>
+          </select>
+        </label>
+      </div>
+
+      <div *ngIf="verification" class="duplicate-message" [class.exists]="verification.existe">
+        <span class="material-symbols-outlined">{{ verification.existe ? 'warning' : 'check_circle' }}</span>
+        <span>{{ verification.message }}</span>
+        <a *ngIf="verification.pvId" [routerLink]="['/pole-evaluations/pv']">Voir le PV existant</a>
+      </div>
+
+      <div *ngIf="rapport" class="lot-report">
+        <strong>Rapport de création en lot</strong>
+        <span>{{ rapport.crees }} créé(s)</span>
+        <span>{{ rapport.dejaExistants }} déjà existant(s)</span>
+      </div>
+
+      <button class="create-button" [disabled]="loading || verification?.existe" (click)="creer()">
+        <span class="material-symbols-outlined">add_circle</span>
+        {{ modeLot ? 'Créer pour toutes les matières' : 'Créer le PV' }}
+      </button>
+    </section>
+
+    <section class="pv-list-card">
+      <h2>PV créés</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Matière</th><th>Classe</th><th>Type</th><th>Date</th><th>Statut</th></tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of pv">
+              <td>{{ item.cours?.intitule || item.cours?.code || 'Matière' }}</td>
+              <td>{{ item.cours?.classe?.libelle || '—' }}</td>
+              <td>{{ item.typeNoteEvaluation?.categorie === 'examen' ? 'EXAMEN' : 'DEVOIR' }}</td>
+              <td>{{ formatDate(item.date) }}</td>
+              <td>{{ item.statutGestion || 'brouillon' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>

@@ -22,10 +22,11 @@ export class BulletinService {
    * @param semestre     clé du semestre ('semestre1'...) ou null/'' pour tous les semestres
    * @param salleId      optionnel : restreint la génération aux étudiants d'une salle
    */
-  generer(classeId: number, semestre: string | null, anneeAcademiqueId: number, salleId?: string | null): Observable<any[]> {
+  generer(classeId: number, semestre: string | null, anneeAcademiqueId: number, salleId?: string | null, typeReleve?: 'PROVISOIRE' | 'OFFICIEL'): Observable<any[]> {
     const body: Record<string, unknown> = { classeId, anneeAcademiqueId };
     if (semestre) body.semestre = semestre;
     if (salleId) body.salleId = salleId;
+    if (typeReleve) body.typeReleve = typeReleve;
     return this.http.post<any[]>(`${this.apiUrl}/generer`, body);
   }
 

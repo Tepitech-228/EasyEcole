@@ -54,6 +54,7 @@ const upload = multer({ storage: storage, fileFilter: (req, file, callback) => {
 router
     .get('/', ListeNoteEvaluationController.getAllListesNoteEvaluation)
     .get('/pv-summary', ListeNoteEvaluationController.getPvSummary)
+    .get('/verifier-doublon', ListeNoteEvaluationController.verifierDoublonPv)
     .get('/suivi', [AuthSuperviseurGeneral], ListeNoteEvaluationController.getSuivi)
 
 /**
@@ -88,7 +89,16 @@ router
  *         description: Liste de notes créée
  */
     .post('/', ListeNoteEvaluationController.createListeNoteEvaluation)
+    .post('/creation-lot', ListeNoteEvaluationController.creerPvEnLot)
     .post('/:id/publier', ListeNoteEvaluationController.publier)
+    .post('/:id/envoyer', ListeNoteEvaluationController.envoyer)
+    .post('/:id/valider', ListeNoteEvaluationController.valider)
+    .post('/:id/retourner', ListeNoteEvaluationController.retourner)
+    .post('/:id/archiver', ListeNoteEvaluationController.archiver)
+    .get('/corrections', ListeNoteEvaluationController.getCorrections)
+    .post('/corrections', ListeNoteEvaluationController.demanderCorrection)
+    .post('/corrections/:id/valider', ListeNoteEvaluationController.approuverCorrection)
+    .post('/corrections/:id/executer', ListeNoteEvaluationController.executerCorrection)
     .post('/:id/bloquer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.bloquerSaisie)
     .post('/:id/debloquer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.debloquerSaisie)
     .post('/:id/cloturer', [AuthSuperviseurGeneral], ListeNoteEvaluationController.cloturerDefinitivement)
