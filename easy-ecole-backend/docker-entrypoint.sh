@@ -136,6 +136,17 @@ if [ "$(id -u)" = "0" ]; then
 
   PERM_ERRORS=""
   for d in $MOUNT_DIRS; do
+    case "$d" in
+      /app/backups|/app/documents)
+        # Partages CIFS : les droits viennent des options de montage,
+        # chown/chmod sont sans effet et le find recursif en SMB
+        # bloque le demarrage pendant des dizaines de minutes.
+        if ! can_write_as_node "$d"; then
+          PERM_ERRORS="$PERM_ERRORS $d"
+        fi
+        continue
+        ;;
+    esac
     OFFENDERS="$(find "$d" ! -user 1000 -print -quit 2>/dev/null)"
     FIND_RC=$?
     if [ -n "$OFFENDERS" ] || [ "$FIND_RC" -ne 0 ]; then
