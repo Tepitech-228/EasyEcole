@@ -1,4 +1,5 @@
 import { Enseignant } from "../../auth/models/Enseignant.model";
+import { Classe } from "./Classe.model";
 import { Cours } from "./Cours.model";
 import { SalleDeClasse } from "./SalleDeClasse.model";
 
@@ -36,6 +37,7 @@ export interface PlanningEvent {
   salleDeClasseId?: string
   salleDeClasse?: SalleDeClasse
   classeGroupeId?: string | null
+  classeGroupe?: Classe
   description?: string
   coursId?: string
   cours?: Cours

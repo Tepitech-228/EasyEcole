@@ -6,6 +6,7 @@ import { JoursSemaine } from "../../../core/enums/JoursSemaine";
 import { EtatsDePresence } from "../../../core/enums/EtatsDePresence";
 import { Seance } from "../models/Seance";
 import { Cours } from "../models/Cours";
+import { Classe } from "../models/Classe";
 import { Enseignant } from "../../auth/models/Enseignant";
 import { SalleDeClasse } from "../models/SalleDeClasse";
 import { CursusApprenant } from "../models/CursusApprenant";
@@ -56,7 +57,10 @@ export default class SeanceController {
     private static baseIncludes() {
         return [
             { association: Seance.associations.etablissement },
-            { association: Seance.associations.cours, include: [Cours.associations.etablissement] },
+            {
+                association: Seance.associations.cours,
+                include: [Cours.associations.etablissement, { association: Cours.associations.classe, required: false }]
+            },
             { association: Seance.associations.enseignant, include: [Enseignant.associations.utilisateur] },
             { association: Seance.associations.salleDeClasse, required: false },
             { association: Seance.associations.creneau, required: false },
@@ -375,6 +379,35 @@ export default class SeanceController {
         return affectation ? null : "L'enseignant n'est pas affecté au site sélectionné.";
     }
 
+    private static async resoudreClasseGroupeId(
+        coursId: number | string | undefined,
+        classeGroupeId?: number | string | null
+    ): Promise<number | null> {
+        if (classeGroupeId) {
+            const id = Number(classeGroupeId);
+            return Number.isSafeInteger(id) && id > 0 ? id : null;
+        }
+        if (!coursId) return null;
+        const cours = await Cours.findByPk(coursId, { attributes: ["id", "classeId"] });
+        const id = Number(cours?.classeId);
+        return Number.isSafeInteger(id) && id > 0 ? id : null;
+    }
+
+    private static async verifierClasseGroupeSite(
+        classeGroupeId: number | null,
+        etablissementId: number
+    ): Promise<string | null> {
+        if (!classeGroupeId) return "Une classe doit être associée à chaque séance.";
+        const classe = await Classe.findOne({
+            where: {
+                id: classeGroupeId,
+                [Op.or]: [{ etablissementId }, { etablissementId: null }],
+            },
+            attributes: ["id"],
+        });
+        return classe ? null : "La classe sélectionnée n'est pas accessible sur le site actif.";
+    }
+
     static async getAllSeances(req: Request, res: Response): Promise<Response> {
         let options: FindOptions<InferAttributes<Seance>> = { include: SeanceController.baseIncludes() }
 
@@ -599,8 +632,8 @@ export default class SeanceController {
                             regime: seance.regime,
                             creneauId: seance.creneauId,
                             creneau: seance.creneau,
-                            classeGroupeId: seance.classeGroupeId,
-                            classeGroupe: seance.classeGroupe,
+                            classeGroupeId: seance.classeGroupeId ?? (seance as any).cours?.classeId ?? null,
+                            classeGroupe: seance.classeGroupe ?? (seance as any).cours?.classe ?? null,
                             niveauEtudeId: seance.niveauEtudeId,
                             niveauEtude: seance.niveauEtude,
                             parcoursId: seance.parcoursId,
@@ -1051,7 +1084,18 @@ export default class SeanceController {
         );
         if (erreurSite) return res.status(400).json({ success: false, message: erreurSite });
 
-        const conflits = await SeanceController.verifierConflits({ ...req.body, etablissementId });
+        const classeGroupeId = await SeanceController.resoudreClasseGroupeId(
+            req.body.coursId,
+            req.body.classeGroupeId
+        );
+        const erreurClasse = await SeanceController.verifierClasseGroupeSite(classeGroupeId, etablissementId);
+        if (erreurClasse) return res.status(400).json({ success: false, message: erreurClasse });
+
+        const conflits = await SeanceController.verifierConflits({
+            ...req.body,
+            etablissementId,
+            classeGroupeId,
+        });
         if (conflits.length > 0) {
             return res.status(409).json({
                 success: false,
@@ -1077,7 +1121,7 @@ export default class SeanceController {
         // Nouveaux champs de la planification
         seance.regime = req.body.regime ?? null
         seance.creneauId = req.body.creneauId ?? null
-        seance.classeGroupeId = req.body.classeGroupeId ?? null
+        seance.classeGroupeId = classeGroupeId
         seance.niveauEtudeId = req.body.niveauEtudeId ?? null
         seance.parcoursId = req.body.parcoursId ?? null
         seance.anneeAcademiqueId = req.body.anneeAcademiqueId ?? null
@@ -1109,8 +1153,18 @@ export default class SeanceController {
             );
             if (erreurSite) return res.status(400).json({ success: false, message: erreurSite });
 
+            const coursId = req.body.coursId ?? seance.coursId;
+            const coursChange = req.body.coursId !== undefined
+                && String(req.body.coursId) !== String(seance.coursId);
+            const classeGroupeId = await SeanceController.resoudreClasseGroupeId(
+                coursId,
+                req.body.classeGroupeId || (coursChange ? null : seance.classeGroupeId)
+            );
+            const erreurClasse = await SeanceController.verifierClasseGroupeSite(classeGroupeId, etablissementId);
+            if (erreurClasse) return res.status(400).json({ success: false, message: erreurClasse });
+
             const conflits = await SeanceController.verifierConflits(
-                { ...req.body, etablissementId },
+                { ...req.body, etablissementId, classeGroupeId },
                 req.params.id
             );
             if (conflits.length > 0) {
@@ -1136,7 +1190,7 @@ export default class SeanceController {
                 // Nouveaux champs de la planification
                 regime: req.body.regime ?? seance.regime,
                 creneauId: req.body.creneauId ?? seance.creneauId,
-                classeGroupeId: req.body.classeGroupeId ?? seance.classeGroupeId,
+                classeGroupeId,
                 niveauEtudeId: req.body.niveauEtudeId ?? seance.niveauEtudeId,
                 parcoursId: req.body.parcoursId ?? seance.parcoursId,
                 anneeAcademiqueId: req.body.anneeAcademiqueId ?? seance.anneeAcademiqueId,

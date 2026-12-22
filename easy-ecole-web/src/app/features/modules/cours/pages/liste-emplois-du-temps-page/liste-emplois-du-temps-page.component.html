@@ -12,16 +12,16 @@
     </div>
     <div class="flex flex-wrap items-center gap-3">
         <button (click)="exporterExcel()" [disabled]="!planningEvents.length"
-            [title]="planningEvents.length ? 'Exporter la semaine affichée au format Excel' : 'Aucune séance à exporter pour cette semaine'"
+            [title]="planningEvents.length ? 'Exporter la semaine affichée, avec une feuille par classe' : 'Aucune séance à exporter pour cette semaine'"
             class="inline-flex items-center flex-shrink-0 px-3.5 py-2 text-sm font-semibold text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:hover:bg-green-600 rounded-lg transition-colors border-0 cursor-pointer disabled:cursor-not-allowed">
             <svg class="-ml-1 mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-            Exporter Excel
+            Exporter Excel par classe
         </button>
         <button (click)="exporterWord()" [disabled]="!planningEvents.length"
-            [title]="planningEvents.length ? 'Exporter la semaine affichée au format Word' : 'Aucune séance à exporter pour cette semaine'"
+            [title]="planningEvents.length ? 'Exporter la semaine affichée, avec une page par classe' : 'Aucune séance à exporter pour cette semaine'"
             class="inline-flex items-center flex-shrink-0 px-3.5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:hover:bg-blue-600 rounded-lg transition-colors border-0 cursor-pointer disabled:cursor-not-allowed">
             <svg class="-ml-1 mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            Exporter Word
+            Exporter Word par classe
         </button>
         <button (click)="telechargerModele()" title="Télécharger un modèle d'emploi du temps vide à remplir"
             class="inline-flex items-center flex-shrink-0 px-3.5 py-2 text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 ring-1 ring-inset ring-gray-300 rounded-lg transition-colors border-0 cursor-pointer">
@@ -90,40 +90,74 @@
 </div>
 
 <!-- Filters -->
-<div class="w-full flex flex-wrap items-center gap-4 mb-6">
-    <div class="grid grid-cols-8 w-full gap-x-2 gap-y-4">
-        <div class="block col-span-2 flex justify-start gap-x-4">
+<div class="w-full mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex justify-start gap-x-4">
             <app-custom-button (click)="prevDate()" text="Précédent"></app-custom-button>
             <app-custom-button (click)="nextDate()" text="Suivant"></app-custom-button>
         </div>
-        <div *ngIf="peutGererPlanning || rolesValue.isSurveillant || rolesValue.isEnseignant" class="block col-span-4 flex justify-center items-center gap-4">
-            <select [(ngModel)]="filterSiteId" (ngModelChange)="onPlanningSiteChange($event)"
-                class="block w-full max-w-[200px] rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+        <label for="goToDate" class="flex items-center">
+            <input id="goToDate" type="date" (change)="onDateChange($event)"
+                class="rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
+        </label>
+    </div>
+    <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div *ngIf="peutGererPlanning || rolesValue.isSurveillant || rolesValue.isEnseignant">
+            <label for="planningSiteFilter" class="mb-1 block text-xs font-medium text-gray-600">Site</label>
+            <select id="planningSiteFilter" [(ngModel)]="filterSiteId" (ngModelChange)="onPlanningSiteChange($event)"
+                class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
                 <option value="">Tous les sites</option>
                 <option *ngIf="sitesLoading" disabled>Chargement des sites…</option>
                 <option *ngIf="!sitesLoading && !sitesPlanning.length" disabled>Aucun site disponible</option>
                 <option *ngFor="let site of sitesPlanning" [value]="site.id">{{ site.nom }}</option>
             </select>
-            <select *ngIf="peutGererPlanning" [(ngModel)]="filterEnseignantId" (change)="onFilterChange()"
-                class="block w-full max-w-[200px] rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
+        </div>
+        <div *ngIf="peutGererPlanning">
+            <label for="planningTeacherFilter" class="mb-1 block text-xs font-medium text-gray-600">Enseignant</label>
+            <select id="planningTeacherFilter" [(ngModel)]="filterEnseignantId" (change)="onFilterChange()"
+                class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
                 <option value="">Tous les enseignants</option>
                 <option *ngFor="let e of enseignants" [value]="e.id">
                     {{ e.utilisateur?.nom + ' ' + e.utilisateur?.prenoms }}
                 </option>
             </select>
-            <select *ngIf="peutGererPlanning" [(ngModel)]="filterClasseId" (change)="onFilterChange()"
-                class="block w-full max-w-[200px] rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-                <option value="">Toutes les classes</option>
-                <option *ngFor="let c of classes" [value]="c.id">{{ c.libelle }}</option>
-            </select>
         </div>
-        <div class="block col-span-2 flex justify-end">
-            <label for="goToDate">
-                <input id="goToDate" type="date" (change)="onDateChange($event)"
-                    class="rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-            </label>
-        </div>
-        <div class="block col-span-full mt-8">
+        <ng-container *ngIf="peutGererPlanning">
+            <div>
+                <label for="planningClassOptionFilter" class="mb-1 block text-xs font-medium text-gray-600">Option</label>
+                <select id="planningClassOptionFilter" [(ngModel)]="filterClasseOption" (ngModelChange)="onClassesPlanningFilterChange()"
+                    class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+                    <option value="">Toutes les options</option>
+                    <option *ngFor="let option of optionsFiltreClasse" [value]="option.value">{{ option.label }}</option>
+                </select>
+            </div>
+            <div>
+                <label for="planningClassParcoursFilter" class="mb-1 block text-xs font-medium text-gray-600">Parcours</label>
+                <select id="planningClassParcoursFilter" [(ngModel)]="filterClasseParcours" (ngModelChange)="onPlanningParcoursChange()"
+                    class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+                    <option value="">Tous les parcours</option>
+                    <option *ngFor="let parcours of parcoursFiltreClassePlanning" [value]="parcours.value">{{ parcours.label }}</option>
+                </select>
+            </div>
+            <div>
+                <label for="planningClassLevelFilter" class="mb-1 block text-xs font-medium text-gray-600">Niveau</label>
+                <select id="planningClassLevelFilter" [(ngModel)]="filterClasseNiveau" (ngModelChange)="onPlanningNiveauChange()"
+                    class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+                    <option value="">Tous les niveaux</option>
+                    <option *ngFor="let niveau of niveauxFiltreClassePlanning" [value]="niveau.value">{{ niveau.label }}</option>
+                </select>
+            </div>
+            <div>
+                <label for="planningClassFilter" class="mb-1 block text-xs font-medium text-gray-600">Classe</label>
+                <select id="planningClassFilter" [(ngModel)]="filterClasseId" (change)="onFilterChange()"
+                    class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+                    <option value="">Toutes les classes</option>
+                    <option *ngFor="let c of classesFiltreesPlanning" [value]="c.id">{{ getClasseOptionLabel(c) }}</option>
+                </select>
+            </div>
+        </ng-container>
+    </div>
+    <div class="mt-8">
             <full-calendar class="w-full" #calendar [options]="calendarOptions" [deepChangeDetection]="true">
                 <ng-template #eventContent let-arg>
                     <div class="planning-event w-full h-full m-0 rounded-lg flex" [style.borderLeft]="'3px solid ' + (arg.event.extendedProps['couleur'] || '#2563eb')">
@@ -203,7 +237,6 @@
                     </div>
                 </ng-template>
             </full-calendar>
-        </div>
     </div>
 </div>
 
@@ -310,17 +343,45 @@
                     <p *ngIf="sallesError" class="seance-field__message seance-field__message--error">{{ sallesError }}</p>
                 </div>
                 <div class="seance-field seance-field--wide">
-                    <label for="classeNouvelle">Classe / groupe (filière — niveau)</label>
+                    <label for="classeNouvelle">Classe / groupe * (filière — niveau)</label>
+                    <div class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <div>
+                            <label for="classeOptionNouvelle" class="mb-1 block text-xs font-medium text-gray-600">Option</label>
+                            <select id="classeOptionNouvelle" [(ngModel)]="filterFormClasseOption" [ngModelOptions]="{ standalone: true }"
+                                class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                                <option value="">Toutes les options</option>
+                                <option *ngFor="let option of optionsFiltreClasse" [value]="option.value">{{ option.label }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="classeParcoursNouvelle" class="mb-1 block text-xs font-medium text-gray-600">Parcours</label>
+                            <select id="classeParcoursNouvelle" [(ngModel)]="filterFormClasseParcours" (ngModelChange)="onFormClasseParcoursChange()" [ngModelOptions]="{ standalone: true }"
+                                class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                                <option value="">Tous les parcours</option>
+                                <option *ngFor="let parcours of parcoursFiltreClasseFormulaire" [value]="parcours.value">{{ parcours.label }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="classeNiveauNouvelle" class="mb-1 block text-xs font-medium text-gray-600">Niveau</label>
+                            <select id="classeNiveauNouvelle" [(ngModel)]="filterFormClasseNiveau" (ngModelChange)="onFormClasseNiveauChange()" [ngModelOptions]="{ standalone: true }"
+                                class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                                <option value="">Tous les niveaux</option>
+                                <option *ngFor="let niveau of niveauxFiltreClasseFormulaire" [value]="niveau.value">{{ niveau.label }}</option>
+                            </select>
+                        </div>
+                    </div>
                     <div class="seance-control">
                         <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">group</mat-icon>
                         <select id="classeNouvelle" formControlName="classeGroupeId"
                             [disabled]="classesLoading || classes.length === 0">
-                            <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Aucune classe (optionnel)' : 'Aucune classe disponible') }}</option>
-                            <option *ngFor="let classe of classes" [ngValue]="classe.id">
-                                {{ classe.libelle }}{{ classe.parcours?.titre ? ' — ' + classe.parcours?.titre : '' }}{{ classe.niveauEtude?.libelle ? ' — ' + classe.niveauEtude?.libelle : '' }}
+                            <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Sélectionnez une classe' : 'Aucune classe disponible') }}</option>
+                            <option *ngFor="let classe of classesFiltreesFormulaire" [ngValue]="classe.id">
+                                {{ getClasseOptionLabel(classe) }}
                             </option>
                         </select>
                     </div>
+                    <p *ngIf="nouvelleSeanceForm.get('classeGroupeId')?.touched && nouvelleSeanceForm.get('classeGroupeId')?.hasError('required')"
+                        class="seance-field__message seance-field__message--error">Une classe est obligatoire pour cette séance.</p>
                     <p *ngIf="classesError" class="seance-field__message seance-field__message--error">{{ classesError }}</p>
                 </div>
                 <div class="seance-field">
@@ -463,15 +524,43 @@
                 <p *ngIf="sallesError" class="mt-1 text-xs text-red-600">{{ sallesError }}</p>
             </div>
             <div class="col-span-2">
-                <label for="classeModification" class="mb-2 block text-sm leading-6 text-gray-600">Classe / groupe (filière — niveau)</label>
+                <label for="classeModification" class="mb-2 block text-sm leading-6 text-gray-600">Classe / groupe * (filière — niveau)</label>
+                <div class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div>
+                        <label for="classeOptionModification" class="mb-1 block text-xs font-medium text-gray-600">Option</label>
+                        <select id="classeOptionModification" [(ngModel)]="filterFormClasseOption" [ngModelOptions]="{ standalone: true }"
+                            class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                            <option value="">Toutes les options</option>
+                            <option *ngFor="let option of optionsFiltreClasse" [value]="option.value">{{ option.label }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="classeParcoursModification" class="mb-1 block text-xs font-medium text-gray-600">Parcours</label>
+                        <select id="classeParcoursModification" [(ngModel)]="filterFormClasseParcours" (ngModelChange)="onFormClasseParcoursChange()" [ngModelOptions]="{ standalone: true }"
+                            class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                            <option value="">Tous les parcours</option>
+                            <option *ngFor="let parcours of parcoursFiltreClasseFormulaire" [value]="parcours.value">{{ parcours.label }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="classeNiveauModification" class="mb-1 block text-xs font-medium text-gray-600">Niveau</label>
+                        <select id="classeNiveauModification" [(ngModel)]="filterFormClasseNiveau" (ngModelChange)="onFormClasseNiveauChange()" [ngModelOptions]="{ standalone: true }"
+                            class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                            <option value="">Tous les niveaux</option>
+                            <option *ngFor="let niveau of niveauxFiltreClasseFormulaire" [value]="niveau.value">{{ niveau.label }}</option>
+                        </select>
+                    </div>
+                </div>
                 <select id="classeModification" formControlName="classeGroupeId"
                     [disabled]="classesLoading || classes.length === 0"
                     class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6 disabled:bg-gray-100">
-                    <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Aucune classe (optionnel)' : 'Aucune classe disponible') }}</option>
-                    <option *ngFor="let classe of classes" [ngValue]="classe.id">
-                        {{ classe.libelle }}{{ classe.parcours?.titre ? ' — ' + classe.parcours?.titre : '' }}{{ classe.niveauEtude?.libelle ? ' — ' + classe.niveauEtude?.libelle : '' }}
+                    <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Sélectionnez une classe' : 'Aucune classe disponible') }}</option>
+                    <option *ngFor="let classe of classesFiltreesFormulaire" [ngValue]="classe.id">
+                        {{ getClasseOptionLabel(classe) }}
                     </option>
                 </select>
+                <p *ngIf="modificationSeanceForm.get('classeGroupeId')?.touched && modificationSeanceForm.get('classeGroupeId')?.hasError('required')"
+                    class="mt-1 text-xs text-red-600">Une classe est obligatoire pour cette séance.</p>
                 <p *ngIf="classesError" class="mt-1 text-xs text-red-600">{{ classesError }}</p>
             </div>
             <div class="col-span-2">
@@ -563,6 +652,7 @@
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Fin</th>
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Cours</th>
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Enseignant</th>
+                    <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Classe</th>
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Salle</th>
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">État</th>
                 </tr>
@@ -575,6 +665,7 @@
                     <td class="px-2 py-1.5 text-gray-700">{{ c.fin }}</td>
                     <td class="px-2 py-1.5 text-gray-700">{{ c.coursLabel }}</td>
                     <td class="px-2 py-1.5 text-gray-700">{{ c.enseignantLabel }}</td>
+                    <td class="px-2 py-1.5 text-gray-700">{{ c.classeLabel }}</td>
                     <td class="px-2 py-1.5 text-gray-700">{{ c.salle }}</td>
                     <td class="px-2 py-1.5">
                         <span *ngIf="c.valide" class="text-emerald-600 text-xs font-semibold">✓</span>

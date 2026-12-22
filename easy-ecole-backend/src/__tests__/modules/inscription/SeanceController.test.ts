@@ -9,9 +9,13 @@ jest.mock('../../../modules/inscription/models/Cours', () => {
   Mock.findOne = jest.fn()
   Mock.create = jest.fn()
   Mock.findByPk = jest.fn()
-  Mock.associations = { classe: 'classe', enseignant: 'enseignant', parcours: 'parcours' }
+  Mock.associations = { classe: 'classe', enseignant: 'enseignant', parcours: 'parcours', etablissement: 'etablissement' }
   return { Cours: Mock }
 })
+
+jest.mock('../../../modules/inscription/models/Classe', () => ({
+  Classe: { findOne: jest.fn() },
+}))
 
 jest.mock('../../../modules/auth/models/Enseignant', () => ({
   Enseignant: {
@@ -91,12 +95,19 @@ jest.mock('../../../modules/inscription/models/Seance', () => {
   Mock.create = jest.fn()
   Mock.findAndCountAll = jest.fn()
   Mock.update = jest.fn().mockResolvedValue([1])
-  Mock.associations = { etablissement: 'etablissement', cours: 'cours', enseignant: 'enseignant', salleDeClasse: 'salleDeClasse' }
+  Mock.associations = {
+    etablissement: 'etablissement',
+    cours: 'cours',
+    enseignant: 'enseignant',
+    salleDeClasse: 'salleDeClasse',
+    classeGroupe: 'classeGroupe',
+  }
   return { Seance: Mock }
 })
 
 const { Seance } = require('../../../modules/inscription/models/Seance')
 const { Cours } = require('../../../modules/inscription/models/Cours')
+const { Classe } = require('../../../modules/inscription/models/Classe')
 const { Enseignant } = require('../../../modules/auth/models/Enseignant')
 const { CursusApprenant } = require('../../../modules/inscription/models/CursusApprenant')
 const { SiteUtilisateur } = require('../../../modules/auth/models/SiteUtilisateur')
@@ -106,7 +117,10 @@ const { Pointage } = require('../../../modules/inscription/models/Pointage')
 const { SeancePointage } = require('../../../modules/inscription/models/SeancePointage')
 const { ApprobationEmploiDuTemps } = require('../../../modules/inscription/models/ApprobationEmploiDuTemps')
 const { DatabaseConnection } = require('../../../core/helpers/DatabaseConnection')
-beforeEach(() => { jest.clearAllMocks() })
+beforeEach(() => {
+  jest.clearAllMocks()
+  ;(Classe.findOne as jest.Mock).mockResolvedValue({ id: 31 })
+})
 
 describe('SeanceController.getAllSeances', () => {
   it('retourne 200', async () => {
@@ -268,10 +282,10 @@ describe('SeanceController.createSeance', () => {
     await SeanceController.createSeance(mockRequest({
       utilisateurRole: 'superviseur_general',
       etablissementId: 3,
-      body: { coursId: 1, enseignantId: 9 }
+      body: { coursId: 1, enseignantId: 9, classeGroupeId: 31 }
     } as any), res)
     expect(res.status).toHaveBeenCalledWith(201)
-    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ etablissementId: 3, salle: null }))
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ etablissementId: 3, salle: null, classeGroupeId: 31 }))
   })
   it('autorise un administrateur à créer une séance sur le site actif', async () => {
     ;(Cours.findByPk as jest.Mock).mockResolvedValue({ id: 1, etablissementId: null })
@@ -282,7 +296,7 @@ describe('SeanceController.createSeance', () => {
     await SeanceController.createSeance(mockRequest({
       utilisateurRole: 'admin',
       etablissementId: 3,
-      body: { coursId: 1, enseignantId: 9 }
+      body: { coursId: 1, enseignantId: 9, classeGroupeId: 31 }
     } as any), res)
     expect(res.status).toHaveBeenCalledWith(201)
     expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ etablissementId: 3 }))
@@ -296,7 +310,7 @@ describe('SeanceController.createSeance', () => {
     await SeanceController.createSeance(mockRequest({
       utilisateurRole: 'superviseur_general',
       etablissementId: 3,
-      body: { coursId: 1, enseignantId: 9 }
+      body: { coursId: 1, enseignantId: 9, classeGroupeId: 31 }
     } as any), res)
     expect(res.status).toHaveBeenCalledWith(201)
     expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ etablissementId: 3 }))
@@ -315,7 +329,7 @@ describe('SeanceController.createSeance', () => {
     await SeanceController.createSeance(mockRequest({
       utilisateurRole: 'superviseur_general',
       etablissementId: 3,
-      body: { coursId: 1, enseignantId: 9 }
+      body: { coursId: 1, enseignantId: 9, classeGroupeId: 31 }
     } as any), res)
 
     expect(Cours.findByPk).toHaveBeenCalledWith(1, { attributes: ['id'] })
@@ -331,11 +345,46 @@ describe('SeanceController.createSeance', () => {
     await SeanceController.createSeance(mockRequest({
       utilisateurRole: 'superviseur_general',
       etablissementId: 3,
-      body: { coursId: 1, enseignantId: 9 }
+      body: { coursId: 1, enseignantId: 9, classeGroupeId: 31 }
     } as any), res)
 
     expect(res.status).toHaveBeenCalledWith(201)
     expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ etablissementId: 3 }))
+  })
+
+  it('refuses to create a schedule session without a class', async () => {
+    ;(Cours.findByPk as jest.Mock).mockResolvedValue({ id: 1 })
+    ;(Enseignant.findByPk as jest.Mock).mockResolvedValue({ utilisateurId: 8 })
+    ;(SiteUtilisateur.findOne as jest.Mock).mockResolvedValue({ id: 9 })
+    const res = mockResponse()
+
+    await SeanceController.createSeance(mockRequest({
+      utilisateurRole: 'superviseur_general',
+      etablissementId: 3,
+      body: { coursId: 1, enseignantId: 9 }
+    } as any), res)
+
+    expect(res.status).toHaveBeenCalledWith(400)
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'Une classe doit être associée à chaque séance.',
+    }))
+  })
+
+  it('uses the course class when no class group is submitted', async () => {
+    ;(Cours.findByPk as jest.Mock).mockResolvedValue({ id: 1, classeId: 31 })
+    ;(Enseignant.findByPk as jest.Mock).mockResolvedValue({ utilisateurId: 8 })
+    ;(SiteUtilisateur.findOne as jest.Mock).mockResolvedValue({ id: 9 })
+    ;(Seance.findAll as jest.Mock).mockResolvedValue([])
+    const res = mockResponse()
+
+    await SeanceController.createSeance(mockRequest({
+      utilisateurRole: 'superviseur_general',
+      etablissementId: 3,
+      body: { coursId: 1, enseignantId: 9 }
+    } as any), res)
+
+    expect(res.status).toHaveBeenCalledWith(201)
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ classeGroupeId: 31 }))
   })
 })
 
@@ -359,7 +408,7 @@ describe('SeanceController.updateSeance', () => {
     ;(Seance.findOne as jest.Mock).mockResolvedValue({ id: 1, etablissementId: 3, coursId: 12, enseignantId: 9, update: up })
     ;(Seance.findAll as jest.Mock).mockResolvedValue([])
     const res = mockResponse()
-    await SeanceController.updateSeance(mockRequest({ utilisateurRole: 'superviseur_general', etablissementId: 3, params: { id: '1' }, body: { coursId: 12, enseignantId: 9 } } as any), res)
+    await SeanceController.updateSeance(mockRequest({ utilisateurRole: 'superviseur_general', etablissementId: 3, params: { id: '1' }, body: { coursId: 12, enseignantId: 9, classeGroupeId: 31 } } as any), res)
     expect(up).toHaveBeenCalled()
     expect(res.status).toHaveBeenCalledWith(200)
   })
