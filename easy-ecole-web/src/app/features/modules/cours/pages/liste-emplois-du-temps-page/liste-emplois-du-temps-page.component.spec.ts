@@ -96,6 +96,63 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     ]);
   });
 
+  it('widens a day column to fit simultaneous sessions without dropping events', () => {
+    const seanceService = TestBed.inject(SeanceService);
+    spyOn(seanceService, 'getPlanning').and.returnValue(of([
+      {
+        id: 'event-1',
+        seanceId: 'seance-1',
+        titre: 'Electronique',
+        coursId: 'course-1',
+        date: '2026-11-20',
+        jourSemaine: '5',
+        heureDebut: new Date('2026-11-20T08:00:00'),
+        heureFin: new Date('2026-11-20T10:00:00'),
+        salle: 'B12',
+        enseignantId: 'teacher-1',
+        classeGroupe: Object.assign(new Classe(), { id: 'class-1', libelle: 'LIC-SEC' }),
+        etablissementId: 3,
+      },
+      {
+        id: 'event-2',
+        seanceId: 'seance-2',
+        titre: 'Electronique',
+        coursId: 'course-1',
+        date: '2026-11-20',
+        jourSemaine: '5',
+        heureDebut: new Date('2026-11-20T08:00:00'),
+        heureFin: new Date('2026-11-20T10:00:00'),
+        salle: 'B12',
+        enseignantId: 'teacher-1',
+        classeGroupe: Object.assign(new Classe(), { id: 'class-2', libelle: 'LIC-GL' }),
+        etablissementId: 3,
+      },
+      {
+        id: 'event-3',
+        seanceId: 'seance-3',
+        titre: 'Electronique',
+        coursId: 'course-1',
+        date: '2026-11-20',
+        jourSemaine: '5',
+        heureDebut: new Date('2026-11-20T10:00:00'),
+        heureFin: new Date('2026-11-20T12:00:00'),
+        salle: 'B12',
+        enseignantId: 'teacher-1',
+        classeGroupe: Object.assign(new Classe(), { id: 'class-1', libelle: 'LIC-SEC' }),
+        etablissementId: 3,
+      },
+    ]));
+
+    component.loadPlanning('2026-11-16', '2026-11-22');
+
+    expect(component.calendarOptions?.events).toEqual([
+      jasmine.objectContaining({ id: 'event-1' }),
+      jasmine.objectContaining({ id: 'event-2' }),
+      jasmine.objectContaining({ id: 'event-3' }),
+    ]);
+    expect((component as any).dayColumnMinWidths['2026-11-20']).toBe(420);
+  });
+
   it('loads classes and rooms for the active site', () => {
     BaseComponentClass.utilisateur.etablissementId = 3;
     component.sitesDisponibles = [{ id: 3, nom: 'Campus principal' }];
@@ -132,9 +189,10 @@ describe('ListeEmploisDuTempsPageComponent', () => {
   it('includes the concerned class in exported schedule rows', () => {
     const classe = Object.assign(new Classe(), {
       id: 'class-1',
-      libelle: 'L1 GL',
-      parcours: Object.assign(new Parcours(), { titre: 'Génie logiciel' }),
+      libelle: 'ESA-AGOE - L1-GL - JOUR',
+      option: 'JOUR',
       niveauEtude: Object.assign(new NiveauEtude(), { id: '1', libelle: 'Licence 1' }),
+      etablissement: { id: 3, nom: 'ESA-AGOE' },
     });
     component.classes = [];
     component.planningEvents = [{
@@ -151,16 +209,46 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     }];
 
     const rows = (component as any).getExportRows();
+    const groups = (component as any).getExportGroups();
+    const workbook = (component as any).buildExcelWorkbook(groups);
+    const wordDocument = (component as any).buildWordDocument(groups);
 
-    expect(rows[0].classe).toBe('L1 GL — Génie logiciel — Licence 1');
+    expect(rows[0].classe).toBe('LICENCE-1-GL-JOUR-ESA-AGOE');
+    expect(workbook).toContain('EMPLOI DU TEMPS — LICENCE-1-GL-JOUR-ESA-AGOE');
+    expect(wordDocument).toContain('EMPLOI DU TEMPS — LICENCE-1-GL-JOUR-ESA-AGOE');
   });
 
-  it('requires a class when creating or editing a schedule session', () => {
-    expect(component.nouvelleSeanceForm.get('classeGroupeId')!.invalid).toBe(true);
+  it('formats known class details without inventing a missing option', () => {
+    const classe = Object.assign(new Classe(), {
+      id: 'class-1',
+      libelle: 'L1-HOT',
+      niveauEtude: Object.assign(new NiveauEtude(), { id: '1', libelle: 'Licence 1' }),
+      etablissement: { id: 3, nom: 'ESA-AGOE' },
+    });
+    component.planningEvents = [{
+      id: 'event-1',
+      seanceId: 'session-1',
+      titre: 'Comptabilité',
+      date: '2026-11-23',
+      jourSemaine: '1',
+      heureDebut: new Date('2026-11-23T08:00:00'),
+      heureFin: new Date('2026-11-23T10:00:00'),
+      salle: '',
+      classeGroupeId: 'class-1',
+      classeGroupe: classe,
+    }];
+
+    const rows = (component as any).getExportRows();
+
+    expect(rows[0].classe).toBe('LICENCE-1-HOT-ESA-AGOE');
+  });
+
+  it('requires at least one class when creating or editing a schedule session', () => {
+    expect(component.nouvelleSeanceForm.get('classeGroupeIds')!.invalid).toBe(true);
     expect(component.modificationSeanceForm.get('classeGroupeId')!.invalid).toBe(true);
   });
 
-  it('uses the selected course class as the default schedule class', () => {
+  it('uses the selected course class as the default class in a grouped schedule', () => {
     const cours = Object.assign(new Cours(), {
       code: 'L1-AG',
       intitule: 'Introduction au droit',
@@ -170,7 +258,18 @@ describe('ListeEmploisDuTempsPageComponent', () => {
 
     component.onCoursChange(cours);
 
-    expect(component.nouvelleSeanceForm.get('classeGroupeId')!.value).toBe('class-1');
+    expect(component.nouvelleSeanceForm.get('classeGroupeIds')!.value).toEqual(['class-1']);
+  });
+
+  it('selects and deselects a class immediately when its checkbox is clicked', () => {
+    component.onClasseSelectionChange('class-1', { target: { checked: true } } as unknown as Event);
+    component.onClasseSelectionChange('class-2', { target: { checked: true } } as unknown as Event);
+
+    expect(component.nouvelleSeanceForm.get('classeGroupeIds')!.value).toEqual(['class-1', 'class-2']);
+
+    component.onClasseSelectionChange('class-1', { target: { checked: false } } as unknown as Event);
+
+    expect(component.nouvelleSeanceForm.get('classeGroupeIds')!.value).toEqual(['class-2']);
   });
 
   it('creates one Excel worksheet and one Word page for each class group', () => {
@@ -389,7 +488,7 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     component.classes = [classeJour, classeSoir];
     component.filterClasseOption = 'JOUR';
     component.filterFormClasseOption = 'SOIR';
-    component.nouvelleSeanceForm.get('classeGroupeId')!.setValue('jour');
+    component.nouvelleSeanceForm.get('classeGroupeIds')!.setValue(['jour']);
 
     expect(component.classesFiltreesFormulaire.map((classe) => classe.id)).toEqual(['jour', 'soir']);
   });
@@ -451,7 +550,7 @@ describe('ListeEmploisDuTempsPageComponent', () => {
 
   it('includes the selected class in the session payload', () => {
     component.nouvelleSeanceForm.patchValue({
-      classeGroupeId: '12',
+      classeGroupeIds: ['12', '13'],
       salleDeClasseId: '5',
       salle: 'A1',
     });
@@ -459,6 +558,31 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     const payload = (component as any).collectFormData(component.nouvelleSeanceForm);
 
     expect(payload.classeGroupeId).toBe('12');
+    expect(payload.classeGroupeIds).toEqual(['12', '13']);
+  });
+
+  it('creates a shared course session for all selected classes', () => {
+    const seanceService = TestBed.inject(SeanceService);
+    const createForClasses = spyOn(seanceService, 'createForClasses').and.returnValue(of([]));
+    spyOn(component, 'loadPlanning');
+    component.nouvelleSeanceForm.patchValue({
+      titre: 'Comptabilité',
+      jourSemaine: '1',
+      classeGroupeIds: ['class-1', 'class-2'],
+      dateDebut: '2026-12-01',
+      dateFin: '2027-06-30',
+      heureDebut: '08:00',
+      heureFin: '10:00',
+      cours: 'course-1',
+      enseignant: 'teacher-1',
+    });
+
+    component.ajouterSeance();
+
+    expect(createForClasses).toHaveBeenCalledWith(
+      jasmine.objectContaining({ coursId: 'course-1', enseignantId: 'teacher-1' }),
+      ['class-1', 'class-2'],
+    );
   });
 
   it('allows creating a session without assigning a room', () => {
@@ -490,7 +614,7 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     component.nouvelleSeanceForm.patchValue({
       titre: 'Cours de mission',
       jourSemaine: component.optionJoursOuvrables,
-      classeGroupeId: 'class-1',
+      classeGroupeIds: ['class-1'],
       dateDebut: '2026-12-01',
       dateFin: '2026-12-31',
       heureDebut: '08:00',

@@ -1066,6 +1066,88 @@ export default class SeanceController {
         return conflits;
     }
 
+    static async createGroupedSeances(req: Request, res: Response): Promise<Response> {
+        if (!SeanceController.peutGererPlanning(req)) {
+            return res.status(403).json({ success: false, message: "Réservé au superviseur général ou à l'administrateur" });
+        }
+
+        const classeGroupeIds = req.body.classeGroupeIds;
+        if (!Array.isArray(classeGroupeIds) || classeGroupeIds.length < 2) {
+            return res.status(400).json({ success: false, message: "Sélectionnez au moins deux classes pour une séance groupée." });
+        }
+
+        const ids = classeGroupeIds.map(Number);
+        if (ids.some(id => !Number.isSafeInteger(id) || id <= 0) || new Set(ids).size !== ids.length) {
+            return res.status(400).json({ success: false, message: "La sélection des classes est invalide." });
+        }
+
+        const etablissementId = await SeanceController.sitePlanningId(req, req.body.etablissementId);
+        if (etablissementId === null) {
+            return res.status(403).json({ success: false, message: "Le site demandé n’est pas accessible." });
+        }
+
+        const erreurSite = await SeanceController.verifierAffectationSite(
+            req,
+            req.body.coursId,
+            req.body.enseignantId,
+            etablissementId
+        );
+        if (erreurSite) return res.status(400).json({ success: false, message: erreurSite });
+
+        for (const classeGroupeId of ids) {
+            const erreurClasse = await SeanceController.verifierClasseGroupeSite(classeGroupeId, etablissementId);
+            if (erreurClasse) return res.status(400).json({ success: false, message: erreurClasse });
+        }
+
+        const conflits = (await Promise.all(ids.map(classeGroupeId =>
+            SeanceController.verifierConflits({
+                ...req.body,
+                etablissementId,
+                classeGroupeId,
+            })
+        ))).flat();
+        if (conflits.length > 0) {
+            return res.status(409).json({
+                success: false,
+                message: "Conflits détectés",
+                conflits,
+            });
+        }
+
+        const seances = ids.map(classeGroupeId => ({
+            titre: req.body.titre,
+            etablissementId,
+            jourSemaine: req.body.jourSemaine,
+            salle: req.body.salle || null,
+            dateDebut: req.body.dateDebut,
+            dateFin: req.body.dateFin,
+            heureDebut: req.body.heureDebut,
+            heureFin: req.body.heureFin,
+            publieeLe: null,
+            description: req.body.description,
+            coursId: req.body.coursId,
+            enseignantId: req.body.enseignantId,
+            salleDeClasseId: req.body.salleDeClasseId || null,
+            regime: req.body.regime ?? null,
+            creneauId: req.body.creneauId ?? null,
+            classeGroupeId,
+            niveauEtudeId: req.body.niveauEtudeId ?? null,
+            parcoursId: req.body.parcoursId ?? null,
+            anneeAcademiqueId: req.body.anneeAcademiqueId ?? null,
+            semestreAcademiqueId: req.body.semestreAcademiqueId ?? null,
+        }));
+
+        try {
+            const created = await DatabaseConnection.getInstance().sequelize.transaction(transaction =>
+                Seance.bulkCreate(seances, { transaction, validate: true })
+            );
+            return res.status(201).send(created);
+        } catch (error) {
+            console.error("Erreur lors de la création de séances groupées", error);
+            return res.status(400).json({ success: false, message: "Les séances groupées n’ont pas pu être enregistrées." });
+        }
+    }
+
     static async createSeance(req: Request, res: Response): Promise<Response | null> {
         if (!SeanceController.peutGererPlanning(req)) {
             return res.status(403).json({ success: false, message: "Réservé au superviseur général ou à l'administrateur" });

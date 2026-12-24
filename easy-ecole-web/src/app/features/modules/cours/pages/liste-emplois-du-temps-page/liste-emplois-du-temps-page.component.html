@@ -157,87 +157,80 @@
             </div>
         </ng-container>
     </div>
-    <div class="mt-8">
-            <full-calendar class="w-full" #calendar [options]="calendarOptions" [deepChangeDetection]="true">
-                <ng-template #eventContent let-arg>
-                    <div class="planning-event w-full h-full m-0 rounded-lg flex" [style.borderLeft]="'3px solid ' + (arg.event.extendedProps['couleur'] || '#2563eb')">
-                        <div class="planning-event__content flex flex-col w-full h-full min-w-0 justify-between gap-y-1 px-1 pt-1 pb-1 text-xs"
-                            [style.background]="(arg.event.extendedProps['couleur'] || '#2563eb') + '15'">
-                            <div class="flex min-w-0 flex-col gap-1">
-                                <div class="planning-event__row planning-event__time flex items-start gap-x-1 mb-1">
-                                    <img src="assets/icons/clock-outline.svg" alt="icon">
-                                    <div class="min-w-0 truncate">{{ arg.event.extendedProps.startTime + ' - ' + arg.event.extendedProps.endTime }}</div>
-                                </div>
-                                <div class="planning-event__row flex items-start gap-x-1 mb-1">
-                                    <img src="assets/icons/category-light.svg" alt="icon">
-                                    <div class="planning-event__title min-w-0 font-semibold">{{ arg.event.title }}</div>
-                                </div>
-                                <div class="planning-event__row planning-event__row--detail flex items-start gap-x-1 mb-1">
-                                    <img src="assets/icons/student.svg" alt="icon">
-                                    <div class="planning-event__text min-w-0">{{ arg.event.extendedProps.enseignant }}</div>
-                                </div>
-                                <div class="planning-event__row planning-event__row--detail flex items-start gap-x-1 mb-1">
-                                    <img src="assets/icons/location_on.svg" alt="icon">
-                                    <div class="planning-event__text min-w-0">{{ arg.event.extendedProps.salle || 'Salle non attribuée' }}</div>
-                                </div>
-                                <div *ngIf="arg.event.extendedProps.etablissement" class="planning-event__site text-xs font-semibold">
-                                    {{ arg.event.extendedProps.etablissement }}
-                                </div>
-                                <span *ngIf="rolesValue.isSurveillant || rolesValue.isSuperviseurGeneral"
-                                    class="planning-event__status w-fit rounded px-2 py-0.5 text-xs font-semibold"
-                                    [ngClass]="{
-                                        'bg-gray-100 text-gray-700': arg.event.extendedProps.statutPointage === 'a_venir',
-                                        'bg-blue-100 text-blue-700': arg.event.extendedProps.statutPointage === 'en_cours',
-                                        'bg-amber-100 text-amber-700': arg.event.extendedProps.statutPointage === 'en_retard',
-                                        'bg-emerald-100 text-emerald-700': arg.event.extendedProps.statutPointage === 'termine',
-                                        'bg-orange-100 text-orange-700': arg.event.extendedProps.statutPointage === 'termine_en_avance',
-                                        'bg-amber-100 text-amber-800': arg.event.extendedProps.statutPointage === 'absent'
-                                    }">
-                                    {{ arg.event.extendedProps.statutPointage }}
-                                </span>
-                                </div>
-                                <div *ngIf="rolesValue.isEnseignant" class="flex flex-wrap gap-1">
-                                    <span *ngIf="arg.event.extendedProps.pointage?.heureDebutReelle" class="text-xs">
-                                        Début retenu : {{ arg.event.extendedProps.pointage.heureDebutEffective || arg.event.extendedProps.pointage.heureDebutReelle }}
-                                        <ng-container *ngIf="arg.event.extendedProps.pointage.heureDebutEffective && arg.event.extendedProps.pointage.heureDebutEffective !== arg.event.extendedProps.pointage.heureDebutReelle">
-                                            (pointé à {{ arg.event.extendedProps.pointage.heureDebutReelle }})
-                                        </ng-container>
-                                    </span>
-                                    <button *ngIf="!arg.event.extendedProps.pointage?.heureDebutReelle"
-                                        type="button" [disabled]="pointageEnCours[arg.event.id]"
-                                        (click)="$event.stopPropagation(); pointerSeance(planningEvent(arg.event.id), 'debut')"
-                                        class="px-2 py-1 text-xs text-white bg-indigo-600 rounded disabled:opacity-50">
-                                        Pointer début
-                                    </button>
-                                    <span *ngIf="arg.event.extendedProps.pointage?.heureFinReelle" class="text-xs">
-                                        Fin : {{ arg.event.extendedProps.pointage.heureFinReelle }}
-                                    </span>
-                                    <span *ngIf="arg.event.extendedProps.pointage?.motifDepart" class="w-full text-xs text-amber-800">
-                                        Motif : {{ arg.event.extendedProps.pointage.motifDepart }}
-                                    </span>
-                                    <button *ngIf="arg.event.extendedProps.pointage?.heureDebutReelle && !arg.event.extendedProps.pointage?.heureFinReelle"
-                                        type="button" [disabled]="pointageEnCours[arg.event.id]"
-                                        (click)="$event.stopPropagation(); pointerSeance(planningEvent(arg.event.id), 'fin')"
-                                        class="px-2 py-1 text-xs text-white bg-emerald-600 rounded disabled:opacity-50">
-                                        Pointer fin
-                                    </button>
-                                </div>
-                            <div *ngIf="peutGererPlanning" class="flex justify-between items-center">
-                                <button (click)="openModificationSeanceModal(arg)"
-                                    class="p-1 rounded focus:ring-1 focus:ring-gray-300 border-0 bg-transparent cursor-pointer">
-                                    <img width="20" src="assets/icons/pencil-blue.svg" alt="edit icon">
-                                </button>
-                                <button (click)="openSuppressionSeanceModal(arg)"
-                                    class="p-1 rounded focus:ring-1 focus:ring-gray-300 border-0 bg-transparent cursor-pointer">
-                                    <img width="20" src="assets/icons/delete-red.svg" alt="delete icon">
-                                </button>
-                            </div>
-                        </div>
-                        <p *ngIf="sitesError" class="mb-4 text-sm text-red-600" role="alert">{{ sitesError }}</p>
+    <div #planningCalendar class="mt-8 planning-calendar-scroll" aria-label="Planning hebdomadaire">
+        <full-calendar #calendar [options]="calendarOptions" [deepChangeDetection]="true">
+            <ng-template #eventContent let-arg>
+                <article class="planning-event" [class.planning-event--manageable]="peutGererPlanning"
+                    [style.border-left]="'4px solid ' + (arg.event.extendedProps.couleur || '#64748b')"
+                    [style.background-color]="(arg.event.extendedProps.couleur || '#64748b') + '14'"
+                    [attr.title]="getEventTooltip(arg.event)">
+                    <div class="planning-event__top">
+                        <time class="planning-event__time">
+                            {{ arg.event.extendedProps.startTime }} - {{ arg.event.extendedProps.endTime }}
+                        </time>
                     </div>
-                </ng-template>
-            </full-calendar>
+                    <strong class="planning-event__subject">{{ arg.event.title }}</strong>
+                    <div class="planning-event__details">
+                        <span>{{ arg.event.extendedProps.enseignant || 'Enseignant non attribué' }}</span>
+                        <span>Classe : {{ getClasseBadgeLabel(arg.event) || 'Non attribuée' }}</span>
+                        <span>Site : {{ arg.event.extendedProps.etablissement || 'Non précisé' }}</span>
+                        <span>Salle : {{ arg.event.extendedProps.salle || 'Non attribuée' }}</span>
+                    </div>
+                    <span *ngIf="rolesValue.isSurveillant || rolesValue.isSuperviseurGeneral"
+                        class="planning-event__status"
+                        [ngClass]="{
+                            'planning-event__status--upcoming': arg.event.extendedProps.statutPointage === 'a_venir',
+                            'planning-event__status--active': arg.event.extendedProps.statutPointage === 'en_cours',
+                            'planning-event__status--late': arg.event.extendedProps.statutPointage === 'en_retard',
+                            'planning-event__status--done': arg.event.extendedProps.statutPointage === 'termine',
+                            'planning-event__status--early': arg.event.extendedProps.statutPointage === 'termine_en_avance',
+                            'planning-event__status--absent': arg.event.extendedProps.statutPointage === 'absent'
+                        }">
+                        {{ arg.event.extendedProps.statutPointage }}
+                    </span>
+                    <div *ngIf="rolesValue.isEnseignant" class="planning-event__attendance">
+                        <span *ngIf="arg.event.extendedProps.pointage?.heureDebutReelle">
+                            Début retenu : {{ arg.event.extendedProps.pointage.heureDebutEffective || arg.event.extendedProps.pointage.heureDebutReelle }}
+                            <ng-container *ngIf="arg.event.extendedProps.pointage.heureDebutEffective && arg.event.extendedProps.pointage.heureDebutEffective !== arg.event.extendedProps.pointage.heureDebutReelle">
+                                (pointé à {{ arg.event.extendedProps.pointage.heureDebutReelle }})
+                            </ng-container>
+                        </span>
+                        <button *ngIf="!arg.event.extendedProps.pointage?.heureDebutReelle"
+                            type="button" [disabled]="pointageEnCours[arg.event.id]"
+                            (click)="$event.stopPropagation(); pointerSeance(planningEvent(arg.event.id), 'debut')">
+                            Pointer début
+                        </button>
+                        <span *ngIf="arg.event.extendedProps.pointage?.heureFinReelle">
+                            Fin : {{ arg.event.extendedProps.pointage.heureFinReelle }}
+                        </span>
+                        <span *ngIf="arg.event.extendedProps.pointage?.motifDepart" class="planning-event__reason">
+                            Motif : {{ arg.event.extendedProps.pointage.motifDepart }}
+                        </span>
+                        <button *ngIf="arg.event.extendedProps.pointage?.heureDebutReelle && !arg.event.extendedProps.pointage?.heureFinReelle"
+                            type="button" [disabled]="pointageEnCours[arg.event.id]"
+                            (click)="$event.stopPropagation(); pointerSeance(planningEvent(arg.event.id), 'fin')">
+                            Pointer fin
+                        </button>
+                    </div>
+                    <div *ngIf="peutGererPlanning" class="planning-event__actions">
+                        <button type="button" aria-label="Modifier la séance" title="Modifier"
+                            (click)="$event.stopPropagation(); openModificationSeanceModal(arg)">
+                            <mat-icon aria-hidden="true">edit</mat-icon>
+                        </button>
+                        <button type="button" aria-label="Supprimer la séance" title="Supprimer"
+                            (click)="$event.stopPropagation(); openSuppressionSeanceModal(arg)">
+                            <mat-icon aria-hidden="true">delete_outline</mat-icon>
+                        </button>
+                        <button type="button" aria-label="Dupliquer la séance" title="Dupliquer"
+                            (click)="$event.stopPropagation(); dupliquerSeance(arg)">
+                            <mat-icon aria-hidden="true">content_copy</mat-icon>
+                        </button>
+                    </div>
+                </article>
+            </ng-template>
+        </full-calendar>
     </div>
+    <p *ngIf="sitesError" class="mb-4 text-sm text-red-600" role="alert">{{ sitesError }}</p>
 </div>
 
 <!-- Conflits Banner (shown when conflicts detected from API 409) -->
@@ -343,7 +336,7 @@
                     <p *ngIf="sallesError" class="seance-field__message seance-field__message--error">{{ sallesError }}</p>
                 </div>
                 <div class="seance-field seance-field--wide">
-                    <label for="classeNouvelle">Classe / groupe * (filière — niveau)</label>
+                    <label for="classesNouvelle">Classes / groupes * (filière — niveau)</label>
                     <div class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <div>
                             <label for="classeOptionNouvelle" class="mb-1 block text-xs font-medium text-gray-600">Option</label>
@@ -370,18 +363,23 @@
                             </select>
                         </div>
                     </div>
-                    <div class="seance-control">
+                    <div class="seance-class-picker">
                         <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">group</mat-icon>
-                        <select id="classeNouvelle" formControlName="classeGroupeId"
-                            [disabled]="classesLoading || classes.length === 0">
-                            <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Sélectionnez une classe' : 'Aucune classe disponible') }}</option>
-                            <option *ngFor="let classe of classesFiltreesFormulaire" [ngValue]="classe.id">
-                                {{ getClasseOptionLabel(classe) }}
-                            </option>
-                        </select>
+                        <div class="seance-class-options" [attr.aria-busy]="classesLoading">
+                            <label *ngFor="let classe of classesFiltreesFormulaire" class="seance-class-option">
+                                <input type="checkbox"
+                                    [checked]="classe.id ? isClasseSelectionnee(classe.id) : false"
+                                    [disabled]="classesLoading || !classe.id"
+                                    (change)="onClasseSelectionChange(classe.id, $event)">
+                                <span>{{ getClasseOptionLabel(classe) }}</span>
+                            </label>
+                            <p *ngIf="classesLoading">Chargement des classes…</p>
+                            <p *ngIf="!classesLoading && classesFiltreesFormulaire.length === 0">Aucune classe disponible avec ces filtres.</p>
+                        </div>
                     </div>
-                    <p *ngIf="nouvelleSeanceForm.get('classeGroupeId')?.touched && nouvelleSeanceForm.get('classeGroupeId')?.hasError('required')"
-                        class="seance-field__message seance-field__message--error">Une classe est obligatoire pour cette séance.</p>
+                    <p class="seance-field__message">Les classes sélectionnées suivront ce cours ensemble, avec le même enseignant et les mêmes horaires.</p>
+                    <p *ngIf="nouvelleSeanceForm.get('classeGroupeIds')?.touched && nouvelleSeanceForm.get('classeGroupeIds')?.hasError('required')"
+                        class="seance-field__message seance-field__message--error">Sélectionnez au moins une classe.</p>
                     <p *ngIf="classesError" class="seance-field__message seance-field__message--error">{{ classesError }}</p>
                 </div>
                 <div class="seance-field">

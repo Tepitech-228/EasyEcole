@@ -127,6 +127,26 @@ describe('DemandeDocumentController - contrôle d\'accès', () => {
     expect(res.sendFile).toHaveBeenCalledWith(path.resolve(__dirname, '../../../../package.json'))
   })
 
+  it('permet au secrétariat de prévisualiser un document approuvé', async () => {
+    DemandeDocument.findByPk.mockResolvedValue({
+      id: 501,
+      etudiantId: 42,
+      statut: 'approuve',
+      fichierPDF: path.resolve(__dirname, '../../../../package.json'),
+    })
+    const res = mockResponse() as any
+    res.type = jest.fn().mockReturnValue(res)
+    res.sendFile = jest.fn().mockReturnValue(res)
+
+    await DemandeDocumentController.telechargerDocumentPret(
+      mockRequest({ params: { id: '501' }, utilisateurRole: 'secretaire', utilisateurId: 3 } as any),
+      res
+    )
+
+    expect(res.type).toHaveBeenCalledWith('application/pdf')
+    expect(res.sendFile).toHaveBeenCalledWith(path.resolve(__dirname, '../../../../package.json'))
+  })
+
   it('désactive les anciens paiements après création', async () => {
     const res = mockResponse()
 

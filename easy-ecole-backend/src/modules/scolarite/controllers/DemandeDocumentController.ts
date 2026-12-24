@@ -34,6 +34,11 @@ const ROLES_INTERNES_DOCUMENTS: string[] = [
     RolesUtilisateur.SUPERVISEUR_GENERAL
 ];
 const SEMESTRES_DEMANDE_RELEVE = ['semestre1', 'semestre2', 'semestre3', 'semestre4', 'semestre5', 'semestre6'];
+const RACINES_PDF_LEGACY = [
+    path.resolve(process.cwd(), 'public', 'scolarite', 'documents'),
+    path.resolve(process.cwd(), 'public', 'inscription', 'autorisations'),
+    path.resolve(process.cwd(), 'storage', 'docgen'),
+];
 
 function fichiersCourantsParCle(pieces: DemandeDocumentPiece[]): Map<string, DemandeDocumentPiece> {
     return new Map(pieces.filter(piece => piece.estCourante).map(piece => [piece.cle, piece]));
@@ -425,11 +430,7 @@ export default class DemandeDocumentController {
             if (!demande || demande.source !== 'automatique' || !demande.fichierPDF) {
                 return res.status(404).json({ success: false, message: "Autorisation provisoire introuvable" });
             }
-            const fichier = resolveStoredDocumentPath(demande.fichierPDF, [
-                path.resolve(process.cwd(), 'public', 'scolarite', 'documents'),
-                path.resolve(process.cwd(), 'public', 'inscription', 'autorisations'),
-                path.resolve(process.cwd(), 'storage', 'docgen'),
-            ]);
+            const fichier = resolveStoredDocumentPath(demande.fichierPDF, RACINES_PDF_LEGACY);
             if (!fichier) return res.status(404).json({ success: false, message: "Fichier PDF indisponible" });
             return await new Promise<void>((resolve) => {
                 res.download(fichier, `autorisation-provisoire-${demande.numeroDemande || demande.id}.pdf`, (error) => {
@@ -871,7 +872,7 @@ export default class DemandeDocumentController {
     static async telechargerDocumentPret(req: Request, res: Response): Promise<Response | void> {
         const demande = await DemandeDocument.findByPk(req.params.id);
         if (!demande) return res.status(404).json({ success: false, message: "Demande non trouvée" });
-        const statutsAvecDocumentGenere = ['document_pret', 'imprime', 'remis', 'remise', 'delivree', 'paye'];
+        const statutsAvecDocumentGenere = ['approuve', 'document_pret', 'imprime', 'remis', 'remise', 'delivree', 'paye'];
         if (!statutsAvecDocumentGenere.includes(demande.statut) || !demande.fichierPDF) {
             return res.status(409).json({ success: false, message: "Le document n'est pas encore disponible" });
         }
@@ -881,10 +882,8 @@ export default class DemandeDocumentController {
         if (!proprietaire && !rolesInternes.includes(role)) return res.status(403).json({ success: false });
 
         // Nouveaux PDF : documents/created/... ; anciens PDF : nom de fichier
-        // isolé dans public/scolarite/documents (compatibilité ascendante).
-        const fichier = resolveStoredDocumentPath(demande.fichierPDF, [
-            path.resolve(process.cwd(), 'public', 'scolarite', 'documents'),
-        ]);
+        // isolé dans l'un des répertoires historiques.
+        const fichier = resolveStoredDocumentPath(demande.fichierPDF, RACINES_PDF_LEGACY);
         if (!fichier) {
             return res.status(404).json({ success: false, message: "Fichier PDF indisponible" });
         }

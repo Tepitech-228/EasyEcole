@@ -93,6 +93,7 @@ jest.mock('../../../modules/inscription/models/Seance', () => {
   Mock.findOne = jest.fn()
   Mock.findByPk = jest.fn()
   Mock.create = jest.fn()
+  Mock.bulkCreate = jest.fn()
   Mock.findAndCountAll = jest.fn()
   Mock.update = jest.fn().mockResolvedValue([1])
   Mock.associations = {
@@ -267,6 +268,57 @@ describe('SeanceController.createSeance', () => {
     const res = mockResponse()
     await SeanceController.createSeance(mockRequest({ utilisateurRole: 'apprenant' } as any), res)
     expect(res.status).toHaveBeenCalledWith(403)
+  })
+
+  describe('SeanceController.createGroupedSeances', () => {
+    it('creates one session for each selected class with the shared course and teacher', async () => {
+      const sequelize = DatabaseConnection.getInstance().sequelize as any
+      sequelize.transaction = jest.fn(async (callback: (transaction: any) => Promise<any>) => callback({}))
+      ;(Cours.findByPk as jest.Mock).mockResolvedValue({ id: 1, classeId: null })
+      ;(Enseignant.findByPk as jest.Mock).mockResolvedValue({ utilisateurId: 11 })
+      ;(SiteUtilisateur.findOne as jest.Mock).mockResolvedValue({ id: 9 })
+      ;(Classe.findOne as jest.Mock).mockResolvedValue({ id: 31 })
+      ;(Seance.findAll as jest.Mock).mockResolvedValue([])
+      ;(Seance.bulkCreate as jest.Mock).mockResolvedValue([{ id: 1 }, { id: 2 }])
+      const res = mockResponse()
+
+      await SeanceController.createGroupedSeances(mockRequest({
+        utilisateurRole: 'superviseur_general',
+        etablissementId: 3,
+        body: {
+          titre: 'Comptabilité',
+          coursId: 1,
+          enseignantId: 9,
+          classeGroupeIds: [31, 32],
+          jourSemaine: '1',
+          dateDebut: '2026-11-23',
+          dateFin: '2027-06-30',
+          heureDebut: '08:00',
+          heureFin: '10:00',
+        },
+      } as any), res)
+
+      expect(Seance.bulkCreate).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ coursId: 1, enseignantId: 9, classeGroupeId: 31 }),
+          expect.objectContaining({ coursId: 1, enseignantId: 9, classeGroupeId: 32 }),
+        ]),
+        expect.objectContaining({ validate: true }),
+      )
+      expect(res.status).toHaveBeenCalledWith(201)
+    })
+
+    it('requires at least two unique class ids', async () => {
+      const res = mockResponse()
+
+      await SeanceController.createGroupedSeances(mockRequest({
+        utilisateurRole: 'superviseur_general',
+        body: { classeGroupeIds: [31] },
+      } as any), res)
+
+      expect(res.status).toHaveBeenCalledWith(400)
+      expect(Seance.bulkCreate).not.toHaveBeenCalled()
+    })
   })
   it('retourne 403 si ENSEIGNANT', async () => {
     const res = mockResponse()

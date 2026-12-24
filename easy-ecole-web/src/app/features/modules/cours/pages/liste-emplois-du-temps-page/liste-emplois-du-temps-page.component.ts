@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnInit, ViewChild } from '@angular/core';
 import { CalendarOptions, EventInput } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
@@ -87,6 +87,8 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   calendarOptions?: CalendarOptions
   @ViewChild('calendar') calendarComponent!: FullCalendarComponent;
+  @ViewChild('planningCalendar', { read: ElementRef }) planningCalendar!: ElementRef<HTMLElement>;
+  private dayColumnMinWidths: Record<string, number> = {};
 
   showNouvelleSeanceModal: boolean = false
   showModificationSeanceModal: boolean = false
@@ -188,7 +190,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   get classesFiltreesFormulaire(): Classe[] {
     const classesSelectionnees = new Set([
-      this.nouvelleSeanceForm.get('classeGroupeId')!.value,
+      ...(this.nouvelleSeanceForm.get('classeGroupeIds')!.value || []),
       this.modificationSeanceForm.get('classeGroupeId')!.value,
     ].filter((id) => id !== null && id !== undefined).map(String))
 
@@ -231,7 +233,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     jourSemaine: new FormControl(null, [Validators.required]),
     salle: new FormControl(null),
     salleDeClasseId: new FormControl(null),
-    classeGroupeId: new FormControl(null, [Validators.required]),
+    classeGroupeIds: new FormControl([], [Validators.required]),
     dateDebut: new FormControl(null, [Validators.required]),
     dateFin: new FormControl(null, [Validators.required]),
     heureDebut: new FormControl(null, [Validators.required]),
@@ -271,9 +273,17 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       initialView: 'timeGridWeek',
       timeZone: 'UTC',
       slotEventOverlap: false,
+      hiddenDays: [0],
       headerToolbar: false,
       allDaySlot: false,
       plugins: [dayGridPlugin, interactionPlugin, timeGridPlugin, listPlugin],
+      dayHeaderDidMount: (arg) => this.applyDayColumnWidth(arg.date, arg.el),
+      dayCellDidMount: (arg) => this.applyDayColumnWidth(arg.date, arg.el),
+      eventDidMount: (arg) => {
+        if (!arg.event.start) return;
+        const column = arg.el.closest('.fc-timegrid-col') as HTMLElement | null;
+        this.applyDayColumnWidth(arg.event.start, column || arg.el);
+      },
       dateClick: (arg) => this.handleDateClick(arg),
       eventClick: (arg) => this.handleEventClick(arg),
       locale: 'fr',
@@ -285,11 +295,12 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
         hour: '2-digit',
         minute: '2-digit',
         omitZeroMinute: false,
-        meridiem: 'short'
+        hour12: false,
       },
-      slotMinTime: '06:00:00',
+      slotMinTime: '07:00:00',
       slotMaxTime: '22:00:00',
-      slotDuration: '00:15:00',
+      slotDuration: '01:00:00',
+      slotLabelInterval: '01:00:00',
       dayMaxEvents: true,
       expandRows: true,
       contentHeight: 800,
@@ -387,6 +398,118 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return COULEURS_PALETTE[(Math.abs(Number(etablissementId)) - 1) % COULEURS_PALETTE.length]
   }
 
+  private getCouleurMatiere(titre: string): string {
+    const matiere = this.normalize(titre || '')
+    if (/math|algebre|analyse/.test(matiere)) return '#2563eb'
+    if (/franc|litterature|grammaire/.test(matiere)) return '#16a34a'
+    if (/anglais|english/.test(matiere)) return '#f97316'
+    if (/science|physique|chimie|biolog|svt/.test(matiere)) return '#7c3aed'
+    if (/histoire|geographie/.test(matiere)) return '#dc2626'
+    if (/sport|eps|education physique/.test(matiere)) return '#eab308'
+
+    const couleursAutresMatieres = ['#0891b2', '#4f46e5', '#db2777', '#0f766e', '#64748b']
+    const empreinte = Array.from(matiere).reduce((valeur, lettre) => valeur + lettre.charCodeAt(0), 0)
+    return couleursAutresMatieres[empreinte % couleursAutresMatieres.length]
+  }
+
+  private getClassePourPlanning(event: PlanningEvent): Classe | undefined {
+    const classeId = event.classeGroupeId || event.cours?.classeId || event.cours?.classe?.id
+    return event.classeGroupe
+      || event.cours?.classe
+      || this.classes.find((classe) => String(classe.id) === String(classeId))
+  }
+
+  private getPlanningTimeValue(value: Date | string): string {
+    const serialized = value instanceof Date ? value.toISOString() : String(value)
+    const time = serialized.includes('T') ? serialized.slice(serialized.indexOf('T') + 1) : serialized
+    return time.slice(0, 8)
+  }
+
+  private getPlanningTimeMinutes(value: Date | string): number {
+    const [heures, minutes] = this.getPlanningTimeValue(value).split(':').map(Number)
+    return heures * 60 + minutes
+  }
+
+  private calculerLargeursColonnes(events: PlanningEvent[]): void {
+    const intervallesParJour = new Map<string, Array<{ debut: number, fin: number }>>()
+    events.forEach((event) => {
+      const debut = this.getPlanningTimeMinutes(event.heureDebut)
+      const fin = this.getPlanningTimeMinutes(event.heureFin)
+      if (!Number.isFinite(debut) || !Number.isFinite(fin) || fin <= debut) return
+      const intervalles = intervallesParJour.get(event.date) || []
+      intervalles.push({ debut, fin })
+      intervallesParJour.set(event.date, intervalles)
+    })
+
+    this.dayColumnMinWidths = {}
+    intervallesParJour.forEach((intervalles, date) => {
+      const points: Array<{ minute: number, variation: number }> = []
+      intervalles.forEach((intervalle) => {
+        points.push(
+          { minute: intervalle.debut, variation: 1 },
+          { minute: intervalle.fin, variation: -1 },
+        )
+      })
+      points.sort((a, b) => a.minute - b.minute || a.variation - b.variation)
+      let simultane = 0
+      let nombreMaxSimultane = 0
+      points.forEach((point) => {
+        simultane += point.variation
+        nombreMaxSimultane = Math.max(nombreMaxSimultane, simultane)
+      })
+      this.dayColumnMinWidths[date] = Math.max(200, nombreMaxSimultane * 210)
+    })
+  }
+
+  private applyDayColumnWidth(date: Date, element: HTMLElement): void {
+    const dateKey = date.toISOString().slice(0, 10)
+    const width = this.dayColumnMinWidths[dateKey] || 200
+    const dateElements = this.planningCalendar?.nativeElement
+      .querySelectorAll<HTMLElement>(`[data-date="${dateKey}"]`)
+    if (dateElements?.length) {
+      dateElements.forEach((dateElement) => this.setDayColumnWidth(dateElement, width))
+    } else {
+      this.setDayColumnWidth(element, width)
+    }
+  }
+
+  private applyDayColumnWidthsToView(): void {
+    const cells = this.planningCalendar?.nativeElement
+      .querySelectorAll<HTMLElement>('.fc-col-header-cell[data-date], .fc-timegrid-col[data-date]')
+    cells?.forEach((cell) => {
+      const date = cell.dataset.date
+      this.setDayColumnWidth(cell, (date && this.dayColumnMinWidths[date]) || 200)
+    })
+  }
+
+  private setDayColumnWidth(element: HTMLElement, width: number): void {
+    element.style.minWidth = `${width}px`
+    element.style.width = `${width}px`
+  }
+
+  getClasseBadgeLabel(event: any): string {
+    const props = event.extendedProps || {}
+    if (props.classeLabel) return props.classeLabel
+    const classe = props.classeGroupe || props.cours?.classe
+      || this.classes.find((item) => String(item.id) === String(props.classeGroupeId))
+    return classe ? this.getClasseOptionLabel(classe) : ''
+  }
+
+  getEventTooltip(event: any): string {
+    const props = event.extendedProps || {}
+    return [
+      event.title,
+      props.date ? `Date : ${props.date}` : '',
+      props.startTime && props.endTime ? `${props.startTime} - ${props.endTime}` : '',
+      props.enseignant ? `Enseignant : ${props.enseignant}` : '',
+      props.salle ? `Salle : ${props.salle}` : '',
+      this.getClasseBadgeLabel(event) ? `Classe : ${this.getClasseBadgeLabel(event)}` : '',
+      props.etablissement ? `Site : ${props.etablissement}` : '',
+      props.description ? `Description : ${props.description}` : '',
+      props.statutPointage ? `Pointage : ${props.statutPointage}` : '',
+    ].filter(Boolean).join('\n')
+  }
+
   loadPlanning(semaineDebut: string, semaineFin: string): void {
     const enseignantId = this.filterEnseignantId || undefined
     const classeId = this.filterClasseId || undefined
@@ -400,31 +523,43 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       .subscribe({
         next: (events) => {
           this.planningEvents = events
-          const calendarEvents: EventInput[] = events
+          const filteredEvents = events
             .filter((event) => !this.filterSiteId || String(event.etablissementId) === this.filterSiteId)
-            .map((event: PlanningEvent, index: number) => {
-            const couleur = this.getCouleurSite(event.etablissementId)
+          this.calculerLargeursColonnes(filteredEvents)
+          const calendarEvents: EventInput[] = filteredEvents.map((event: PlanningEvent, index: number) => {
+            const titreAffiche = event.cours?.intitule || event.titre
+            const couleur = this.getCouleurMatiere(`${event.cours?.intitule || ''} ${event.titre}`)
+            const classe = this.getClassePourPlanning(event)
+            const heureDebut = this.getPlanningTimeValue(event.heureDebut)
+            const heureFin = this.getPlanningTimeValue(event.heureFin)
             return {
               id: event.id,
-              title: event.titre,
-              start: event.date + "T" + event.heureDebut?.toString(),
-              end: event.date + "T" + event.heureFin?.toString(),
-              backgroundColor: couleur + '20',
-              borderColor: couleur,
-              textColor: couleur,
+              title: titreAffiche,
+              start: `${event.date}T${heureDebut}`,
+              end: `${event.date}T${heureFin}`,
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              textColor: '#111827',
               extendedProps: {
                 seanceId: event.seanceId,
                 index: index,
                 description: event.description,
-                salle: event.salle,
-                startTime: event.heureDebut?.toString().split(':')[0] + ':' + event.heureDebut?.toString().split(':')[1],
-                endTime: event.heureFin?.toString().split(':')[0] + ':' + event.heureFin?.toString().split(':')[1],
-                enseignant: event.enseignant?.utilisateur?.nom + ' ' + event.enseignant?.utilisateur?.prenoms,
+                salle: event.salle || event.salleDeClasse?.libelle || '',
+                salleDeClasseId: event.salleDeClasseId,
+                startTime: heureDebut.slice(0, 5),
+                endTime: heureFin.slice(0, 5),
+                enseignant: `${event.enseignant?.utilisateur?.nom || ''} ${event.enseignant?.utilisateur?.prenoms || ''}`.trim(),
+                enseignantId: event.enseignantId,
                 cours: event.cours,
+                coursId: event.coursId,
+                classeGroupeId: event.classeGroupeId || event.cours?.classeId || event.cours?.classe?.id || null,
+                classeGroupe: classe,
+                classeLabel: classe ? this.getClasseOptionLabel(classe) : '',
                 couleur: couleur,
                 etablissementId: event.etablissementId,
                 etablissement: event.etablissement?.nom,
                 date: event.date,
+                jourSemaine: event.jourSemaine,
                 pointage: event.pointage,
                 statutPointage: event.statutPointage,
               },
@@ -435,6 +570,8 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
           if (calendarApi) {
             calendarApi.removeAllEvents()
             calendarApi.addEventSource(calendarEvents)
+            this.applyDayColumnWidthsToView()
+            calendarApi.updateSize()
           } else if (this.calendarOptions) {
             this.calendarOptions.events = calendarEvents
           }
@@ -458,7 +595,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     this.sallesDisponibles = []
     this.cours = []
     this.enseignants = []
-    this.nouvelleSeanceForm.patchValue({ salle: null, salleDeClasseId: null, classeGroupeId: null })
+    this.nouvelleSeanceForm.patchValue({ salle: null, salleDeClasseId: null, classeGroupeIds: [] })
     this.modificationSeanceForm.patchValue({ salle: null, salleDeClasseId: null, classeGroupeId: null })
     this.getCours()
     this.getEnseignants()
@@ -721,6 +858,33 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     }
   }
 
+  dupliquerSeance(arg: any): void {
+    if (!this.peutGererPlanning) return
+
+    const event = arg.event
+    const props = event.extendedProps
+    const date = props.date || event.startStr?.slice(0, 10)
+    this.nouvelleSeanceForm.reset()
+    this.nouvelleSeanceForm.patchValue({
+      titre: event.title,
+      jourSemaine: props.jourSemaine,
+      salle: props.salle || null,
+      salleDeClasseId: props.salleDeClasseId || null,
+      classeGroupeIds: props.classeGroupeId ? [String(props.classeGroupeId)] : [],
+      dateDebut: date,
+      dateFin: date,
+      heureDebut: props.startTime,
+      heureFin: props.endTime,
+      description: props.description || null,
+      cours: props.coursId || null,
+      enseignant: props.enseignantId || null,
+      choisirParmiLesCours: Boolean(props.coursId),
+    })
+    this.showConflits = false
+    this.conflits = []
+    this.showNouvelleSeanceModal = true
+  }
+
   prevDate(): void {
     let calendarApi = this.calendarComponent.getApi();
     calendarApi.prev();
@@ -902,6 +1066,24 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return item.intitule!.toLowerCase().indexOf(term) > -1 || item.code!.toLowerCase().indexOf(term) > -1;
   }
 
+  isClasseSelectionnee(classeId: string): boolean {
+    const selectedIds: string[] = this.nouvelleSeanceForm.get('classeGroupeIds')!.value || []
+    return selectedIds.some((selectedId) => String(selectedId) === String(classeId))
+  }
+
+  onClasseSelectionChange(classeId: string | undefined, event: Event): void {
+    if (!classeId) return
+
+    const control = this.nouvelleSeanceForm.get('classeGroupeIds')!
+    const selectedIds: string[] = control.value || []
+    const checked = (event.target as HTMLInputElement).checked
+    const nextIds = checked
+      ? [...selectedIds.filter((id) => String(id) !== String(classeId)), classeId]
+      : selectedIds.filter((id) => String(id) !== String(classeId))
+    control.setValue(nextIds)
+    control.markAsTouched()
+  }
+
   customEnseignantSearchFn(term: string, item: Enseignant) {
     term = term.toLowerCase();
     return item.utilisateur!.nom!.toLowerCase().indexOf(term) > -1 || item.utilisateur!.prenoms!.toLowerCase().indexOf(term) > -1;
@@ -928,23 +1110,30 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   onCoursChange(event: Cours, modification: boolean = false): void {
     if (event) {
       const form = modification ? this.modificationSeanceForm : this.nouvelleSeanceForm
+      const classeId = event.classeId || event.classe?.id
+      const classesSelectionnees = form.get('classeGroupeIds')?.value
       form.patchValue({
         titre: event.code,
         description: event.intitule,
         enseignant: event.enseignantId,
-        classeGroupeId: event.classeId || event.classe?.id || null,
+        ...(modification
+          ? { classeGroupeId: classeId || null }
+          : { classeGroupeIds: classesSelectionnees?.length ? classesSelectionnees : classeId ? [classeId] : [] }),
       })
     }
   }
 
   private collectFormData(form: FormGroup): any {
+    const classesSelectionnees: string[] = form.get('classeGroupeIds')?.value
+      || (form.get('classeGroupeId')?.value ? [form.get('classeGroupeId')!.value] : [])
     return {
       titre: form.get('titre')!.value,
       jourSemaine: form.get('jourSemaine')!.value,
       salle: form.get('salle')!.value || null,
       salleDeClasseId: form.get('salleDeClasseId')!.value || null,
       etablissementId: this.siteCiblePlanningId,
-      classeGroupeId: form.get('classeGroupeId')!.value || null,
+      classeGroupeId: classesSelectionnees[0] || null,
+      classeGroupeIds: classesSelectionnees,
       dateDebut: form.get('dateDebut')!.value,
       dateFin: form.get('dateFin')!.value,
       heureDebut: form.get('heureDebut')!.value,
@@ -966,6 +1155,24 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
     if (data.jourSemaine === OPTION_JOURS_OUVRABLES) {
       this.creerSeancesJoursOuvrables(data)
+      return
+    }
+
+    if (data.classeGroupeIds.length > 1) {
+      this.verifierConflitsPourClasses(data).subscribe({
+        next: (conflits) => {
+          if (conflits.length > 0) {
+            this.conflits = conflits
+            this.showConflits = true
+            this.conflitModeCreation = true
+          } else {
+            this.ajouterSeance()
+          }
+        },
+        error: (error) => {
+          this.apiErrorMessage = error?.error?.message || 'Les conflits n’ont pas pu être vérifiés. Réessayez.'
+        },
+      })
       return
     }
 
@@ -1025,27 +1232,16 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   private verifierEtCreerJour(data: any, jourSemaine: JoursSemaine): Observable<ResultatCreationJour> {
     const donneesJour = { ...data, jourSemaine }
-    return this.seanceService.checkConflits(donneesJour).pipe(
+    const verification = donneesJour.classeGroupeIds.length > 1
+      ? this.verifierConflitsPourClasses(donneesJour)
+      : this.seanceService.checkConflits(donneesJour)
+    return verification.pipe(
       concatMap((conflits) => {
         if (conflits.length > 0) {
           return of<ResultatCreationJour>({ jourSemaine, statut: 'conflit', conflits })
         }
 
-        const seance = new Seance()
-        seance.titre = donneesJour.titre
-        seance.jourSemaine = jourSemaine
-        seance.salle = donneesJour.salle
-        seance.salleDeClasseId = donneesJour.salleDeClasseId
-        seance.classeGroupeId = donneesJour.classeGroupeId
-        seance.dateDebut = donneesJour.dateDebut
-        seance.dateFin = donneesJour.dateFin
-        seance.heureDebut = donneesJour.heureDebut
-        seance.heureFin = donneesJour.heureFin
-        seance.description = donneesJour.description
-        seance.coursId = donneesJour.coursId
-        seance.enseignantId = donneesJour.enseignantId
-
-        return this.seanceService.create(seance).pipe(
+        return this.creerSeances(donneesJour).pipe(
           map((): ResultatCreationJour => ({ jourSemaine, statut: 'cree' })),
           catchError((error) => of<ResultatCreationJour>(
             error.status === 409
@@ -1060,6 +1256,39 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
         message: `vérification impossible : ${error.error?.message || error.message || 'erreur technique.'}`,
       })),
     )
+  }
+
+  private verifierConflitsPourClasses(data: any): Observable<ConflitSeance[]> {
+    return from(data.classeGroupeIds as string[]).pipe(
+      concatMap((classeGroupeId) =>
+        this.seanceService.checkConflits({ ...data, classeGroupeId })
+      ),
+      toArray(),
+      map((resultats) => resultats.reduce((conflits, resultat) => conflits.concat(resultat), [] as ConflitSeance[])),
+    )
+  }
+
+  private creerSeances(data: any): Observable<Seance | Seance[]> {
+    const classeGroupeIds: string[] = data.classeGroupeIds || [data.classeGroupeId]
+    if (classeGroupeIds.length > 1) {
+      return this.seanceService.createForClasses(data, classeGroupeIds)
+    }
+
+    const seance = new Seance()
+    seance.titre = data.titre
+    seance.jourSemaine = data.jourSemaine
+    seance.salle = data.salle
+    seance.salleDeClasseId = data.salleDeClasseId
+    seance.classeGroupeId = classeGroupeIds[0]
+    seance.dateDebut = data.dateDebut
+    seance.dateFin = data.dateFin
+    seance.heureDebut = data.heureDebut
+    seance.heureFin = data.heureFin
+    seance.description = data.description
+    seance.coursId = data.coursId
+    seance.enseignantId = data.enseignantId
+    seance.etablissementId = data.etablissementId
+    return this.seanceService.create(seance)
   }
 
   verifierConflitsAvantModification(): void {
@@ -1098,21 +1327,10 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   ajouterSeance(): void {
     this.apiErrorMessage = ''
-    let seance: Seance = new Seance()
-    seance.titre = this.nouvelleSeanceForm.get('titre')!.value
-    seance.jourSemaine = this.nouvelleSeanceForm.get('jourSemaine')!.value
-    seance.salle = this.nouvelleSeanceForm.get('salle')!.value
-    seance.salleDeClasseId = this.nouvelleSeanceForm.get('salleDeClasseId')!.value || null
-    seance.classeGroupeId = this.nouvelleSeanceForm.get('classeGroupeId')!.value || null
-    seance.dateDebut = this.nouvelleSeanceForm.get('dateDebut')!.value
-    seance.dateFin = this.nouvelleSeanceForm.get('dateFin')!.value
-    seance.heureDebut = this.nouvelleSeanceForm.get('heureDebut')!.value
-    seance.heureFin = this.nouvelleSeanceForm.get('heureFin')!.value
-    seance.description = this.nouvelleSeanceForm.get('description')!.value
-    seance.coursId = this.nouvelleSeanceForm.get('cours')!.value
-    seance.enseignantId = this.nouvelleSeanceForm.get('enseignant')!.value
-
-    this.seanceService.create(seance).subscribe({
+    const data = this.collectFormData(this.nouvelleSeanceForm)
+    data.coursId = this.nouvelleSeanceForm.get('cours')!.value
+    data.enseignantId = this.nouvelleSeanceForm.get('enseignant')!.value
+    this.creerSeances(data).subscribe({
       next: (res) => {
         this.loadPlanning(this.currentWeekStart, this.currentWeekEnd)
         this.closeNouvelleSeanceModal()
@@ -1265,12 +1483,44 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return jours[d.getDay()]
   }
 
+  private getClasseNomenclatureExport(classe: Classe): string | null {
+    const libelle = classe.libelle?.trim() || ''
+    const codeMatch = libelle.match(/(?:^|\s-\s)((?:LICENCE|MASTER|DOCTORAT|MBA|BTS|L|M)\s*\d+)[- ]+([A-Z0-9]+)(?=\s-\s|-|$)/i)
+    if (!codeMatch) return null
+
+    const niveauMatch = (classe.niveauEtude?.libelle || codeMatch[1])
+      .match(/^(LICENCE|MASTER|DOCTORAT|MBA|BTS|L|M)\s*[- ]?\s*(\d+)$/i)
+    if (!niveauMatch) return null
+
+    const option = classe.option
+      || libelle.match(/(?:^|\s-\s|-)(JOUR|SOIR|EN_LIGNE)(?=\s-\s|-|$)/i)?.[1]
+
+    const familles: { [key: string]: string } = {
+      L: 'LICENCE',
+      LICENCE: 'LICENCE',
+      M: 'MASTER',
+      MASTER: 'MASTER',
+      MBA: 'MBA',
+      BTS: 'BTS',
+      DOCTORAT: 'DOCTORAT',
+    }
+    const niveau = `${familles[niveauMatch[1].toUpperCase()]}-${niveauMatch[2]}`
+    const optionLabel = option ? option.toUpperCase().replace('_', '-') : ''
+    const siteName = classe.etablissement?.nom
+      || this.sitesDisponibles.find(site => String(site.id) === String(classe.etablissementId))?.nom
+    const siteSuffix = siteName?.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+    return [niveau, codeMatch[2].toUpperCase(), optionLabel, siteSuffix]
+      .filter(Boolean)
+      .join('-')
+  }
+
   private getClasseExport(event: PlanningEvent): { id: string, label: string } {
     const classeId = event.classeGroupeId || event.classeGroupe?.id || event.cours?.classeId || event.cours?.classe?.id
     const classe = event.classeGroupe || event.cours?.classe
       || this.classes.find((item) => String(item.id) === String(classeId))
     const label = classe
-      ? this.getClasseOptionLabel(classe)
+      ? (this.getClasseNomenclatureExport(classe) || this.getClasseOptionLabel(classe))
       : (classeId ? String(classeId) : '')
     return {
       id: classeId ? String(classeId) : (label ? `label:${label}` : ''),
