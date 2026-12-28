@@ -1,147 +1,90 @@
-jest.mock("../../../modules/inscription/services/RecouvrementPaiementService", () => ({
-  RecouvrementPaiementService: { calculerDossier: jest.fn() },
-}));
-
-import { RecouvrementPaiementService } from "../../../modules/inscription/services/RecouvrementPaiementService";
 import { VerificationPaiementService } from "../../../modules/inscription/services/VerificationPaiementService";
-import SituationFinanciereService, {
-  SituationFinanciere,
-} from "../../../modules/inscription/services/SituationFinanciereService";
+import SituationFinanciereService from "../../../modules/inscription/services/SituationFinanciereService";
 
-function creerSituationFinanciereLegacy(): SituationFinanciere {
+function creerDossierAvecEcheancier(premiereEcheancePayee = false, toutesLesEcheancesPayees = false): any {
+  const echeances = Array.from({ length: 10 }, (_, index) => {
+    const mois = new Date(2026, 8 + index, 1);
+    const montant = index === 9 ? 44999 : 45000;
+    const estPaye = toutesLesEcheancesPayees || (index === 0 && premiereEcheancePayee);
+
+    return {
+      id: index + 1,
+      type: "scolarite",
+      numeroEcheance: index + 1,
+      montant,
+      montantPaye: estPaye ? montant : 0,
+      devise: "XAF",
+      dateLimite: new Date(mois.getFullYear(), mois.getMonth() + 1, 4),
+      moisConcerne: `${mois.getFullYear()}-${String(mois.getMonth() + 1).padStart(2, "0")}`,
+      statut: estPaye ? "paye" : "impaye",
+    };
+  });
+
   return {
-    sommeGlobale: 449999,
-    montantProgramme: 449999,
-    montantNonProgramme: 0,
-    montantPaye: 0,
-    resteAPayer: 449999,
-    montantAttenduDate: 130000,
-    montantExigibleImpayé: 130000,
-    montantRetard: 130000,
-    statutDetail: "en_retard",
-    statutPointage: "rouge",
-    messagePointage: "Ancien échéancier",
-    prochaineEcheance: null,
-    fraisInscriptionSession: 0,
-    fraisScolariteSession: 449999,
-    montantInscriptionPaye: 0,
-    montantScolaritePaye: 0,
-    resteInscriptionSession: 0,
-    resteScolariteSession: 449999,
-    estAJour: false,
-    echeancesEnRetard: 1,
-    echeancesPayees: 0,
-    echeancesTotales: 10,
-    moisEnCours: null,
-    echeancesInscription: [],
-    echeances: [],
+    statut: "actif",
+    fraisScolarite: 449999,
+    fraisScolariteSnapshot: JSON.stringify({
+      montantInscription: 0,
+      montantScolarite: 449999,
+    }),
+    echeances,
   };
 }
 
-describe("VerificationPaiementService with recouvrement configuration", () => {
-  const dossier = {
-    statut: "actif",
-    fraisScolarite: 100000,
-    echeances: [],
-  } as any;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("uses the configured level target as the source of the payment status", async () => {
-    (RecouvrementPaiementService.calculerDossier as jest.Mock).mockResolvedValue({
-      dateRecouvrement: "2026-12-06",
-      montantCible: 130000,
-      montantPaye: 70000,
-      montantPayeJour: 10000,
-      montantRestant: 60000,
-      statut: "rouge",
-      message: "Recouvrement demandé : 130 000 FCFA. Payé : 70 000 FCFA. Reste dû : 60 000 FCFA.",
-    });
-
+describe("VerificationPaiementService uses the real payment schedule", () => {
+  it("marks an overdue monthly installment red and returns that actual installment", async () => {
+    const dossier = creerDossierAvecEcheancier();
     const result = await VerificationPaiementService.verifierDossierAvecRecouvrement(
       dossier,
-      new Date(2026, 11, 7),
+      new Date(2026, 9, 5),
     );
 
-    expect(result).toEqual(expect.objectContaining({
-      statut: "rouge",
-      montantCible: 130000,
-      montantRestant: 60000,
-      dateRecouvrement: "2026-12-06",
-      message: expect.stringContaining("Reste dû : 60 000 FCFA"),
-    }));
-    expect(result.echeancesRestantes).toHaveLength(1);
-  });
-
-  it("returns to the paid status only when the configured amount is fully covered", async () => {
-    (RecouvrementPaiementService.calculerDossier as jest.Mock).mockResolvedValue({
-      dateRecouvrement: "2026-12-06",
-      montantCible: 130000,
-      montantPaye: 130000,
-      montantPayeJour: 0,
-      montantRestant: 0,
-      statut: "bleu",
-      message: "Le montant de recouvrement de 130 000 FCFA est entièrement payé.",
-    });
-
-    const result = await VerificationPaiementService.verifierDossierAvecRecouvrement(dossier);
-
-    expect(result).toEqual(expect.objectContaining({
-      statut: "bleu",
-      montantCible: 130000,
-      montantRestant: 0,
-    }));
-    expect(result.echeancesRestantes).toEqual([]);
-  });
-
-  it("replaces legacy pointage amounts with the active recouvrement target", () => {
-    const result = SituationFinanciereService.appliquerResultatVerification(
-      creerSituationFinanciereLegacy(),
-      {
-        statut: "rouge",
-        message: "Recouvrement demandé : 100 000 FCFA.",
-        montantCible: 100000,
-        montantRestant: 60000,
-        dateRecouvrement: "2026-12-06",
-      },
-    );
-
-    expect(result).toEqual(expect.objectContaining({
-      modeCalcul: "recouvrement",
-      dateRecouvrement: "2026-12-06",
-      sommeGlobale: 100000,
-      montantPaye: 40000,
-      resteAPayer: 60000,
-      fraisInscriptionSession: 0,
-      fraisScolariteSession: 100000,
-      echeancesTotales: 1,
-      echeancesEnRetard: 1,
-      messagePointage: "Recouvrement demandé : 100 000 FCFA.",
-    }));
-    expect(result.echeances).toEqual([
+    expect(result.statut).toBe("rouge");
+    expect(result.echeancesEnRetard).toBe(1);
+    expect(result.echeancesRestantes).toEqual([
       expect.objectContaining({
-        montant: 100000,
-        montantPaye: 40000,
-        resteAPayer: 60000,
-        enRetard: true,
+        numeroEcheance: 1,
+        montant: 45000,
+        resteAPayer: 45000,
+        dateLimite: new Date(2026, 9, 4),
       }),
     ]);
+    expect(result).not.toHaveProperty("montantCible");
   });
 
-  it("preserves the legacy schedule when no active recouvrement is returned", () => {
-    const result = SituationFinanciereService.appliquerResultatVerification(
-      creerSituationFinanciereLegacy(),
-      { statut: "vert", message: "À jour." },
+  it("keeps all ten monthly installments visible when the student is up to date", async () => {
+    const dossier = creerDossierAvecEcheancier(true);
+    const verification = await VerificationPaiementService.verifierDossierAvecRecouvrement(
+      dossier,
+      new Date(2026, 9, 5),
+    );
+    const situation = SituationFinanciereService.appliquerResultatVerification(
+      SituationFinanciereService.calculer(dossier, new Date(2026, 9, 5)),
+      verification,
     );
 
-    expect(result).toEqual(expect.objectContaining({
-      sommeGlobale: 449999,
-      montantAttenduDate: 130000,
-      statutPointage: "vert",
-      messagePointage: "À jour.",
-      estAJour: true,
+    expect(situation.statutPointage).toBe("vert");
+    expect(situation.sommeGlobale).toBe(449999);
+    expect(situation.montantPaye).toBe(45000);
+    expect(situation.resteAPayer).toBe(404999);
+    expect(situation.echeances).toHaveLength(10);
+    expect(situation.echeances[0]).toEqual(expect.objectContaining({
+      montant: 45000,
+      montantPaye: 45000,
+      resteAPayer: 0,
+      estPaye: true,
     }));
+    expect(situation.echeances[9].montant).toBe(44999);
+    expect(situation.modeCalcul).toBeUndefined();
+  });
+
+  it("marks the student blue only after the full scheduled amount is paid", async () => {
+    const result = await VerificationPaiementService.verifierDossierAvecRecouvrement(
+      creerDossierAvecEcheancier(false, true),
+      new Date(2026, 9, 5),
+    );
+
+    expect(result.statut).toBe("bleu");
+    expect(result.echeancesRestantes).toHaveLength(0);
   });
 });
