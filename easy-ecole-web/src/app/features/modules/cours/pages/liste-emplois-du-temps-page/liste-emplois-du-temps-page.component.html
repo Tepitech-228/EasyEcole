@@ -109,7 +109,7 @@
                 <option value="">Tous les sites</option>
                 <option *ngIf="sitesLoading" disabled>Chargement des sites…</option>
                 <option *ngIf="!sitesLoading && !sitesPlanning.length" disabled>Aucun site disponible</option>
-                <option *ngFor="let site of sitesPlanning" [value]="site.id">{{ site.nom }}</option>
+                <option *ngFor="let site of sitesPlanning; trackBy: trackBySitePlanningId" [value]="site.id">{{ site.nom }}</option>
             </select>
         </div>
         <div *ngIf="peutGererPlanning">
