@@ -102,7 +102,7 @@
                 <option value="">Tous les sites</option>
                 <option *ngIf="sitesLoading" disabled>Chargement des sites…</option>
                 <option *ngIf="!sitesLoading && !sitesPlanning.length" disabled>Aucun site disponible</option>
-                <option *ngFor="let site of sitesPlanning" [value]="site.id">{{ site.nom }}</option>
+                <option *ngFor="let site of sitesPlanning; trackBy: trackBySitePlanningId" [value]="site.id">{{ site.nom }}</option>
             </select>
             <select *ngIf="peutGererPlanning" [(ngModel)]="filterEnseignantId" (change)="onFilterChange()"
                 class="block w-full max-w-[200px] rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">

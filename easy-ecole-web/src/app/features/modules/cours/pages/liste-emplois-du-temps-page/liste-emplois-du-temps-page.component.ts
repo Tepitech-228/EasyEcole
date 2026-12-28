@@ -229,6 +229,10 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return Array.from(sites, ([id, nom]) => ({ id, nom }))
   }
 
+  trackBySitePlanningId(_index: number, site: { id: number, nom: string }): number {
+    return Number(site.id)
+  }
+
   get siteActifPlanning(): SiteUtilisateur | undefined {
     const etablissementId = Number(BaseComponentClass.utilisateur.etablissementId)
     if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) return undefined

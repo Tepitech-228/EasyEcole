@@ -92,6 +92,36 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     ]);
   });
 
+  it('keeps the selected planning site when the site options are recomputed', () => {
+    component.rolesValue.isAdmin = true;
+    component.sitesDisponibles = [
+      { id: 1, nom: 'ESA-AGOE' },
+      { id: 9, nom: 'ESA-SUPER-TACO' },
+    ];
+    fixture.detectChanges();
+
+    const select = fixture.nativeElement.querySelector('#planningSiteFilter') as HTMLSelectElement;
+    const agoeOption = select.querySelector('option[value="1"]');
+    select.value = '1';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    component.planningEvents = [{
+      id: 'event-9',
+      titre: 'Séance de Taco',
+      date: '2026-11-20',
+      jourSemaine: '5',
+      heureDebut: new Date('2026-11-20T08:00:00'),
+      heureFin: new Date('2026-11-20T09:00:00'),
+      etablissementId: 9,
+      etablissement: { id: 9, nom: 'ESA-SUPER-TACO' },
+    } as PlanningEvent];
+    fixture.detectChanges();
+
+    expect(component.filterSiteId).toBe('1');
+    expect(select.value).toBe('1');
+    expect(select.querySelector('option[value="1"]')).toBe(agoeOption);
+  });
   it('loads classes and rooms for the active site', () => {
     BaseComponentClass.utilisateur.etablissementId = 3;
     component.sitesDisponibles = [{ id: 3, nom: 'Campus principal' }];
