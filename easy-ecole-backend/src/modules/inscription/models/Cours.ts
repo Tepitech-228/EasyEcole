@@ -126,6 +126,6 @@ Cours.init({
   tableName: MODULE_TABLE_PREFIX + 'cours',
   timestamps: true,
   indexes: [
-    { unique: true, name: 'uq_ins_cours_code_parcours_site', fields: ['code', 'parcoursId', 'etablissementId'] }
+    { unique: true, name: 'uq_ins_cours_code_parcours_site_classe', fields: ['code', 'parcoursId', 'etablissementId', 'classeId'] }
   ]
 })

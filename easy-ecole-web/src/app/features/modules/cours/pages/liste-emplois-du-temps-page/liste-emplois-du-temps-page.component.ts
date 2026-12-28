@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnInit, ViewChild } from '@angular/core';
 import { CalendarOptions, EventInput } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
@@ -20,6 +20,8 @@ import { Classe } from 'src/app/data/modules/inscription/models/Classe.model';
 import { SalleDeClasse } from 'src/app/data/modules/inscription/models/SalleDeClasse.model';
 import { SalleDeClasseService } from 'src/app/data/modules/inscription/services/salle-de-classe.service';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
+import { JwtTokenService } from 'src/app/core/services/jwt-token.service';
+import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 import { saveAs } from 'file-saver';
 import { from, Observable, of } from 'rxjs';
@@ -53,6 +55,25 @@ interface ResultatCreationJour {
   message?: string;
 }
 
+interface LigneExportPlanning {
+  classeId: string;
+  classe: string;
+  jour: string;
+  date: string;
+  debut: string;
+  fin: string;
+  cours: string;
+  enseignant: string;
+  salle: string;
+  description: string;
+}
+
+interface GroupeExportPlanning {
+  classeId: string;
+  classe: string;
+  rows: LigneExportPlanning[];
+}
+
 @Component({
   selector: 'app-liste-emplois-du-temps-page',
   templateUrl: './liste-emplois-du-temps-page.component.html',
@@ -68,6 +89,8 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   calendarOptions?: CalendarOptions
   @ViewChild('calendar') calendarComponent!: FullCalendarComponent;
+  @ViewChild('planningCalendar', { read: ElementRef }) planningCalendar!: ElementRef<HTMLElement>;
+  private dayColumnMinWidths: Record<string, number> = {};
 
   showNouvelleSeanceModal: boolean = false
   showModificationSeanceModal: boolean = false
@@ -106,6 +129,82 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   filterEnseignantId: string = ''
   filterClasseId: string = ''
+  filterClasseOption: string = ''
+  filterClasseParcours: string = ''
+  filterClasseNiveau: string = ''
+  filterFormClasseOption: string = ''
+  filterFormClasseParcours: string = ''
+  filterFormClasseNiveau: string = ''
+
+  readonly optionsFiltreClasse = [
+    { value: 'JOUR', label: 'Jour' },
+    { value: 'SOIR', label: 'Soir' },
+  ]
+  readonly parcoursFiltreClasse = [
+    { value: 'LICENCE', label: 'Licence' },
+    { value: 'MASTER', label: 'Master' },
+    { value: 'MBA', label: 'MBA' },
+  ]
+  readonly niveauxFiltreClasse = [
+    { value: 'LICENCE1', label: 'Licence 1' },
+    { value: 'LICENCE2', label: 'Licence 2' },
+    { value: 'LICENCE3', label: 'Licence 3' },
+    { value: 'MASTER1', label: 'Master 1' },
+    { value: 'MASTER2', label: 'Master 2' },
+    { value: 'MBA1', label: 'MBA 1' },
+    { value: 'MBA2', label: 'MBA 2' },
+  ]
+
+  get parcoursFiltreClassePlanning() {
+    const parcours = this.getParcoursPourNiveau(this.filterClasseNiveau)
+    return parcours
+      ? this.parcoursFiltreClasse.filter((option) => option.value === parcours)
+      : this.parcoursFiltreClasse
+  }
+
+  get niveauxFiltreClassePlanning() {
+    return this.niveauxFiltreClasse.filter((niveau) =>
+      !this.filterClasseParcours || this.getParcoursPourNiveau(niveau.value) === this.filterClasseParcours
+    )
+  }
+
+  get parcoursFiltreClasseFormulaire() {
+    const parcours = this.getParcoursPourNiveau(this.filterFormClasseNiveau)
+    return parcours
+      ? this.parcoursFiltreClasse.filter((option) => option.value === parcours)
+      : this.parcoursFiltreClasse
+  }
+
+  get niveauxFiltreClasseFormulaire() {
+    return this.niveauxFiltreClasse.filter((niveau) =>
+      !this.filterFormClasseParcours || this.getParcoursPourNiveau(niveau.value) === this.filterFormClasseParcours
+    )
+  }
+
+  get classesFiltreesPlanning(): Classe[] {
+    return this.classes.filter((classe) => this.correspondAuxFiltresClasse(
+      classe,
+      this.filterClasseOption,
+      this.filterClasseParcours,
+      this.filterClasseNiveau,
+    ))
+  }
+
+  get classesFiltreesFormulaire(): Classe[] {
+    const classesSelectionnees = new Set([
+      ...(this.nouvelleSeanceForm.get('classeGroupeIds')!.value || []),
+      this.modificationSeanceForm.get('classeGroupeId')!.value,
+    ].filter((id) => id !== null && id !== undefined).map(String))
+
+    return this.classes.filter((classe) =>
+      classesSelectionnees.has(String(classe.id)) || this.correspondAuxFiltresClasse(
+        classe,
+        this.filterFormClasseOption,
+        this.filterFormClasseParcours,
+        this.filterFormClasseNiveau,
+      )
+    )
+  }
 
   conflits: ConflitSeance[] = []
   showConflits: boolean = false
@@ -136,7 +235,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     jourSemaine: new FormControl(null, [Validators.required]),
     salle: new FormControl(null),
     salleDeClasseId: new FormControl(null),
-    classeGroupeId: new FormControl(null),
+    classeGroupeIds: new FormControl([], [Validators.required]),
     dateDebut: new FormControl(null, [Validators.required]),
     dateFin: new FormControl(null, [Validators.required]),
     heureDebut: new FormControl(null, [Validators.required]),
@@ -152,7 +251,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     jourSemaine: new FormControl(null, [Validators.required]),
     salle: new FormControl(null),
     salleDeClasseId: new FormControl(null),
-    classeGroupeId: new FormControl(null),
+    classeGroupeId: new FormControl(null, [Validators.required]),
     dateDebut: new FormControl(null, [Validators.required]),
     dateFin: new FormControl(null, [Validators.required]),
     heureDebut: new FormControl(null, [Validators.required]),
@@ -170,15 +269,25 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     private authService: AuthService,
     private classeService: ClasseService,
     private salleDeClasseService: SalleDeClasseService,
+    private planningJwtTokenService: JwtTokenService,
+    private localStorageService: LocalStorageService,
   ) {
     super()
     this.calendarOptions = {
       initialView: 'timeGridWeek',
       timeZone: 'UTC',
       slotEventOverlap: false,
+      hiddenDays: [0],
       headerToolbar: false,
       allDaySlot: false,
       plugins: [dayGridPlugin, interactionPlugin, timeGridPlugin, listPlugin],
+      dayHeaderDidMount: (arg) => this.applyDayColumnWidth(arg.date, arg.el),
+      dayCellDidMount: (arg) => this.applyDayColumnWidth(arg.date, arg.el),
+      eventDidMount: (arg) => {
+        if (!arg.event.start) return;
+        const column = arg.el.closest('.fc-timegrid-col') as HTMLElement | null;
+        this.applyDayColumnWidth(arg.event.start, column || arg.el);
+      },
       dateClick: (arg) => this.handleDateClick(arg),
       eventClick: (arg) => this.handleEventClick(arg),
       locale: 'fr',
@@ -190,11 +299,12 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
         hour: '2-digit',
         minute: '2-digit',
         omitZeroMinute: false,
-        meridiem: 'short'
+        hour12: false,
       },
-      slotMinTime: '06:00:00',
+      slotMinTime: '07:00:00',
       slotMaxTime: '22:00:00',
-      slotDuration: '00:15:00',
+      slotDuration: '01:00:00',
+      slotLabelInterval: '01:00:00',
       dayMaxEvents: true,
       expandRows: true,
       contentHeight: 800,
@@ -234,17 +344,35 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   }
 
   get siteActifPlanning(): SiteUtilisateur | undefined {
-    const etablissementId = Number(BaseComponentClass.utilisateur.etablissementId)
-    if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) return undefined
+    const etablissementId = this.siteActifIdCourant
+    if (!etablissementId) return undefined
     return this.sitesDisponibles.find(site => Number(site.id) === etablissementId)
   }
 
   get siteCiblePlanningId(): number | undefined {
     const etablissementId = this.filterSiteId
-      ? Number(this.filterSiteId)
-      : Number(this.siteActifPlanning?.id)
-    if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) return undefined
+      ? this.normaliserSiteId(this.filterSiteId)
+      : this.siteActifIdCourant
+    if (!etablissementId) return undefined
     return this.sitesDisponibles.some(site => Number(site.id) === etablissementId)
+      ? etablissementId
+      : undefined
+  }
+
+  private get siteActifIdCourant(): number | undefined {
+    const token = this.localStorageService.get(LocalStorageService.AUTH_TOKEN)
+    if (token) {
+      this.planningJwtTokenService.setToken(token)
+      const tokenData = this.planningJwtTokenService.getDecodeToken() as { etablissementId?: string | number }
+      return this.normaliserSiteId(tokenData.etablissementId)
+    }
+
+    return this.normaliserSiteId(BaseComponentClass.utilisateur.etablissementId)
+  }
+
+  private normaliserSiteId(value: string | number | null | undefined): number | undefined {
+    const etablissementId = Number(value)
+    return Number.isSafeInteger(etablissementId) && etablissementId > 0
       ? etablissementId
       : undefined
   }
@@ -296,6 +424,118 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return COULEURS_PALETTE[(Math.abs(Number(etablissementId)) - 1) % COULEURS_PALETTE.length]
   }
 
+  private getCouleurMatiere(titre: string): string {
+    const matiere = this.normalize(titre || '')
+    if (/math|algebre|analyse/.test(matiere)) return '#2563eb'
+    if (/franc|litterature|grammaire/.test(matiere)) return '#16a34a'
+    if (/anglais|english/.test(matiere)) return '#f97316'
+    if (/science|physique|chimie|biolog|svt/.test(matiere)) return '#7c3aed'
+    if (/histoire|geographie/.test(matiere)) return '#dc2626'
+    if (/sport|eps|education physique/.test(matiere)) return '#eab308'
+
+    const couleursAutresMatieres = ['#0891b2', '#4f46e5', '#db2777', '#0f766e', '#64748b']
+    const empreinte = Array.from(matiere).reduce((valeur, lettre) => valeur + lettre.charCodeAt(0), 0)
+    return couleursAutresMatieres[empreinte % couleursAutresMatieres.length]
+  }
+
+  private getClassePourPlanning(event: PlanningEvent): Classe | undefined {
+    const classeId = event.classeGroupeId || event.cours?.classeId || event.cours?.classe?.id
+    return event.classeGroupe
+      || event.cours?.classe
+      || this.classes.find((classe) => String(classe.id) === String(classeId))
+  }
+
+  private getPlanningTimeValue(value: Date | string): string {
+    const serialized = value instanceof Date ? value.toISOString() : String(value)
+    const time = serialized.includes('T') ? serialized.slice(serialized.indexOf('T') + 1) : serialized
+    return time.slice(0, 8)
+  }
+
+  private getPlanningTimeMinutes(value: Date | string): number {
+    const [heures, minutes] = this.getPlanningTimeValue(value).split(':').map(Number)
+    return heures * 60 + minutes
+  }
+
+  private calculerLargeursColonnes(events: PlanningEvent[]): void {
+    const intervallesParJour = new Map<string, Array<{ debut: number, fin: number }>>()
+    events.forEach((event) => {
+      const debut = this.getPlanningTimeMinutes(event.heureDebut)
+      const fin = this.getPlanningTimeMinutes(event.heureFin)
+      if (!Number.isFinite(debut) || !Number.isFinite(fin) || fin <= debut) return
+      const intervalles = intervallesParJour.get(event.date) || []
+      intervalles.push({ debut, fin })
+      intervallesParJour.set(event.date, intervalles)
+    })
+
+    this.dayColumnMinWidths = {}
+    intervallesParJour.forEach((intervalles, date) => {
+      const points: Array<{ minute: number, variation: number }> = []
+      intervalles.forEach((intervalle) => {
+        points.push(
+          { minute: intervalle.debut, variation: 1 },
+          { minute: intervalle.fin, variation: -1 },
+        )
+      })
+      points.sort((a, b) => a.minute - b.minute || a.variation - b.variation)
+      let simultane = 0
+      let nombreMaxSimultane = 0
+      points.forEach((point) => {
+        simultane += point.variation
+        nombreMaxSimultane = Math.max(nombreMaxSimultane, simultane)
+      })
+      this.dayColumnMinWidths[date] = Math.max(200, nombreMaxSimultane * 210)
+    })
+  }
+
+  private applyDayColumnWidth(date: Date, element: HTMLElement): void {
+    const dateKey = date.toISOString().slice(0, 10)
+    const width = this.dayColumnMinWidths[dateKey] || 200
+    const dateElements = this.planningCalendar?.nativeElement
+      .querySelectorAll<HTMLElement>(`[data-date="${dateKey}"]`)
+    if (dateElements?.length) {
+      dateElements.forEach((dateElement) => this.setDayColumnWidth(dateElement, width))
+    } else {
+      this.setDayColumnWidth(element, width)
+    }
+  }
+
+  private applyDayColumnWidthsToView(): void {
+    const cells = this.planningCalendar?.nativeElement
+      .querySelectorAll<HTMLElement>('.fc-col-header-cell[data-date], .fc-timegrid-col[data-date]')
+    cells?.forEach((cell) => {
+      const date = cell.dataset.date
+      this.setDayColumnWidth(cell, (date && this.dayColumnMinWidths[date]) || 200)
+    })
+  }
+
+  private setDayColumnWidth(element: HTMLElement, width: number): void {
+    element.style.minWidth = `${width}px`
+    element.style.width = `${width}px`
+  }
+
+  getClasseBadgeLabel(event: any): string {
+    const props = event.extendedProps || {}
+    if (props.classeLabel) return props.classeLabel
+    const classe = props.classeGroupe || props.cours?.classe
+      || this.classes.find((item) => String(item.id) === String(props.classeGroupeId))
+    return classe ? this.getClasseOptionLabel(classe) : ''
+  }
+
+  getEventTooltip(event: any): string {
+    const props = event.extendedProps || {}
+    return [
+      event.title,
+      props.date ? `Date : ${props.date}` : '',
+      props.startTime && props.endTime ? `${props.startTime} - ${props.endTime}` : '',
+      props.enseignant ? `Enseignant : ${props.enseignant}` : '',
+      props.salle ? `Salle : ${props.salle}` : '',
+      this.getClasseBadgeLabel(event) ? `Classe : ${this.getClasseBadgeLabel(event)}` : '',
+      props.etablissement ? `Site : ${props.etablissement}` : '',
+      props.description ? `Description : ${props.description}` : '',
+      props.statutPointage ? `Pointage : ${props.statutPointage}` : '',
+    ].filter(Boolean).join('\n')
+  }
+
   loadPlanning(semaineDebut: string, semaineFin: string): void {
     const enseignantId = this.filterEnseignantId || undefined
     const classeId = this.filterClasseId || undefined
@@ -309,31 +549,43 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       .subscribe({
         next: (events) => {
           this.planningEvents = events
-          const calendarEvents: EventInput[] = events
+          const filteredEvents = events
             .filter((event) => !this.filterSiteId || String(event.etablissementId) === this.filterSiteId)
-            .map((event: PlanningEvent, index: number) => {
-            const couleur = this.getCouleurSite(event.etablissementId)
+          this.calculerLargeursColonnes(filteredEvents)
+          const calendarEvents: EventInput[] = filteredEvents.map((event: PlanningEvent, index: number) => {
+            const titreAffiche = event.cours?.intitule || event.titre
+            const couleur = this.getCouleurMatiere(`${event.cours?.intitule || ''} ${event.titre}`)
+            const classe = this.getClassePourPlanning(event)
+            const heureDebut = this.getPlanningTimeValue(event.heureDebut)
+            const heureFin = this.getPlanningTimeValue(event.heureFin)
             return {
               id: event.id,
-              title: event.titre,
-              start: event.date + "T" + event.heureDebut?.toString(),
-              end: event.date + "T" + event.heureFin?.toString(),
-              backgroundColor: couleur + '20',
-              borderColor: couleur,
-              textColor: couleur,
+              title: titreAffiche,
+              start: `${event.date}T${heureDebut}`,
+              end: `${event.date}T${heureFin}`,
+              backgroundColor: 'transparent',
+              borderColor: 'transparent',
+              textColor: '#111827',
               extendedProps: {
                 seanceId: event.seanceId,
                 index: index,
                 description: event.description,
-                salle: event.salle,
-                startTime: event.heureDebut?.toString().split(':')[0] + ':' + event.heureDebut?.toString().split(':')[1],
-                endTime: event.heureFin?.toString().split(':')[0] + ':' + event.heureFin?.toString().split(':')[1],
-                enseignant: event.enseignant?.utilisateur?.nom + ' ' + event.enseignant?.utilisateur?.prenoms,
+                salle: event.salle || event.salleDeClasse?.libelle || '',
+                salleDeClasseId: event.salleDeClasseId,
+                startTime: heureDebut.slice(0, 5),
+                endTime: heureFin.slice(0, 5),
+                enseignant: `${event.enseignant?.utilisateur?.nom || ''} ${event.enseignant?.utilisateur?.prenoms || ''}`.trim(),
+                enseignantId: event.enseignantId,
                 cours: event.cours,
+                coursId: event.coursId,
+                classeGroupeId: event.classeGroupeId || event.cours?.classeId || event.cours?.classe?.id || null,
+                classeGroupe: classe,
+                classeLabel: classe ? this.getClasseOptionLabel(classe) : '',
                 couleur: couleur,
                 etablissementId: event.etablissementId,
                 etablissement: event.etablissement?.nom,
                 date: event.date,
+                jourSemaine: event.jourSemaine,
                 pointage: event.pointage,
                 statutPointage: event.statutPointage,
               },
@@ -344,6 +596,8 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
           if (calendarApi) {
             calendarApi.removeAllEvents()
             calendarApi.addEventSource(calendarEvents)
+            this.applyDayColumnWidthsToView()
+            calendarApi.updateSize()
           } else if (this.calendarOptions) {
             this.calendarOptions.events = calendarEvents
           }
@@ -362,17 +616,130 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   onPlanningSiteChange(siteId: string): void {
     this.filterSiteId = siteId
+    this.filterClasseId = ''
     this.classes = []
     this.sallesDisponibles = []
     this.cours = []
     this.enseignants = []
-    this.nouvelleSeanceForm.patchValue({ salle: null, salleDeClasseId: null, classeGroupeId: null })
+    this.nouvelleSeanceForm.patchValue({ salle: null, salleDeClasseId: null, classeGroupeIds: [] })
     this.modificationSeanceForm.patchValue({ salle: null, salleDeClasseId: null, classeGroupeId: null })
     this.getCours()
     this.getEnseignants()
     this.getClasses()
     this.getSalles()
     this.onFilterChange()
+  }
+
+  onClassesPlanningFilterChange(): void {
+    const classeSelectionnee = this.classes.find(
+      (classe) => String(classe.id) === this.filterClasseId
+    )
+    if (classeSelectionnee && !this.correspondAuxFiltresClasse(
+      classeSelectionnee,
+      this.filterClasseOption,
+      this.filterClasseParcours,
+      this.filterClasseNiveau,
+    )) {
+      this.filterClasseId = ''
+      this.onFilterChange()
+    }
+  }
+
+  onPlanningParcoursChange(): void {
+    if (this.filterClasseParcours !== this.getParcoursPourNiveau(this.filterClasseNiveau)) {
+      this.filterClasseNiveau = ''
+    }
+    this.onClassesPlanningFilterChange()
+  }
+
+  onPlanningNiveauChange(): void {
+    const parcours = this.getParcoursPourNiveau(this.filterClasseNiveau)
+    if (parcours) this.filterClasseParcours = parcours
+    this.onClassesPlanningFilterChange()
+  }
+
+  onFormClasseParcoursChange(): void {
+    if (this.filterFormClasseParcours !== this.getParcoursPourNiveau(this.filterFormClasseNiveau)) {
+      this.filterFormClasseNiveau = ''
+    }
+  }
+
+  onFormClasseNiveauChange(): void {
+    const parcours = this.getParcoursPourNiveau(this.filterFormClasseNiveau)
+    if (parcours) this.filterFormClasseParcours = parcours
+  }
+
+  private getParcoursPourNiveau(niveau: string): string {
+    if (niveau.startsWith('LICENCE')) return 'LICENCE'
+    if (niveau.startsWith('MASTER')) return 'MASTER'
+    if (niveau.startsWith('MBA')) return 'MBA'
+    return ''
+  }
+
+  private correspondAuxFiltresClasse(
+    classe: Classe,
+    option: string,
+    parcours: string,
+    niveau: string,
+  ): boolean {
+    if (option && this.getClasseOptionValue(classe) !== option) {
+      return false
+    }
+    if (parcours && this.getClasseParcoursType(classe) !== parcours) {
+      return false
+    }
+    if (niveau && this.getClasseNiveauValue(classe) !== niveau) {
+      return false
+    }
+    return true
+  }
+
+  private getClasseOptionValue(classe: Classe): string {
+    const option = String(classe.option || '').trim().toUpperCase()
+    if (option) return option
+
+    const libelleNormalise = this.normaliserTexteClasse(classe.libelle || '')
+    if (/(^| )soir($| )/.test(libelleNormalise)) return 'SOIR'
+    if (/(^| )jour($| )/.test(libelleNormalise)) return 'JOUR'
+    return 'JOUR'
+  }
+
+  private getClasseParcoursType(classe: Classe): string {
+    const type = String(classe.parcours?.type || '').trim().toUpperCase()
+    if (type) return type
+
+    const informationsClasse = [
+      classe.parcours?.titre || '',
+      classe.niveauEtude?.libelle || '',
+      classe.libelle || '',
+    ].join(' ')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+    const parcours = ['LICENCE', 'MASTER'].find((parcours) =>
+      new RegExp(`(^| )${parcours.toLowerCase()}( |$)`).test(informationsClasse)
+    )
+    if (parcours) return parcours
+    return /(^| )mba(?: ?[12])?( |$)/.test(informationsClasse) ? 'MBA' : ''
+  }
+
+  private getClasseNiveauValue(classe: Classe): string {
+    const informationsClasse = this.normaliserTexteClasse([
+      classe.niveauEtude?.libelle || '',
+      classe.libelle || '',
+    ].join(' '))
+    const niveaux = [
+      { value: 'LICENCE1', pattern: /\blicence 1\b|\bl1\b/ },
+      { value: 'LICENCE2', pattern: /\blicence 2\b|\bl2\b/ },
+      { value: 'LICENCE3', pattern: /\blicence 3\b|\bl3\b/ },
+      { value: 'MASTER1', pattern: /\bmaster 1\b|\bm1\b/ },
+      { value: 'MASTER2', pattern: /\bmaster 2\b|\bm2\b/ },
+      { value: 'MBA1', pattern: /\bmba 1\b|\bmba1\b/ },
+      { value: 'MBA2', pattern: /\bmba 2\b|\bmba2\b/ },
+    ]
+    return niveaux.find((niveau) => niveau.pattern.test(informationsClasse))?.value || ''
   }
 
   planningEvent(eventId: string): PlanningEvent | undefined {
@@ -517,6 +884,33 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     }
   }
 
+  dupliquerSeance(arg: any): void {
+    if (!this.peutGererPlanning) return
+
+    const event = arg.event
+    const props = event.extendedProps
+    const date = props.date || event.startStr?.slice(0, 10)
+    this.nouvelleSeanceForm.reset()
+    this.nouvelleSeanceForm.patchValue({
+      titre: event.title,
+      jourSemaine: props.jourSemaine,
+      salle: props.salle || null,
+      salleDeClasseId: props.salleDeClasseId || null,
+      classeGroupeIds: props.classeGroupeId ? [String(props.classeGroupeId)] : [],
+      dateDebut: date,
+      dateFin: date,
+      heureDebut: props.startTime,
+      heureFin: props.endTime,
+      description: props.description || null,
+      cours: props.coursId || null,
+      enseignant: props.enseignantId || null,
+      choisirParmiLesCours: Boolean(props.coursId),
+    })
+    this.showConflits = false
+    this.conflits = []
+    this.showNouvelleSeanceModal = true
+  }
+
   prevDate(): void {
     let calendarApi = this.calendarComponent.getApi();
     calendarApi.prev();
@@ -615,6 +1009,36 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       })
   }
 
+  getClasseOptionLabel(classe: Classe): string {
+    const libelle = classe.libelle?.trim() || ''
+    const libelleNormalise = this.normaliserTexteClasse(libelle)
+    const parties = libelle ? [libelle] : []
+
+    const parcours = classe.parcours?.titre?.trim() || ''
+    const parcoursNormalise = this.normaliserTexteClasse(parcours)
+    if (parcours && parcoursNormalise && !libelleNormalise.includes(parcoursNormalise)) {
+      parties.push(parcours)
+    }
+
+    const niveau = classe.niveauEtude?.libelle?.trim() || ''
+    const niveauNormalise = this.normaliserTexteClasse(niveau)
+    if (niveau && niveauNormalise && !libelleNormalise.includes(niveauNormalise)) {
+      parties.push(niveau)
+    }
+
+    return parties.join(' — ') || 'Classe sans libellé'
+  }
+
+  private normaliserTexteClasse(value: string): string {
+    return value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s*\((licence|master|mba|bts)\)\s*/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+  }
+
   getSalles(): void {
     this.sallesLoading = true
     this.sallesError = ''
@@ -668,6 +1092,24 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return item.intitule!.toLowerCase().indexOf(term) > -1 || item.code!.toLowerCase().indexOf(term) > -1;
   }
 
+  isClasseSelectionnee(classeId: string): boolean {
+    const selectedIds: string[] = this.nouvelleSeanceForm.get('classeGroupeIds')!.value || []
+    return selectedIds.some((selectedId) => String(selectedId) === String(classeId))
+  }
+
+  onClasseSelectionChange(classeId: string | undefined, event: Event): void {
+    if (!classeId) return
+
+    const control = this.nouvelleSeanceForm.get('classeGroupeIds')!
+    const selectedIds: string[] = control.value || []
+    const checked = (event.target as HTMLInputElement).checked
+    const nextIds = checked
+      ? [...selectedIds.filter((id) => String(id) !== String(classeId)), classeId]
+      : selectedIds.filter((id) => String(id) !== String(classeId))
+    control.setValue(nextIds)
+    control.markAsTouched()
+  }
+
   customEnseignantSearchFn(term: string, item: Enseignant) {
     term = term.toLowerCase();
     return item.utilisateur!.nom!.toLowerCase().indexOf(term) > -1 || item.utilisateur!.prenoms!.toLowerCase().indexOf(term) > -1;
@@ -693,27 +1135,31 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   onCoursChange(event: Cours, modification: boolean = false): void {
     if (event) {
-      if (!modification) {
-        this.nouvelleSeanceForm.get('titre')!.setValue(event.code)
-        this.nouvelleSeanceForm.get('description')!.setValue(event.intitule)
-        this.nouvelleSeanceForm.get('enseignant')!.setValue(event.enseignantId)
-      }
-      else {
-        this.modificationSeanceForm.get('titre')!.setValue(event.code)
-        this.modificationSeanceForm.get('description')!.setValue(event.intitule)
-        this.modificationSeanceForm.get('enseignant')!.setValue(event.enseignantId)
-      }
+      const form = modification ? this.modificationSeanceForm : this.nouvelleSeanceForm
+      const classeId = event.classeId || event.classe?.id
+      const classesSelectionnees = form.get('classeGroupeIds')?.value
+      form.patchValue({
+        titre: event.code,
+        description: event.intitule,
+        enseignant: event.enseignantId,
+        ...(modification
+          ? { classeGroupeId: classeId || null }
+          : { classeGroupeIds: classesSelectionnees?.length ? classesSelectionnees : classeId ? [classeId] : [] }),
+      })
     }
   }
 
   private collectFormData(form: FormGroup): any {
+    const classesSelectionnees: string[] = form.get('classeGroupeIds')?.value
+      || (form.get('classeGroupeId')?.value ? [form.get('classeGroupeId')!.value] : [])
     return {
       titre: form.get('titre')!.value,
       jourSemaine: form.get('jourSemaine')!.value,
       salle: form.get('salle')!.value || null,
       salleDeClasseId: form.get('salleDeClasseId')!.value || null,
       etablissementId: this.siteCiblePlanningId,
-      classeGroupeId: form.get('classeGroupeId')!.value || null,
+      classeGroupeId: classesSelectionnees[0] || null,
+      classeGroupeIds: classesSelectionnees,
       dateDebut: form.get('dateDebut')!.value,
       dateFin: form.get('dateFin')!.value,
       heureDebut: form.get('heureDebut')!.value,
@@ -735,6 +1181,24 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
     if (data.jourSemaine === OPTION_JOURS_OUVRABLES) {
       this.creerSeancesJoursOuvrables(data)
+      return
+    }
+
+    if (data.classeGroupeIds.length > 1) {
+      this.verifierConflitsPourClasses(data).subscribe({
+        next: (conflits) => {
+          if (conflits.length > 0) {
+            this.conflits = conflits
+            this.showConflits = true
+            this.conflitModeCreation = true
+          } else {
+            this.ajouterSeance()
+          }
+        },
+        error: (error) => {
+          this.apiErrorMessage = error?.error?.message || 'Les conflits n’ont pas pu être vérifiés. Réessayez.'
+        },
+      })
       return
     }
 
@@ -794,27 +1258,16 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   private verifierEtCreerJour(data: any, jourSemaine: JoursSemaine): Observable<ResultatCreationJour> {
     const donneesJour = { ...data, jourSemaine }
-    return this.seanceService.checkConflits(donneesJour).pipe(
+    const verification = donneesJour.classeGroupeIds.length > 1
+      ? this.verifierConflitsPourClasses(donneesJour)
+      : this.seanceService.checkConflits(donneesJour)
+    return verification.pipe(
       concatMap((conflits) => {
         if (conflits.length > 0) {
           return of<ResultatCreationJour>({ jourSemaine, statut: 'conflit', conflits })
         }
 
-        const seance = new Seance()
-        seance.titre = donneesJour.titre
-        seance.jourSemaine = jourSemaine
-        seance.salle = donneesJour.salle
-        seance.salleDeClasseId = donneesJour.salleDeClasseId
-        seance.classeGroupeId = donneesJour.classeGroupeId
-        seance.dateDebut = donneesJour.dateDebut
-        seance.dateFin = donneesJour.dateFin
-        seance.heureDebut = donneesJour.heureDebut
-        seance.heureFin = donneesJour.heureFin
-        seance.description = donneesJour.description
-        seance.coursId = donneesJour.coursId
-        seance.enseignantId = donneesJour.enseignantId
-
-        return this.seanceService.create(seance).pipe(
+        return this.creerSeances(donneesJour).pipe(
           map((): ResultatCreationJour => ({ jourSemaine, statut: 'cree' })),
           catchError((error) => of<ResultatCreationJour>(
             error.status === 409
@@ -829,6 +1282,39 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
         message: `vérification impossible : ${error.error?.message || error.message || 'erreur technique.'}`,
       })),
     )
+  }
+
+  private verifierConflitsPourClasses(data: any): Observable<ConflitSeance[]> {
+    return from(data.classeGroupeIds as string[]).pipe(
+      concatMap((classeGroupeId) =>
+        this.seanceService.checkConflits({ ...data, classeGroupeId })
+      ),
+      toArray(),
+      map((resultats) => resultats.reduce((conflits, resultat) => conflits.concat(resultat), [] as ConflitSeance[])),
+    )
+  }
+
+  private creerSeances(data: any): Observable<Seance | Seance[]> {
+    const classeGroupeIds: string[] = data.classeGroupeIds || [data.classeGroupeId]
+    if (classeGroupeIds.length > 1) {
+      return this.seanceService.createForClasses(data, classeGroupeIds)
+    }
+
+    const seance = new Seance()
+    seance.titre = data.titre
+    seance.jourSemaine = data.jourSemaine
+    seance.salle = data.salle
+    seance.salleDeClasseId = data.salleDeClasseId
+    seance.classeGroupeId = classeGroupeIds[0]
+    seance.dateDebut = data.dateDebut
+    seance.dateFin = data.dateFin
+    seance.heureDebut = data.heureDebut
+    seance.heureFin = data.heureFin
+    seance.description = data.description
+    seance.coursId = data.coursId
+    seance.enseignantId = data.enseignantId
+    seance.etablissementId = data.etablissementId
+    return this.seanceService.create(seance)
   }
 
   verifierConflitsAvantModification(): void {
@@ -867,21 +1353,10 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   ajouterSeance(): void {
     this.apiErrorMessage = ''
-    let seance: Seance = new Seance()
-    seance.titre = this.nouvelleSeanceForm.get('titre')!.value
-    seance.jourSemaine = this.nouvelleSeanceForm.get('jourSemaine')!.value
-    seance.salle = this.nouvelleSeanceForm.get('salle')!.value
-    seance.salleDeClasseId = this.nouvelleSeanceForm.get('salleDeClasseId')!.value || null
-    seance.classeGroupeId = this.nouvelleSeanceForm.get('classeGroupeId')!.value || null
-    seance.dateDebut = this.nouvelleSeanceForm.get('dateDebut')!.value
-    seance.dateFin = this.nouvelleSeanceForm.get('dateFin')!.value
-    seance.heureDebut = this.nouvelleSeanceForm.get('heureDebut')!.value
-    seance.heureFin = this.nouvelleSeanceForm.get('heureFin')!.value
-    seance.description = this.nouvelleSeanceForm.get('description')!.value
-    seance.coursId = this.nouvelleSeanceForm.get('cours')!.value
-    seance.enseignantId = this.nouvelleSeanceForm.get('enseignant')!.value
-
-    this.seanceService.create(seance).subscribe({
+    const data = this.collectFormData(this.nouvelleSeanceForm)
+    data.coursId = this.nouvelleSeanceForm.get('cours')!.value
+    data.enseignantId = this.nouvelleSeanceForm.get('enseignant')!.value
+    this.creerSeances(data).subscribe({
       next: (res) => {
         this.loadPlanning(this.currentWeekStart, this.currentWeekEnd)
         this.closeNouvelleSeanceModal()
@@ -1034,23 +1509,91 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return jours[d.getDay()]
   }
 
-  private getExportRows(): { jour: string, date: string, debut: string, fin: string, cours: string, enseignant: string, salle: string, description: string }[] {
+  private getClasseNomenclatureExport(classe: Classe): string | null {
+    const libelle = classe.libelle?.trim() || ''
+    const codeMatch = libelle.match(/(?:^|\s-\s)((?:LICENCE|MASTER|DOCTORAT|MBA|BTS|L|M)\s*\d+)[- ]+([A-Z0-9]+)(?=\s-\s|-|$)/i)
+    if (!codeMatch) return null
+
+    const niveauMatch = (classe.niveauEtude?.libelle || codeMatch[1])
+      .match(/^(LICENCE|MASTER|DOCTORAT|MBA|BTS|L|M)\s*[- ]?\s*(\d+)$/i)
+    if (!niveauMatch) return null
+
+    const option = classe.option
+      || libelle.match(/(?:^|\s-\s|-)(JOUR|SOIR|EN_LIGNE)(?=\s-\s|-|$)/i)?.[1]
+
+    const familles: { [key: string]: string } = {
+      L: 'LICENCE',
+      LICENCE: 'LICENCE',
+      M: 'MASTER',
+      MASTER: 'MASTER',
+      MBA: 'MBA',
+      BTS: 'BTS',
+      DOCTORAT: 'DOCTORAT',
+    }
+    const niveau = `${familles[niveauMatch[1].toUpperCase()]}-${niveauMatch[2]}`
+    const optionLabel = option ? option.toUpperCase().replace('_', '-') : ''
+    const siteName = classe.etablissement?.nom
+      || this.sitesDisponibles.find(site => String(site.id) === String(classe.etablissementId))?.nom
+    const siteSuffix = siteName?.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+    return [niveau, codeMatch[2].toUpperCase(), optionLabel, siteSuffix]
+      .filter(Boolean)
+      .join('-')
+  }
+
+  private getClasseExport(event: PlanningEvent): { id: string, label: string } {
+    const classeId = event.classeGroupeId || event.classeGroupe?.id || event.cours?.classeId || event.cours?.classe?.id
+    const classe = event.classeGroupe || event.cours?.classe
+      || this.classes.find((item) => String(item.id) === String(classeId))
+    const label = classe
+      ? (this.getClasseNomenclatureExport(classe) || this.getClasseOptionLabel(classe))
+      : (classeId ? String(classeId) : '')
+    return {
+      id: classeId ? String(classeId) : (label ? `label:${label}` : ''),
+      label,
+    }
+  }
+
+  private getExportRows(): LigneExportPlanning[] {
     return this.planningEvents
-      .map((event) => ({
-        jour: this.jourDeSemaine(event.date),
-        date: this.formatDateFr(event.date),
-        debut: this.formatHeure(event.heureDebut),
-        fin: this.formatHeure(event.heureFin),
-        cours: this.getCoursLabel(event),
-        enseignant: this.getEnseignantLabel(event),
-        salle: event.salle || '',
-        description: this.getDescriptionLabel(event),
-      }))
+      .map((event) => {
+        const classe = this.getClasseExport(event)
+        return {
+          classeId: classe.id,
+          classe: classe.label,
+          jour: this.jourDeSemaine(event.date),
+          date: this.formatDateFr(event.date),
+          debut: this.formatHeure(event.heureDebut),
+          fin: this.formatHeure(event.heureFin),
+          cours: this.getCoursLabel(event),
+          enseignant: this.getEnseignantLabel(event),
+          salle: event.salle || '',
+          description: this.getDescriptionLabel(event),
+        }
+      })
       .sort((a, b) => {
         const cmpDate = a.date.localeCompare(b.date)
         if (cmpDate !== 0) return cmpDate
         return a.debut.localeCompare(b.debut)
       })
+  }
+
+  private getExportGroups(): GroupeExportPlanning[] {
+    const groups = new Map<string, GroupeExportPlanning>()
+    this.getExportRows().forEach((row) => {
+      const key = row.classeId || 'sans-classe'
+      let group = groups.get(key)
+      if (!group) {
+        group = {
+          classeId: key,
+          classe: row.classe || 'Sans classe',
+          rows: [],
+        }
+        groups.set(key, group)
+      }
+      group.rows.push(row)
+    })
+    return Array.from(groups.values()).sort((a, b) => a.classe.localeCompare(b.classe, 'fr'))
   }
 
   private getFiltresLabel(): string {
@@ -1081,10 +1624,14 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   }
 
   exporterExcel(): void {
-    const rows = this.getExportRows()
-    if (!rows.length) return
+    const groups = this.getExportGroups()
+    if (!groups.length) return
+    const xml = this.buildExcelWorkbook(groups)
+    const blob = new Blob(['\ufeff' + xml], { type: 'application/vnd.ms-excel;charset=utf-8' })
+    saveAs(blob, `emploi-du-temps_${this.currentWeekStart}_${this.currentWeekEnd}.xls`)
+  }
 
-    const entetes = ['Jour', 'Date', 'Début', 'Fin', 'Cours', 'Enseignant', 'Salle', 'Description']
+  private buildExcelWorkbook(groups: GroupeExportPlanning[]): string {
     let xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
     xml += '<?mso-application progid="Excel.Sheet"?>\n'
     xml += '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n'
@@ -1094,16 +1641,42 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     xml += '  <Style ss:ID="entete"><Alignment ss:Horizontal="Center" ss:Vertical="Center"/><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#1E3A8A" ss:Pattern="Solid"/></Style>\n'
     xml += '  <Style ss:ID="cellule"><Alignment ss:Vertical="Center"/></Style>\n'
     xml += ' </Styles>\n'
-    xml += ' <Worksheet ss:Name="Emploi du temps">\n'
+    const usedSheetNames = new Set<string>()
+    groups.forEach((group, index) => {
+      const name = this.getExcelWorksheetName(group.classe, index, usedSheetNames)
+      xml += this.buildExcelWorksheet(group, name)
+    })
+    xml += '</Workbook>'
+    return xml
+  }
+
+  private getExcelWorksheetName(label: string, index: number, usedNames: Set<string>): string {
+    const base = (label || `Classe ${index + 1}`)
+      .replace(/[\[\]:*?/\\]/g, ' ')
+      .trim()
+      .slice(0, 31) || `Classe ${index + 1}`
+    let name = base
+    let suffix = 2
+    while (usedNames.has(name.toLowerCase())) {
+      const suffixText = ` (${suffix++})`
+      name = `${base.slice(0, 31 - suffixText.length)}${suffixText}`
+    }
+    usedNames.add(name.toLowerCase())
+    return name
+  }
+
+  private buildExcelWorksheet(group: GroupeExportPlanning, name: string): string {
+    const headers = ['Jour', 'Date', 'Début', 'Fin', 'Cours', 'Enseignant', 'Classe', 'Salle', 'Description']
+    let xml = ` <Worksheet ss:Name="${this.escapeXml(name)}">\n`
     xml += '  <Table>\n'
-    xml += '   <Column ss:Width="75"/><Column ss:Width="80"/><Column ss:Width="65"/><Column ss:Width="65"/><Column ss:Width="130"/><Column ss:Width="170"/><Column ss:Width="85"/><Column ss:Width="200"/>\n'
-    xml += `   <Row><Cell ss:MergeAcross="7" ss:StyleID="titre"><Data ss:Type="String">EMPLOI DU TEMPS</Data></Cell></Row>\n`
-    xml += `   <Row><Cell ss:MergeAcross="7" ss:StyleID="sousTitre"><Data ss:Type="String">${this.escapeXml(this.getPeriodeLabel())}</Data></Cell></Row>\n`
-    xml += `   <Row><Cell ss:MergeAcross="7" ss:StyleID="sousTitre"><Data ss:Type="String">Filtres : ${this.escapeXml(this.getFiltresLabel())}</Data></Cell></Row>\n`
+    xml += '   <Column ss:Width="75"/><Column ss:Width="80"/><Column ss:Width="65"/><Column ss:Width="65"/><Column ss:Width="130"/><Column ss:Width="170"/><Column ss:Width="180"/><Column ss:Width="85"/><Column ss:Width="200"/>\n'
+    xml += `   <Row><Cell ss:MergeAcross="8" ss:StyleID="titre"><Data ss:Type="String">EMPLOI DU TEMPS — ${this.escapeXml(group.classe)}</Data></Cell></Row>\n`
+    xml += `   <Row><Cell ss:MergeAcross="8" ss:StyleID="sousTitre"><Data ss:Type="String">${this.escapeXml(this.getPeriodeLabel())}</Data></Cell></Row>\n`
+    xml += `   <Row><Cell ss:MergeAcross="8" ss:StyleID="sousTitre"><Data ss:Type="String">Filtres : ${this.escapeXml(this.getFiltresLabel())}</Data></Cell></Row>\n`
     xml += '   <Row>'
-    entetes.forEach((h) => { xml += `<Cell ss:StyleID="entete"><Data ss:Type="String">${h}</Data></Cell>` })
+    headers.forEach((header) => { xml += `<Cell ss:StyleID="entete"><Data ss:Type="String">${header}</Data></Cell>` })
     xml += '</Row>\n'
-    rows.forEach((row) => {
+    group.rows.forEach((row) => {
       xml += '   <Row>'
       xml += `<Cell ss:StyleID="cellule"><Data ss:Type="String">${this.escapeXml(row.jour)}</Data></Cell>`
       xml += `<Cell ss:StyleID="cellule"><Data ss:Type="String">${this.escapeXml(row.date)}</Data></Cell>`
@@ -1111,64 +1684,67 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       xml += `<Cell ss:StyleID="cellule"><Data ss:Type="String">${this.escapeXml(row.fin)}</Data></Cell>`
       xml += `<Cell ss:StyleID="cellule"><Data ss:Type="String">${this.escapeXml(row.cours)}</Data></Cell>`
       xml += `<Cell ss:StyleID="cellule"><Data ss:Type="String">${this.escapeXml(row.enseignant)}</Data></Cell>`
+      xml += `<Cell ss:StyleID="cellule"><Data ss:Type="String">${this.escapeXml(row.classe)}</Data></Cell>`
       xml += `<Cell ss:StyleID="cellule"><Data ss:Type="String">${this.escapeXml(row.salle)}</Data></Cell>`
       xml += `<Cell ss:StyleID="cellule"><Data ss:Type="String">${this.escapeXml(row.description)}</Data></Cell>`
       xml += '</Row>\n'
     })
     xml += '  </Table>\n'
     xml += ' </Worksheet>\n'
-    xml += '</Workbook>'
-
-    const blob = new Blob(['\ufeff' + xml], { type: 'application/vnd.ms-excel;charset=utf-8' })
-    saveAs(blob, `emploi-du-temps_${this.currentWeekStart}_${this.currentWeekEnd}.xls`)
+    return xml
   }
 
   exporterWord(): void {
-    const rows = this.getExportRows()
-    if (!rows.length) return
+    const groups = this.getExportGroups()
+    if (!groups.length) return
+    const html = this.buildWordDocument(groups)
+    const blob = new Blob(['\ufeff' + html], { type: 'application/msword;charset=utf-8' })
+    saveAs(blob, `emploi-du-temps_${this.currentWeekStart}_${this.currentWeekEnd}.doc`)
+  }
 
-    const joursMap: { [key: string]: typeof rows } = {}
-    rows.forEach((row) => {
-      if (!joursMap[row.date]) joursMap[row.date] = []
-      joursMap[row.date].push(row)
-    })
-
+  private buildWordDocument(groups: GroupeExportPlanning[]): string {
     const dateGeneration = new Date().toLocaleString('fr-FR')
     let html = '<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">'
     html += '<head><meta charset="utf-8"><title>Emploi du temps</title></head>'
     html += '<body style="font-family:Arial, sans-serif;font-size:12px;">'
-    html += '<h1 style="text-align:center;color:#1E3A8A;margin-bottom:2px;">EMPLOI DU TEMPS</h1>'
-    html += `<p style="text-align:center;color:#666666;font-style:italic;margin:2px 0;">${this.escapeXml(this.getPeriodeLabel())}</p>`
-    html += `<p style="text-align:center;color:#666666;font-style:italic;margin:2px 0;">Filtres : ${this.escapeXml(this.getFiltresLabel())}</p>`
-    Object.keys(joursMap).forEach((date) => {
-      const dayRows = joursMap[date]
-      html += `<h2 style="color:#1E3A8A;margin:16px 0 6px 0;font-size:14px;">${this.escapeXml(dayRows[0].jour)} ${this.escapeXml(date)}</h2>`
-      html += '<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;">'
-      html += '<tr style="background-color:#1E3A8A;color:#ffffff;text-align:left;">'
-      html += '<th style="width:80px;">Début</th><th style="width:80px;">Fin</th><th>Cours</th><th>Enseignant</th><th style="width:90px;">Salle</th>'
-      html += '</tr>'
-      dayRows.forEach((row) => {
-        html += '<tr>'
-        html += `<td>${this.escapeXml(row.debut)}</td><td>${this.escapeXml(row.fin)}</td>`
-        const coursAvecDescription = row.description && row.description !== row.cours
-          ? `${row.cours} (${row.description})`
-          : row.cours
-        html += `<td>${this.escapeXml(coursAvecDescription)}</td><td>${this.escapeXml(row.enseignant)}</td><td>${this.escapeXml(row.salle)}</td>`
-        html += '</tr>'
+    groups.forEach((group, groupIndex) => {
+      if (groupIndex > 0) html += '<div style="page-break-before:always;"></div>'
+      html += `<h1 style="text-align:center;color:#1E3A8A;margin-bottom:2px;">EMPLOI DU TEMPS — ${this.escapeXml(group.classe)}</h1>`
+      html += `<p style="text-align:center;color:#666666;font-style:italic;margin:2px 0;">${this.escapeXml(this.getPeriodeLabel())}</p>`
+      html += `<p style="text-align:center;color:#666666;font-style:italic;margin:2px 0;">Filtres : ${this.escapeXml(this.getFiltresLabel())}</p>`
+      const joursMap: { [key: string]: LigneExportPlanning[] } = {}
+      group.rows.forEach((row) => {
+        if (!joursMap[row.date]) joursMap[row.date] = []
+        joursMap[row.date].push(row)
       })
-      html += '</table>'
+      Object.keys(joursMap).forEach((date) => {
+        const dayRows = joursMap[date]
+        html += `<h2 style="color:#1E3A8A;margin:16px 0 6px 0;font-size:14px;">${this.escapeXml(dayRows[0].jour)} ${this.escapeXml(date)}</h2>`
+        html += '<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;width:100%;">'
+        html += '<tr style="background-color:#1E3A8A;color:#ffffff;text-align:left;">'
+        html += '<th style="width:80px;">Début</th><th style="width:80px;">Fin</th><th>Cours</th><th>Enseignant</th><th>Classe</th><th style="width:90px;">Salle</th>'
+        html += '</tr>'
+        dayRows.forEach((row) => {
+          html += '<tr>'
+          html += `<td>${this.escapeXml(row.debut)}</td><td>${this.escapeXml(row.fin)}</td>`
+          const coursAvecDescription = row.description && row.description !== row.cours
+            ? `${row.cours} (${row.description})`
+            : row.cours
+          html += `<td>${this.escapeXml(coursAvecDescription)}</td><td>${this.escapeXml(row.enseignant)}</td><td>${this.escapeXml(row.classe)}</td><td>${this.escapeXml(row.salle)}</td>`
+          html += '</tr>'
+        })
+        html += '</table>'
+      })
     })
     html += `<p style="text-align:center;color:#999999;font-size:10px;margin-top:24px;">Document généré le ${this.escapeXml(dateGeneration)} — EasyEcole</p>`
     html += '</body></html>'
-
-    const blob = new Blob(['\ufeff' + html], { type: 'application/msword;charset=utf-8' })
-    saveAs(blob, `emploi-du-temps_${this.currentWeekStart}_${this.currentWeekEnd}.doc`)
+    return html
   }
 
   // ===================== MODÈLE & IMPORT =====================
 
   telechargerModele(): void {
-    const entetes = ['Jour', 'Date', 'Début', 'Fin', 'Cours', 'Enseignant', 'Salle', 'Description']
+    const entetes = ['Jour', 'Date', 'Début', 'Fin', 'Cours', 'Enseignant', 'Classe', 'Salle', 'Description']
     let xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
     xml += '<?mso-application progid="Excel.Sheet"?>\n'
     xml += '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n'
@@ -1180,10 +1756,10 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     xml += ' </Styles>\n'
     xml += ' <Worksheet ss:Name="Modèle emploi du temps">\n'
     xml += '  <Table>\n'
-    xml += '   <Column ss:Width="75"/><Column ss:Width="80"/><Column ss:Width="65"/><Column ss:Width="65"/><Column ss:Width="130"/><Column ss:Width="170"/><Column ss:Width="85"/><Column ss:Width="200"/>\n'
-    xml += '   <Row><Cell ss:MergeAcross="7" ss:StyleID="titre"><Data ss:Type="String">MODÈLE — EMPLOI DU TEMPS</Data></Cell></Row>\n'
-    xml += '   <Row><Cell ss:MergeAcross="7" ss:StyleID="sousTitre"><Data ss:Type="String">Renseignez une ligne par séance, puis importez ce fichier.</Data></Cell></Row>\n'
-    xml += '   <Row><Cell ss:MergeAcross="7" ss:StyleID="sousTitre"><Data ss:Type="String">Jour | Date (JJ/MM/AAAA) | Début (HH:MM) | Fin (HH:MM) | Cours (code ou intitulé) | Enseignant (Nom Prénom) | Salle | Description</Data></Cell></Row>\n'
+    xml += '   <Column ss:Width="75"/><Column ss:Width="80"/><Column ss:Width="65"/><Column ss:Width="65"/><Column ss:Width="130"/><Column ss:Width="170"/><Column ss:Width="180"/><Column ss:Width="85"/><Column ss:Width="200"/>\n'
+    xml += '   <Row><Cell ss:MergeAcross="8" ss:StyleID="titre"><Data ss:Type="String">MODÈLE — EMPLOI DU TEMPS</Data></Cell></Row>\n'
+    xml += '   <Row><Cell ss:MergeAcross="8" ss:StyleID="sousTitre"><Data ss:Type="String">Renseignez une ligne par séance, puis importez ce fichier.</Data></Cell></Row>\n'
+    xml += '   <Row><Cell ss:MergeAcross="8" ss:StyleID="sousTitre"><Data ss:Type="String">Jour | Date (JJ/MM/AAAA) | Début (HH:MM) | Fin (HH:MM) | Cours (code ou intitulé) | Enseignant (Nom Prénom) | Classe (libellé) | Salle | Description</Data></Cell></Row>\n'
     xml += '   <Row>'
     entetes.forEach((h) => { xml += `<Cell ss:StyleID="entete"><Data ss:Type="String">${h}</Data></Cell>` })
     xml += '</Row>\n'
@@ -1293,7 +1869,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   }
 
   private buildImportCandidates(rows: string[][]): any[] {
-    const knownHeaders = ['jour', 'date', 'debut', 'fin', 'cours', 'titre', 'enseignant', 'salle', 'description']
+    const knownHeaders = ['jour', 'date', 'debut', 'fin', 'cours', 'titre', 'enseignant', 'classe', 'salle', 'description']
     let headerIndex = -1
     let cols: { [key: string]: number } = {}
     for (let i = 0; i < rows.length; i++) {
@@ -1328,10 +1904,11 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       const fin = get('fin')
       const coursLabel = get('cours') || get('titre')
       const enseignantLabel = get('enseignant')
+      let classeLabel = get('classe')
       const salle = get('salle')
       const description = get('description')
 
-      if (!jourRaw && !dateRaw && !debut && !fin && !coursLabel && !enseignantLabel && !salle) continue
+      if (!jourRaw && !dateRaw && !debut && !fin && !coursLabel && !enseignantLabel && !classeLabel && !salle) continue
 
       // Date : JJ/MM/AAAA ou AAAA-MM-JJ → AAAA-MM-JJ
       let isoDate = ''
@@ -1353,6 +1930,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
       let enseignantId = ''
       let coursId = ''
+      let classeGroupeId = ''
       const warnings: string[] = []
       if (enseignantLabel) {
         const normLabel = this.normalize(enseignantLabel)
@@ -1369,6 +1947,31 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
           this.normalize(c.code || '') === normLabel || this.normalize(c.intitule || '') === normLabel)
         if (cours) { coursId = cours.id! } else { warnings.push('Cours introuvable') }
       }
+      if (classeLabel) {
+        const normLabel = this.normalize(classeLabel)
+        const fullLabelMatches = this.classes.filter((classe) =>
+          this.normalize(this.getClasseOptionLabel(classe)) === normLabel)
+        const matches = fullLabelMatches.length
+          ? fullLabelMatches
+          : this.classes.filter((classe) => this.normalize(classe.libelle || '') === normLabel)
+        if (matches.length === 1 && matches[0].id) {
+          classeGroupeId = String(matches[0].id)
+        } else if (matches.length > 1) {
+          warnings.push('Classe ambiguë : indiquez son libellé complet')
+        } else {
+          warnings.push('Classe introuvable')
+        }
+      } else {
+        const coursSelectionne = this.cours.find((cours) => String(cours.id) === String(coursId))
+        const classeId = coursSelectionne?.classeId || coursSelectionne?.classe?.id
+        if (classeId) {
+          classeGroupeId = String(classeId)
+          const classe = this.classes.find((item) => String(item.id) === classeGroupeId)
+          classeLabel = classe ? this.getClasseOptionLabel(classe) : classeGroupeId
+        } else {
+          warnings.push('Classe manquante')
+        }
+      }
       if (!isoDate) warnings.push('Date invalide')
       if (!debut || !fin) warnings.push('Heures manquantes')
       if (!salle) warnings.push('Salle manquante')
@@ -1381,6 +1984,8 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
         fin,
         coursLabel,
         enseignantLabel,
+        classeLabel,
+        classeGroupeId,
         salle,
         description,
         titre: coursLabel || 'Séance',
@@ -1426,6 +2031,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       seance.description = c.description || undefined
       seance.coursId = c.coursId || undefined
       seance.enseignantId = c.enseignantId || undefined
+      seance.classeGroupeId = c.classeGroupeId || undefined
       this.seanceService.create(seance).subscribe({
         next: () => { ok++; traiter() },
         error: () => { echec++; traiter() },
@@ -1483,7 +2089,9 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
           this.modificationSeanceForm.get('jourSemaine')!.setValue(seance.jourSemaine)
           this.modificationSeanceForm.get('salle')!.setValue(seance.salle)
           this.modificationSeanceForm.get('salleDeClasseId')!.setValue(seance.salleDeClasseId || null)
-          this.modificationSeanceForm.get('classeGroupeId')!.setValue(seance.classeGroupeId || null)
+          this.modificationSeanceForm.get('classeGroupeId')!.setValue(
+            seance.classeGroupeId || seance.cours?.classeId || seance.cours?.classe?.id || null
+          )
           this.modificationSeanceForm.get('dateDebut')!.setValue(seance.dateDebut)
           this.modificationSeanceForm.get('dateFin')!.setValue(seance.dateFin)
           this.modificationSeanceForm.get('heureDebut')!.setValue(seance.heureDebut)

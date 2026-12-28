@@ -34,6 +34,8 @@ export interface PdfGeneratorOptions {
   disableHeader?: boolean;
   /** Désactive les en-têtes et pieds de page globaux pour les documents issus des modèles DocGen. */
   disableHeaderFooter?: boolean;
+  /** Désactive les overlays (filigrane/cachet) ajoutés autour du HTML. */
+  disableOverlays?: boolean;
 }
 
 export interface DocGenPdfParams {
@@ -101,9 +103,16 @@ export class PdfGeneratorService {
 
     let page: any;
     try {
-      page = await browser.newPage();
+      try {
+        page = await browser.newPage();
+      } catch (error) {
+        const restartedBrowser = await getPuppeteerBrowser();
+        page = await restartedBrowser.newPage();
+      }
 
-      const finalHtml = await this.applyOverlays(html, options?.ecoleNom || 'ESA');
+      const finalHtml = options?.disableOverlays
+        ? html
+        : await this.applyOverlays(html, options?.ecoleNom || 'ESA');
       await page.setContent(finalHtml, { waitUntil: 'networkidle0' as any });
 
       const headerHeight = options?.headerHeightMm != null ? options.headerHeightMm : HEADER_HEIGHT_MM;
@@ -174,19 +183,19 @@ export class PdfGeneratorService {
         <table style="width:100%; border-collapse:collapse; table-layout:fixed;">
           <tr style="vertical-align:middle;">
             <td style="width:120px; padding:0 12px 0 0; vertical-align:middle;">
-              ${logo ? `<img src="${logo}" style="display:block; max-height:150px; max-width:118px; height:auto; margin:0 auto;" />` : ''}
+              ${logo ? `<img src="${logo}" style="display:block; max-height:54px; max-width:118px; height:auto; margin:0 auto;" />` : ''}
             </td>
             <td style="vertical-align:middle; text-align:center; padding:0 4px;">
-              <div style="font-size:15px; line-height:1.2; font-weight:bold; white-space:nowrap; letter-spacing:0.5px;">
+              <div style="font-size:13px; line-height:1.05; font-weight:bold; letter-spacing:0.3px;">
                 ${(ecoleNom || 'UNIVERSITÉ DES SCIENCES ET TECHNOLOGIES').toUpperCase()}
               </div>
-              <div style="font-size:9px; line-height:1.35; margin-top:3px; white-space:nowrap;">
-                Agréments officiels : N°2010/022/METFP/CAB/SG/SE-CPO &amp; N°2011/013/METFP/CAB/SG/SE-CPO
+              <div style="font-size:7px; line-height:1.15; margin-top:2px;">
+                Agréments officiels : N°2010/022/METFP/CAB/SG/SE-CPO — N°2011/013/METFP/CAB/SG/SE-CPO
               </div>
-              <div style="font-size:9px; line-height:1.35; white-space:nowrap;">
-                Agréé par le ministère de l'Enseignement Supérieur et de la Recherche par l'Arrêté N°040/MESR/SG/DES
+              <div style="font-size:7px; line-height:1.15;">
+                Agréé par le MESR — Arrêté N°040/MESR/SG/DES
               </div>
-              <div style="font-size:10px; line-height:1.35; font-weight:bold; margin-top:3px; letter-spacing:0.5px;">
+              <div style="font-size:8px; line-height:1.15; font-weight:bold; margin-top:2px;">
                 ACCREDITATION CAMES
               </div>
             </td>

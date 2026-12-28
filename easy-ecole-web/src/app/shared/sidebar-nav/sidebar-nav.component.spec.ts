@@ -1,7 +1,21 @@
 import { MenuPole } from 'src/app/core/services/menu.service';
 import { filterMenuPoles } from './sidebar-nav.component';
-import { SidebarNavComponent } from './sidebar-nav.component';
+import { normalizeSiteList, SidebarNavComponent } from './sidebar-nav.component';
+import { SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 import { throwError } from 'rxjs';
+
+describe('normalizeSiteList', () => {
+  it('deduplicates site IDs and sorts names consistently without merging distinct sites', () => {
+    const sites: SiteUtilisateur[] = [
+      { id: 9, nom: 'ESA-SUPER-TACO' },
+      { id: 8, nom: 'esa-agoe' },
+      { id: 1, nom: 'ESA-AGOE' },
+      { id: 9, nom: 'duplicate record' },
+    ];
+
+    expect(normalizeSiteList(sites).map(site => site.id)).toEqual([1, 8, 9]);
+  });
+});
 
 describe('filterMenuPoles', () => {
   const poles: MenuPole[] = [
@@ -42,6 +56,24 @@ describe('filterMenuPoles', () => {
   });
 
   describe('SidebarNavComponent site selection', () => {
+    it('disambiguates sites with names that differ only by case', () => {
+      const component = new SidebarNavComponent(
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any
+      );
+      component.sites = [
+        { id: 1, nom: 'ESA-AGOE', ville: 'Abidjan', code: 'UST' },
+        { id: 8, nom: 'esa-agoe', ville: 'AGOE', code: 'EA' },
+        { id: 9, nom: 'ESA-SUPER-TACO' },
+      ];
+
+      expect(component.getSiteLabel(component.sites[0])).toBe('ESA-AGOE — Abidjan · UST (#1)');
+      expect(component.getSiteLabel(component.sites[1])).toBe('esa-agoe — AGOE · EA (#8)');
+      expect(component.getSiteLabel(component.sites[2])).toBe('ESA-SUPER-TACO');
+    });
+
     it('restores the previous site and shows the server error when switching is rejected', () => {
       const authService = {
         definirSiteActif: jasmine.createSpy().and.returnValue(

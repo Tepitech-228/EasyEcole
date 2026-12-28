@@ -14,6 +14,17 @@ function normalizeSearchText(value: string): string {
     .trim();
 }
 
+export function normalizeSiteList(sites: SiteUtilisateur[]): SiteUtilisateur[] {
+  const sitesParId = new Map<number, SiteUtilisateur>();
+  sites.forEach(site => {
+    if (!sitesParId.has(site.id)) sitesParId.set(site.id, site);
+  });
+
+  return Array.from(sitesParId.values()).sort((a, b) =>
+    a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }) || a.id - b.id
+  );
+}
+
 export function filterMenuPoles(poles: MenuPole[], query: string): MenuPole[] {
   const normalizedQuery = normalizeSearchText(query);
   if (!normalizedQuery) return [];
@@ -54,6 +65,7 @@ export class SidebarNavComponent implements OnInit {
 
   loading: boolean = true;
   sites: SiteUtilisateur[] = [];
+  sitesLoading = false;
   siteActifId: number | null = null;
   siteLoading = false;
   siteError = '';
@@ -133,28 +145,44 @@ export class SidebarNavComponent implements OnInit {
         return;
       }
 
-      this.authService.getSitesMoi().subscribe({
-        next: sites => {
-          this.sites = sites;
-          this.siteActifId = sites.some(site => Number(site.id) === tokenSiteId)
-            ? tokenSiteId
-            : null;
-          if (!this.siteActifId && sites.length === 1) {
-            this.activerSite(sites[0].id);
-          }
-        },
-        error: () => {
-          this.siteError = 'Les sites disponibles n’ont pas pu être chargés.';
-        }
-      });
+      this.siteActifId = Number.isSafeInteger(tokenSiteId) && tokenSiteId > 0
+        ? tokenSiteId
+        : null;
+      this.chargerSites(this.siteActifId);
     } else {
-      this.authService.getSitesMoi().subscribe({
-        next: sites => { this.sites = sites; },
-        error: () => {
-          this.siteError = 'Les sites disponibles n’ont pas pu être chargés.';
-        }
-      });
+      this.chargerSites(null);
     }
+  }
+
+  private chargerSites(sitePrefereId: number | null): void {
+    this.sitesLoading = true;
+    this.siteError = '';
+    this.authService.getSitesMoi().subscribe({
+      next: sites => {
+        this.sites = normalizeSiteList(sites);
+        const sitePrefere = this.sites.find(site => site.id === sitePrefereId) || this.sites[0];
+        this.siteActifId = sitePrefere?.id ?? null;
+        this.sitesLoading = false;
+        if (sitePrefere && sitePrefere.id !== sitePrefereId) {
+          this.activerSite(sitePrefere.id);
+        }
+      },
+      error: () => {
+        this.siteError = 'Les sites disponibles n’ont pas pu être chargés.';
+        this.sitesLoading = false;
+      }
+    });
+  }
+
+  getSiteLabel(site: SiteUtilisateur): string {
+    const nomNormalise = normalizeSearchText(site.nom);
+    const homonymes = this.sites.filter(
+      autreSite => normalizeSearchText(autreSite.nom) === nomNormalise
+    );
+    if (homonymes.length < 2) return site.nom;
+
+    const details = [site.ville, site.code].filter((value): value is string => !!value).join(' · ');
+    return `${site.nom}${details ? ` — ${details}` : ''} (#${site.id})`;
   }
 
   changerSite(event: Event): void {

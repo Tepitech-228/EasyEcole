@@ -34,6 +34,13 @@ export class SeanceService {
     return this.httpClient.post<Seance>(`${this.SERVICE_URL}`, seance)
   }
 
+  createForClasses(seance: Partial<Seance>, classeGroupeIds: string[]): Observable<Seance[]> {
+    return this.httpClient.post<Seance[]>(`${this.SERVICE_URL}/groupes`, {
+      ...seance,
+      classeGroupeIds,
+    })
+  }
+
   update(seance: Seance): Observable<Seance> {
     return this.httpClient.put<Seance>(`${this.SERVICE_URL}/${seance.id!}`, seance)
   }

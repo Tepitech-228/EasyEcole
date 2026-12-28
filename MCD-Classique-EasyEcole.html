@@ -1,0 +1,256 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+@page{size:A4 landscape;margin:8mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#172033;margin:0}
+.page{page-break-after:always;height:183mm;padding:6mm 8mm}.page:last-child{page-break-after:auto}
+h1{font-size:22px;margin:0 0 8px;color:#1e3a8a}.legend{font-size:9px;background:#eff6ff;padding:6px;margin-bottom:6px}
+svg{border:1px solid #e2e8f0;background:white}.table-index{columns:4;font-size:8px;line-height:1.5}.table-index li{break-inside:avoid}
+.annex{page-break-before:always;padding:8mm}.annex h2{color:#1e3a8a}
+</style></head><body>
+
+<section class="page">
+<h1>MCD — Acteurs, rôles et sites</h1>
+<div class="legend">Entité = rectangle jaune · Association = losange bleu · cardinalités indiquées sur les liens</div>
+<svg viewBox="0 0 1180 520" width="100%" height="520">
+
+  <rect x="35" y="70" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="35" y="70" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="125" y="86" text-anchor="middle" font-size="12" font-weight="bold">Utilisateur</text>
+  <text x="41" y="136" font-size="8" fill="#334155">aut_utilisateurs</text>
+
+  <polygon points="347.5,78 425,107 347.5,136 270,107" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="347.5" y="111" text-anchor="middle" font-size="10" font-weight="bold">AFFECTER</text>
+
+  <rect x="480" y="70" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="480" y="70" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="570" y="86" text-anchor="middle" font-size="12" font-weight="bold">Rôle</text>
+  <text x="486" y="136" font-size="8" fill="#334155">aut_roles</text>
+
+  <rect x="35" y="230" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="35" y="230" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="125" y="246" text-anchor="middle" font-size="12" font-weight="bold">Enseignant</text>
+  <text x="41" y="296" font-size="8" fill="#334155">aut_enseignants</text>
+
+  <polygon points="347.5,238 425,267 347.5,296 270,267" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="347.5" y="271" text-anchor="middle" font-size="10" font-weight="bold">PROFILER</text>
+
+  <rect x="480" y="230" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="480" y="230" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="570" y="246" text-anchor="middle" font-size="12" font-weight="bold">Utilisateur</text>
+  <text x="486" y="296" font-size="8" fill="#334155">aut_utilisateurs</text>
+
+  <rect x="35" y="390" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="35" y="390" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="125" y="406" text-anchor="middle" font-size="12" font-weight="bold">Apprenant</text>
+  <text x="41" y="456" font-size="8" fill="#334155">aut_apprenants</text>
+
+  <polygon points="347.5,398 425,427 347.5,456 270,427" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="347.5" y="431" text-anchor="middle" font-size="10" font-weight="bold">PROFILER</text>
+
+  <rect x="480" y="390" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="480" y="390" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="570" y="406" text-anchor="middle" font-size="12" font-weight="bold">Utilisateur</text>
+  <text x="486" y="456" font-size="8" fill="#334155">aut_utilisateurs</text>
+
+  <rect x="760" y="70" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="760" y="70" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="850" y="86" text-anchor="middle" font-size="12" font-weight="bold">Établissement</text>
+  <text x="766" y="136" font-size="8" fill="#334155">eta_etablissements</text>
+
+  <polygon points="837.5,230 915,259 837.5,288 760,259" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="837.5" y="263" text-anchor="middle" font-size="10" font-weight="bold">AFFECTER</text>
+
+  <rect x="980" y="230" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="980" y="230" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="1070" y="246" text-anchor="middle" font-size="12" font-weight="bold">Utilisateur</text>
+  <text x="986" y="296" font-size="8" fill="#334155">aut_utilisateurs</text>
+
+  <line x1="215" y1="107" x2="270" y2="107" stroke="#111" stroke-width="1.2"/>
+  <text x="224.5" y="102" font-size="9">1,1</text>
+  <text x="250.5" y="102" font-size="9">0,N</text>
+
+  <line x1="425" y1="107" x2="480" y2="107" stroke="#111" stroke-width="1.2"/>
+  <text x="434.5" y="102" font-size="9">0,N</text>
+  <text x="460.5" y="102" font-size="9">1,1</text>
+
+  <line x1="215" y1="267" x2="270" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="224.5" y="262" font-size="9">1,1</text>
+  <text x="250.5" y="262" font-size="9">0,N</text>
+
+  <line x1="425" y1="267" x2="480" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="434.5" y="262" font-size="9">0,N</text>
+  <text x="460.5" y="262" font-size="9">1,1</text>
+
+  <line x1="215" y1="427" x2="270" y2="427" stroke="#111" stroke-width="1.2"/>
+  <text x="224.5" y="422" font-size="9">1,1</text>
+  <text x="250.5" y="422" font-size="9">0,N</text>
+
+  <line x1="425" y1="427" x2="480" y2="427" stroke="#111" stroke-width="1.2"/>
+  <text x="434.5" y="422" font-size="9">0,N</text>
+  <text x="460.5" y="422" font-size="9">1,1</text>
+
+  <line x1="940" y1="259" x2="980" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="942" y="258" font-size="9">0,N</text>
+  <text x="968" y="258" font-size="9">1,1</text>
+</svg>
+</section>
+<section class="page">
+<h1>MCD — Structure pédagogique</h1>
+<div class="legend">Entité = rectangle jaune · Association = losange bleu · cardinalités indiquées sur les liens</div>
+<svg viewBox="0 0 1180 520" width="100%" height="520">
+
+  <rect x="35" y="70" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="35" y="70" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="125" y="86" text-anchor="middle" font-size="12" font-weight="bold">Établissement</text>
+  <text x="41" y="136" font-size="8" fill="#334155">eta_etablissements</text>
+
+  <polygon points="337.5,78 415,107 337.5,136 260,107" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="337.5" y="111" text-anchor="middle" font-size="10" font-weight="bold">RATTACHER</text>
+
+  <rect x="460" y="70" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="460" y="70" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="550" y="86" text-anchor="middle" font-size="12" font-weight="bold">Classe</text>
+  <text x="466" y="136" font-size="8" fill="#334155">ins_classes</text>
+
+  <rect x="35" y="230" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="35" y="230" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="125" y="246" text-anchor="middle" font-size="12" font-weight="bold">Niveau d’étude</text>
+  <text x="41" y="296" font-size="8" fill="#334155">ins_niveaux_etudes</text>
+
+  <polygon points="337.5,238 415,267 337.5,296 260,267" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="337.5" y="271" text-anchor="middle" font-size="10" font-weight="bold">NIVEAU</text>
+
+  <rect x="460" y="230" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="460" y="230" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="550" y="246" text-anchor="middle" font-size="12" font-weight="bold">Parcours</text>
+  <text x="466" y="296" font-size="8" fill="#334155">ins_parcours</text>
+
+  <rect x="720" y="70" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="720" y="70" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="810" y="86" text-anchor="middle" font-size="12" font-weight="bold">Cours / UE</text>
+  <text x="726" y="136" font-size="8" fill="#334155">ins_cours</text>
+
+  <polygon points="797.5,238 875,267 797.5,296 720,267" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="797.5" y="271" text-anchor="middle" font-size="10" font-weight="bold">COMPOSER</text>
+
+  <rect x="980" y="230" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="980" y="230" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="1070" y="246" text-anchor="middle" font-size="12" font-weight="bold">ECUE</text>
+  <text x="986" y="296" font-size="8" fill="#334155">ins_ecue</text>
+
+  <line x1="215" y1="107" x2="260" y2="107" stroke="#111" stroke-width="1.2"/>
+  <text x="219.5" y="102" font-size="9">1,1</text>
+  <text x="245.5" y="102" font-size="9">0,N</text>
+
+  <line x1="415" y1="107" x2="460" y2="107" stroke="#111" stroke-width="1.2"/>
+  <text x="419.5" y="102" font-size="9">0,N</text>
+  <text x="445.5" y="102" font-size="9">1,1</text>
+
+  <line x1="215" y1="267" x2="260" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="219.5" y="262" font-size="9">1,1</text>
+  <text x="245.5" y="262" font-size="9">0,N</text>
+
+  <line x1="415" y1="267" x2="460" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="419.5" y="262" font-size="9">0,N</text>
+  <text x="445.5" y="262" font-size="9">1,1</text>
+
+  <line x1="640" y1="267" x2="720" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="662" y="262" font-size="9">1,1</text>
+  <text x="688" y="262" font-size="9">0,N</text>
+
+  <line x1="875" y1="267" x2="980" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="909.5" y="262" font-size="9">1,1</text>
+  <text x="935.5" y="262" font-size="9">0,N</text>
+
+  <rect x="720" y="390" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="720" y="390" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="810" y="406" text-anchor="middle" font-size="12" font-weight="bold">Enseignant</text>
+  <text x="726" y="456" font-size="8" fill="#334155">aut_enseignants</text>
+
+  <polygon points="1037.5,398 1115,427 1037.5,456 960,427" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="1037.5" y="431" text-anchor="middle" font-size="10" font-weight="bold">ENSEIGNER</text>
+
+  <line x1="900" y1="427" x2="960" y2="427" stroke="#111" stroke-width="1.2"/>
+  <text x="912" y="422" font-size="9">0,N</text>
+  <text x="938" y="422" font-size="9">0,N</text>
+</svg>
+</section>
+<section class="page">
+<h1>MCD — Inscriptions et évaluations</h1>
+<div class="legend">Entité = rectangle jaune · Association = losange bleu · cardinalités indiquées sur les liens</div>
+<svg viewBox="0 0 1180 520" width="100%" height="520">
+
+  <rect x="35" y="70" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="35" y="70" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="125" y="86" text-anchor="middle" font-size="12" font-weight="bold">Année académique</text>
+  <text x="41" y="136" font-size="8" fill="#334155">ins_annees_academiques</text>
+
+  <polygon points="337.5,78 415,107 337.5,136 260,107" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="337.5" y="111" text-anchor="middle" font-size="10" font-weight="bold">INSCRIRE</text>
+
+  <rect x="460" y="70" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="460" y="70" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="550" y="86" text-anchor="middle" font-size="12" font-weight="bold">Cursus apprenant</text>
+  <text x="466" y="136" font-size="8" fill="#334155">ins_cursus_apprenants</text>
+
+  <rect x="35" y="230" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="35" y="230" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="125" y="246" text-anchor="middle" font-size="12" font-weight="bold">Apprenant</text>
+  <text x="41" y="296" font-size="8" fill="#334155">aut_apprenants</text>
+
+  <polygon points="337.5,238 415,267 337.5,296 260,267" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="337.5" y="271" text-anchor="middle" font-size="10" font-weight="bold">PARTICIPE</text>
+
+  <rect x="460" y="230" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="460" y="230" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="550" y="246" text-anchor="middle" font-size="12" font-weight="bold">Cours participant</text>
+  <text x="466" y="296" font-size="8" fill="#334155">ins_cours_participants</text>
+
+  <rect x="720" y="70" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="720" y="70" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="810" y="86" text-anchor="middle" font-size="12" font-weight="bold">Cours / UE</text>
+  <text x="726" y="136" font-size="8" fill="#334155">ins_cours</text>
+
+  <polygon points="797.5,238 875,267 797.5,296 720,267" fill="#67d6ff" stroke="#111" stroke-width="1"/>
+  <text x="797.5" y="271" text-anchor="middle" font-size="10" font-weight="bold">ÉVALUER</text>
+
+  <rect x="980" y="230" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="980" y="230" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="1070" y="246" text-anchor="middle" font-size="12" font-weight="bold">Liste note / PV</text>
+  <text x="986" y="296" font-size="8" fill="#334155">ins_listes_notes_evaluation</text>
+
+  <rect x="720" y="390" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="720" y="390" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="810" y="406" text-anchor="middle" font-size="12" font-weight="bold">ECUE</text>
+  <text x="726" y="456" font-size="8" fill="#334155">ins_ecue</text>
+
+  <rect x="980" y="390" width="180" height="74" rx="3" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <rect x="980" y="390" width="180" height="24" fill="#fff8b5" stroke="#111" stroke-width="1.2"/>
+  <text x="1070" y="406" text-anchor="middle" font-size="12" font-weight="bold">Note évaluation</text>
+  <text x="986" y="456" font-size="8" fill="#334155">ins_notes_evaluation</text>
+
+  <line x1="215" y1="107" x2="260" y2="107" stroke="#111" stroke-width="1.2"/>
+  <text x="219.5" y="102" font-size="9">1,1</text>
+  <text x="245.5" y="102" font-size="9">0,N</text>
+
+  <line x1="415" y1="107" x2="460" y2="107" stroke="#111" stroke-width="1.2"/>
+  <text x="419.5" y="102" font-size="9">0,N</text>
+  <text x="445.5" y="102" font-size="9">1,1</text>
+
+  <line x1="215" y1="267" x2="260" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="219.5" y="262" font-size="9">1,1</text>
+  <text x="245.5" y="262" font-size="9">0,N</text>
+
+  <line x1="415" y1="267" x2="460" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="419.5" y="262" font-size="9">0,N</text>
+  <text x="445.5" y="262" font-size="9">1,1</text>
+
+  <line x1="900" y1="267" x2="980" y2="267" stroke="#111" stroke-width="1.2"/>
+  <text x="922" y="262" font-size="9">1,1</text>
+  <text x="948" y="262" font-size="9">0,N</text>
+
+  <line x1="900" y1="427" x2="980" y2="427" stroke="#111" stroke-width="1.2"/>
+  <text x="922" y="422" font-size="9">1,1</text>
+  <text x="948" y="422" font-size="9">0,N</text>
+</svg>
+</section>
+<section class="annex"><h2>Annexe — 363 tables du dump</h2><div class="legend">La vue MCD ci-dessus est synthétique. Cette annexe liste toutes les tables structurelles présentes dans le dump.</div><ul class="table-index"><li>ach_budgets</li><li>ach_categories</li><li>ach_commandes</li><li>ach_demandes</li><li>ach_engagements</li><li>ach_factures_proforma</li><li>ach_fournisseurs</li><li>ach_lignes_budget</li><li>ach_lignes_commande</li><li>ach_lignes_demande</li><li>ach_lignes_facture</li><li>ach_lignes_reception</li><li>ach_receptions</li><li>ach_validateurs</li><li>ach_validations</li><li>aut_adresses_apprenants</li><li>aut_adresses_caissiers_banque</li><li>aut_adresses_enseignants</li><li>aut_adresses_institutions</li><li>aut_apprenants</li><li>aut_banques</li><li>aut_caissiers_banque</li><li>aut_comite_orientations</li><li>aut_enseignants</li><li>aut_identites_apprenants</li><li>aut_informations_parents_apprenants</li><li>aut_informations_salarie_apprenants</li><li>aut_institutions</li><li>aut_matricules_personnel</li><li>aut_passkey_challenges</li><li>aut_passkey_credentials</li><li>aut_permissions</li><li>aut_personnel_administratif</li><li>aut_personnes_prevenir_apprenants</li><li>aut_role_menu_grants</li><li>aut_role_permissions</li><li>aut_roles</li><li>aut_user_permissions</li><li>aut_user_roles</li><li>aut_utilisateur_etablissements</li><li>aut_utilisateurs</li><li>brs_attributions</li><li>brs_configurations</li><li>com_actualites</li><li>com_communications</li><li>com_reponses_suggestion</li><li>com_suggestions</li><li>cpt_bordereau_echeance</li><li>cpt_comptes</li><li>cpt_comptes_bancaires</li><li>cpt_ecritures_comptables</li><li>cpt_exercices</li><li>cpt_frais_parcours</li><li>cpt_journaux_comptables</li><li>cpt_lignes_frais_etudiant</li><li>cpt_lignes_releves_bancaires</li><li>cpt_parametres_frais</li><li>cpt_penalites_retard</li><li>cpt_portefeuille_credit</li><li>cpt_reductions_frais</li><li>cpt_releves_bancaires</li><li>docgen_cachets</li><li>docgen_documents</li><li>docgen_references</li><li>docgen_signatures</li><li>docgen_templates</li><li>docgen_types</li><li>docgen_workflows</li><li>documents</li><li>elearning_annees</li><li>elearning_audit</li><li>elearning_centres_examens</li><li>elearning_certificats</li><li>elearning_commentaires</li><li>elearning_couplages_mail</li><li>elearning_cours</li><li>elearning_devoirs</li><li>elearning_encaissements</li><li>elearning_enveloppes</li><li>elearning_examens</li><li>elearning_messages</li><li>elearning_modules</li><li>elearning_mouvements</li><li>elearning_notes_examens</li><li>elearning_notifications</li><li>elearning_participants_salon</li><li>elearning_progression_apprenant</li><li>elearning_quiz</li><li>elearning_reponses_quiz</li><li>elearning_reservations_examens</li><li>elearning_salons</li><li>elearning_selections_cours</li><li>elearning_sessions_examens</li><li>elearning_soumissions_devoirs</li><li>elearning_supports</li><li>elearning_tarifs_credit</li><li>eta_etablissements</li><li>ext_applications</li><li>ext_audit_logs</li><li>ext_idempotency_keys</li><li>ext_partner_accounts</li><li>ext_route_keys</li><li>ext_webhook_deliveries</li><li>ged_audit_logs</li><li>ged_backups</li><li>ged_disposal_records</li><li>ged_document_access_grants</li><li>ged_document_tags</li><li>ged_document_types</li><li>ged_documents</li><li>ged_domains</li><li>ged_fichiers_stockes</li><li>ged_folders</li><li>ged_notifications</li><li>ged_processus</li><li>ged_reference_counters</li><li>ged_registre_courrier</li><li>ged_role_permissions</li><li>ged_sessions</li><li>ged_signatures</li><li>ged_tags</li><li>imm_acquisition</li><li>imm_affectation</li><li>imm_amortissement</li><li>imm_assurance</li><li>imm_batiment</li><li>imm_categorie_immobilisation</li><li>imm_cession</li><li>imm_departement</li><li>imm_immobilisation</li><li>imm_inventaire</li><li>imm_ligne_inventaire</li><li>imm_localisation</li><li>imm_maintenance</li><li>imm_maintenance_programmee</li><li>imm_rebuts_immobilisation</li><li>imm_site</li><li>imm_sortie_provisoire</li><li>ins_absences</li><li>ins_affectations_salles_classes</li><li>ins_annees_academiques</li><li>ins_approbations_emploi_du_temps</li><li>ins_audit_evaluations</li><li>ins_audit_notes</li><li>ins_blocs_cahier_de_texte</li><li>ins_bordereau_affectation_verrous</li><li>ins_bordereau_agents_presence</li><li>ins_bordereaux</li><li>ins_bulletins</li><li>ins_cahiers_de_texte</li><li>ins_chapitres_cours</li><li>ins_classes</li><li>ins_comite_votes</li><li>ins_cours</li><li>ins_cours_choisis</li><li>ins_cours_participants</li><li>ins_creneaux</li><li>ins_cursus_apprenants</li><li>ins_deliberations</li><li>ins_demandes_correction</li><li>ins_demandes_inscription</li><li>ins_designation_memoires</li><li>ins_dettes_academiques</li><li>ins_diffusions_vocales</li><li>ins_dispenses</li><li>ins_document_requis_niveau</li><li>ins_dossiers_demandes</li><li>ins_dossiers_etudiants</li><li>ins_dossiers_inscription</li><li>ins_echeances</li><li>ins_echeancier_affectations</li><li>ins_echeancier_lignes</li><li>ins_echeancier_versions</li><li>ins_echeanciers</li><li>ins_echelles_notes</li><li>ins_ecue</li><li>ins_equivalences</li><li>ins_etapes_inscription</li><li>ins_fichiers_ressources</li><li>ins_frais_inscription</li><li>ins_frais_parcours</li><li>ins_frais_scolarites</li><li>ins_hikvision_enrollments</li><li>ins_historique_decisions</li><li>ins_jury_membres</li><li>ins_lignes_bulletins</li><li>ins_listes_notes_evaluation</li><li>ins_listes_presences</li><li>ins_matieres_prerequis</li><li>ins_mcc</li><li>ins_message_vocal_versions</li><li>ins_messages_vocaux</li><li>ins_niveaux_etudes</li><li>ins_notes_evaluation</li><li>ins_paiements_inscription</li><li>ins_parcours</li><li>ins_parcours_choisis</li><li>ins_penalite_retard</li><li>ins_pointage_scans</li><li>ins_pointage_terminal_events</li><li>ins_pointage_terminaux</li><li>ins_pointages</li><li>ins_pre_inscriptions</li><li>ins_prerequis_parcours</li><li>ins_prerequis_parcours_choisis</li><li>ins_presences</li><li>ins_presences_cours_participants</li><li>ins_publications_notes</li><li>ins_quitus</li><li>ins_rattrapage_comite_votes</li><li>ins_rattrapage_documents_deposes</li><li>ins_rattrapage_documents_requis</li><li>ins_rattrapage_enseignants</li><li>ins_rattrapage_notes</li><li>ins_rattrapage_planning</li><li>ins_rattrapages_inscriptions</li><li>ins_recouvrement_campagnes</li><li>ins_recouvrement_niveaux</li><li>ins_reduction_frais</li><li>ins_regles_evaluation</li><li>ins_reponses_inscription</li><li>ins_ressources</li><li>ins_resultats_deliberation</li><li>ins_salles_de_classes</li><li>ins_seance_pointages</li><li>ins_seances</li><li>ins_semestres_academiques</li><li>ins_session_correcteurs</li><li>ins_session_examen_classes</li><li>ins_sessions</li><li>ins_sessions_examens</li><li>ins_sessions_rattrapage</li><li>ins_sessions_rattrapage_classes</li><li>ins_shifts</li><li>ins_student_upload_layout_migrations</li><li>ins_types_note_evaluation</li><li>ins_types_operations_bordereau</li><li>mar_appels_offre</li><li>mar_avenants</li><li>mar_contrats</li><li>mar_manifestations_interet</li><li>mar_planifications</li><li>ori_categories</li><li>ori_debouches_parcours</li><li>ori_demandes_orientation</li><li>ori_matieres_prerequis</li><li>ori_niveaux_etudes</li><li>ori_panier_parcours_choisis</li><li>ori_parcours</li><li>ori_parcours_choisis</li><li>ori_prerequis_parcours</li><li>ori_prerequis_parcours_choisis</li><li>ori_reponses_orientation</li><li>par_parents_enfants</li><li>qua_actions_correctives</li><li>qua_audit_pistes</li><li>qua_audits</li><li>qua_decisions_revue</li><li>qua_enquetes_satisfaction</li><li>qua_non_conformites</li><li>qua_reponses_satisfaction</li><li>qua_revues_direction</li><li>rh_bulletins_paie</li><li>rh_candidatures</li><li>rh_categories_professionnelles</li><li>rh_contrats_enseignant</li><li>rh_criteres_evaluation</li><li>rh_demandes_conge</li><li>rh_departements</li><li>rh_employes</li><li>rh_entretiens</li><li>rh_evaluations_criteres</li><li>rh_fiches_evaluation</li><li>rh_formations</li><li>rh_grille_salariale</li><li>rh_heures_supplementaires</li><li>rh_indemnites_prestataires</li><li>rh_lignes_bulletin</li><li>rh_offres_emploi</li><li>rh_participations_formation</li><li>rh_periodes_paie</li><li>rh_planning_personnel</li><li>rh_postes</li><li>rh_prestataires</li><li>rh_prestations_enseignant</li><li>rh_prets</li><li>rh_remboursements_pret</li><li>rh_rubriques_paie</li><li>rh_soldes_conge</li><li>rh_taux_horaires_enseignants</li><li>rh_types_contrat</li><li>rpt_achats</li><li>rpt_budget_vs_reel</li><li>rpt_documents_academiques</li><li>rpt_effectifs</li><li>rpt_effectifs_rh</li><li>rpt_evaluations</li><li>rpt_factures</li><li>rpt_formations_rh</li><li>rpt_immobilisations</li><li>rpt_inscriptions</li><li>rpt_notes_moyennes</li><li>rpt_paie</li><li>rpt_paiements</li><li>rpt_presences</li><li>rpt_reussite</li><li>rpt_stocks</li><li>san_audit_logs</li><li>san_consultations</li><li>san_dossiers</li><li>san_vaccinations</li><li>schema_migrations</li><li>schema_migrations_legacy</li><li>scol_clotures_caisse</li><li>scol_clotures_caisse_old_v1</li><li>scol_conseils_classe</li><li>scol_decisions_conseil</li><li>scol_decisions_passage</li><li>scol_demandes_document</li><li>scol_demandes_document_pieces</li><li>scol_demandes_document_votes</li><li>scol_demandes_reorientation</li><li>scol_demandes_vae</li><li>scol_diplomes</li><li>scol_document_impressions</li><li>scol_document_remises</li><li>scol_documents_delivres</li><li>scol_evenements_calendrier</li><li>scol_journal_caisse</li><li>scol_journal_caisse_old_v1</li><li>scol_journal_secretariat</li><li>scol_journal_secretariat_old_v1</li><li>scol_livres</li><li>scol_progression_pedagogique</li><li>scol_reclamations</li><li>scol_recus_caisse</li><li>scol_recus_caisse_old_v1</li><li>scol_registres_academiques</li><li>scol_reponses_reclamation</li><li>scol_sanctions_academiques</li><li>scol_sanctions_discipline</li><li>scol_types_document</li><li>stg_attestations_stage</li><li>stg_conventions_stage</li><li>stg_demandes_stage</li><li>stg_entreprises</li><li>stg_notes_stage</li><li>stg_offres_stage</li><li>stg_rapports_stage</li><li>stg_tuteurs</li><li>stk_article</li><li>stk_besoin</li><li>stk_bon_commande</li><li>stk_categorie_article</li><li>stk_correction_stock</li><li>stk_demande_prix</li><li>stk_fournisseur</li><li>stk_inventaire_stock</li><li>stk_ligne_bon_commande</li><li>stk_ligne_inventaire_stock</li><li>stk_mouvement_stock</li><li>stk_rebut</li><li>stk_transferts</li></ul></section>
+</body></html>

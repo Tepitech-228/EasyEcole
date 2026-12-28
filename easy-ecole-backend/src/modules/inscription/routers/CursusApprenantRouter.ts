@@ -76,6 +76,37 @@ router
 
 /**
  * @openapi
+ * /inscription/cursusApprenant/reaffectation/etudiants:
+ *   get:
+ *     tags: [Cursus Apprenant]
+ *     summary: Liste les étudiants du site actif avec leur cursus le plus récent, s'il existe
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: search
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Étudiants paginés, cursus facultatif
+ */
+    .get(
+        '/reaffectation/etudiants',
+        [AuthPilotagePedagogique, CheckPermission('action.inscription.cursus.modifier')],
+        CursusApprenantController.getEtudiantsPourReaffectation
+    )
+
+/**
+ * @openapi
  * /inscription/cursusApprenant/{id}:
  *   get:
  *     tags: [Cursus Apprenant]
@@ -139,6 +170,39 @@ router
  *         description: Cursus apprenant mis à jour
  */
     .put('/:id', [AuthInstitution, CheckPermission('action.inscription.cursus.modifier')], CursusApprenantController.updateCursusApprenant)
+
+/**
+ * @openapi
+ * /inscription/cursusApprenant/{id}/reaffectation:
+ *   patch:
+ *     tags: [Cursus Apprenant]
+ *     summary: Réaffecte la filière et/ou le niveau d'un cursus actif
+ *     description: Un changement de cycle doit conserver ou fournir un niveau compatible; le niveau ne peut être modifié que si une demande d'inscription est liée au cursus.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               parcoursId:
+ *                 type: integer
+ *               niveauEtudeId:
+ *                 type: integer
+ *     responses:
+ *       200:
+ *         description: Cursus mis à jour
+ *       400:
+ *         description: Modification invalide ou niveau sans demande d'inscription
+ */
     .patch('/:id/reaffectation', [AuthPilotagePedagogique, CheckPermission('action.inscription.cursus.modifier')], CursusApprenantController.reaffecterFiliere)
 
 /**

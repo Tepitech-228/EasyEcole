@@ -265,8 +265,8 @@ export async function seedComptesParRole(seqIn?: any): Promise<void> {
     console.log('  → ins_types_note_evaluation');
     const typesNote = [
         { libelle: 'Contrôle Continu', description: 'Évaluation en cours de session', poids: 40, categorie: 'controle_continu' },
-        { libelle: 'Devoir', description: 'Devoir écrit ou pratique', poids: 30, categorie: 'devoir' },
-        { libelle: 'Examen', description: 'Examen final de session', poids: 30, categorie: 'examen' },
+        { libelle: 'Devoir', description: 'Devoir écrit ou pratique', poids: 40, categorie: 'devoir' },
+        { libelle: 'Examen', description: 'Examen final de session', poids: 60, categorie: 'examen' },
     ];
     for (const t of typesNote) {
         await seq.query(

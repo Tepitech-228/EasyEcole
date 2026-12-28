@@ -10,6 +10,9 @@ import { CoursService } from 'src/app/data/modules/inscription/services/cours.se
 import { ListeNoteEvaluationService } from 'src/app/data/modules/inscription/services/liste-note-evaluation.service';
 import { TypeNoteEvaluationService } from 'src/app/data/modules/inscription/services/type-note-evaluation.service';
 import { AnneeAcademiqueService } from 'src/app/data/modules/inscription/services/annee-academique.service';
+import { ClasseService } from 'src/app/data/modules/inscription/services/classe.service';
+import { Classe } from 'src/app/data/modules/inscription/models/Classe.model';
+import { Cours } from 'src/app/data/modules/inscription/models/Cours.model';
 
 @Component({
   selector: 'app-nouvelle-evaluation-page',
@@ -25,8 +28,11 @@ export class NouvelleEvaluationPageComponent extends BaseComponentClass implemen
   ecuesErreur = ''
   typesNote: TypeNoteEvaluation[] = []
   anneesAcademiques: any[] = []
+  classes: Classe[] = []
+  private coursDisponibles: Cours[] = []
 
   evaluationForm: FormGroup = new FormGroup({
+    classeId: new FormControl(null),
     ecueId: new FormControl(null, [Validators.required]),
     typeNoteEvaluationId: new FormControl(null, [Validators.required]),
     date: new FormControl(null, [Validators.required]),
@@ -41,10 +47,15 @@ export class NouvelleEvaluationPageComponent extends BaseComponentClass implemen
     private coursService: CoursService,
     private typeNoteEvaluationService: TypeNoteEvaluationService,
     private listeNoteEvaluationService: ListeNoteEvaluationService,
-    private anneeAcademiqueService: AnneeAcademiqueService) {
+    private anneeAcademiqueService: AnneeAcademiqueService,
+    private classeService: ClasseService) {
     super()
     if (!this.rolesValue.isInstitution && !this.rolesValue.isEnseignant && !this.rolesValue.isAdmin) {
       this.router.navigate(['/cours/notes'])
+    }
+    if (!this.rolesValue.isEnseignant) {
+      this.evaluationForm.get('classeId')!.setValidators([Validators.required])
+      this.evaluationForm.get('classeId')!.updateValueAndValidity()
     }
   }
 
@@ -62,9 +73,10 @@ export class NouvelleEvaluationPageComponent extends BaseComponentClass implemen
         }
       })
     } else {
+      this.classeService.getAll().subscribe(res => this.classes = res)
       this.coursService.getAll().subscribe({
         next: (cours) => {
-          this.ecues = cours.reduce<Ecue[]>((items, item) => items.concat(item.ecues || []), [])
+          this.coursDisponibles = cours
           this.ecuesLoading = false
         },
         error: (err) => {
@@ -73,24 +85,41 @@ export class NouvelleEvaluationPageComponent extends BaseComponentClass implemen
         }
       })
     }
-    this.typeNoteEvaluationService.getAll().subscribe({ next: (res) => { this.typesNote = res }, error: (err) => { console.log(err) } })
+    this.typeNoteEvaluationService.getAll().subscribe({
+      next: (res) => {
+        this.typesNote = res.filter(t =>
+          ['devoir', 'examen'].includes(String(t.categorie || '').toLowerCase())
+        )
+      },
+      error: (err) => { console.log(err) }
+    })
     this.anneeAcademiqueService.getAll().subscribe({ next: (res) => { this.anneesAcademiques = res }, error: (err) => { console.log(err) } })
+  }
+
+  onClasseChange(): void {
+    this.evaluationForm.get('ecueId')!.setValue(null)
+    const classeId = String(this.evaluationForm.get('classeId')!.value || '')
+    this.ecues = this.coursDisponibles
+      .filter(cours => String(cours.classeId || '') === classeId)
+      .reduce<Ecue[]>((items, cours) => items.concat(cours.ecues || []), [])
   }
 
   // Règle métier : les devoirs sont créés par les profs, les examens sont programmés par l'institution.
   get typesNoteDisponibles(): TypeNoteEvaluation[] {
     if (this.rolesValue.isEnseignant && !this.rolesValue.isInstitution && !this.rolesValue.isAdmin) {
-      return this.typesNote.filter(t => t.categorie === 'devoir')
+      return this.typesNote.filter(t => String(t.categorie).toLowerCase() === 'devoir')
     }
     return this.typesNote
   }
 
-  // Pré-remplit le poids selon le type choisi : 40 pour un devoir, 60 pour un examen (sinon le poids configuré du type).
+  // Le règlement pédagogique fixe ces poids quels que soient les poids historiques de la référence.
   onTypeChange(): void {
     const typeId = this.evaluationForm.get('typeNoteEvaluationId')!.value
     const type = this.typesNote.find(t => String(t.id) === String(typeId))
     if (type) {
-      const poids = type.poids ?? (type.categorie === 'examen' ? 60 : 40)
+      const categorie = String(type.categorie || '').toLowerCase()
+      const poids = categorie === 'examen' ? 60 : categorie === 'devoir' ? 40 : null
+      if (poids == null) return
       this.evaluationForm.get('poidsTypeNoteEvaluation')!.setValue(poids)
     }
   }

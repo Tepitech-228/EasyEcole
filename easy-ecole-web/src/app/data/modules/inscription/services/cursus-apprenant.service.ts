@@ -5,6 +5,13 @@ import { environment } from 'src/environments/environment';
 import { CursusApprenant } from '../models/CursusApprenant.model';
 import { CoursParticipant } from '../models/CoursParticipant.model';
 import { DemandeInscriptionCours } from '../models/DemandeInscriptionCours.model';
+import { Utilisateur } from '../../auth/models/Utilisateur.model';
+
+export interface EtudiantPourReaffectation {
+  utilisateurId: string | number;
+  utilisateur: Utilisateur;
+  cursus: CursusApprenant | null;
+}
 
 export interface CursusApprenantCoursResponse {
   cursusApprenant: CursusApprenant;
@@ -29,6 +36,16 @@ export class CursusApprenantService {
     return this.httpClient.get<{ data: CursusApprenant[], pagination: { page: number, limit: number, total: number, totalPages: number } }>(`${this.SERVICE_URL}`, { params })
   }
 
+  getEtudiantsPourReaffectation(params: { page: number; limit: number; search?: string }): Observable<{
+    data: EtudiantPourReaffectation[];
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }> {
+    return this.httpClient.get<{
+      data: EtudiantPourReaffectation[];
+      pagination: { page: number; limit: number; total: number; totalPages: number };
+    }>(`${this.SERVICE_URL}/reaffectation/etudiants`, { params });
+  }
+
   get(id: string): Observable<CursusApprenant> {
     return this.httpClient.get<CursusApprenant>(`${this.SERVICE_URL}/${id}`)
   }
@@ -47,8 +64,11 @@ export class CursusApprenantService {
     return this.httpClient.put<CursusApprenant>(`${this.SERVICE_URL}/${cursusApprenant.id!}`, cursusApprenant)
   }
 
-  reaffecterFiliere(cursusId: string, parcoursId: string): Observable<any> {
-    return this.httpClient.patch(`${this.SERVICE_URL}/${cursusId}/reaffectation`, { parcoursId })
+  reaffecterFiliere(
+    cursusId: string,
+    changement: { parcoursId?: string; niveauEtudeId?: string }
+  ): Observable<any> {
+    return this.httpClient.patch(`${this.SERVICE_URL}/${cursusId}/reaffectation`, changement)
   }
 
   delete(id: string): Observable<any> {

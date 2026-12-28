@@ -197,40 +197,34 @@ app-root {
     background: transparent;
     box-shadow: none;
 
-    .state-icon { color: #14532d; background: #dcfce7; }
     .state-title, .state-desc { color: #fff; }
   }
 
   .pointage-success-person {
-    border-color: rgba(255, 255, 255, 0.7);
-    color: #1f2937;
-    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #fff;
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .pointage-success-details > strong,
   .pointage-success-eyebrow,
   .pointage-success-role,
   .pointage-success-matricule,
-  .pointage-success-matricule strong { color: #1f2937; }
+  .pointage-success-matricule strong { color: #fff; }
 
   .pointage-btn--success { background: rgba(0, 0, 0, 0.2); }
 }
 
 .pointage-attendance-result--warning {
-  background: #FF0000;
-}
-
-.pointage-attendance-result--warning .pointage-state-card--financial-warning .state-icon {
-  color: #991b1b;
-  background: #fee2e2;
+  background: #b91c1c;
 }
 
 .pointage-attendance-result--success {
-  background: #00C853;
+  background: #047857;
 }
 
 .pointage-attendance-result--settled {
-  background: #0066FF;
+  background: #1d4ed8;
 }
 
 .pointage-state-card--financial-warning {

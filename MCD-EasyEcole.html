@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><style>
+@page { size: A4 landscape; margin: 12mm; }
+*{box-sizing:border-box} body{font-family:Arial,sans-serif;color:#172033;margin:0;font-size:11px}
+.page{page-break-after:always;height:183mm;padding:8mm 10mm}
+.page:last-child{page-break-after:auto}
+h1{font-size:26px;margin:0 0 6px;color:#1e3a8a} h2{font-size:18px;margin:0 0 12px;color:#1e3a8a}
+.sub{color:#64748b;margin-bottom:16px}.meta{background:#eff6ff;border-left:4px solid #2563eb;padding:10px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.entity{border:1.5px solid #334155;border-radius:6px;overflow:hidden;background:#fff}
+.entity-title{background:#1e3a8a;color:white;text-align:center;font-weight:bold;padding:6px}
+.entity-fields{padding:7px;font-size:9px;line-height:1.35}
+.relations{border:1px solid #cbd5e1;border-radius:8px;padding:12px;line-height:1.9}
+.rel{display:flex;gap:8px}.card{border:1px solid #94a3b8;border-radius:6px;padding:8px;background:#f8fafc}
+.arrow{color:#2563eb;font-weight:bold}.domain{break-inside:avoid;margin-bottom:12px;border:1px solid #cbd5e1;border-radius:8px;padding:10px}
+.domain h3{margin:0 0 6px;color:#334155}.foot{position:absolute;bottom:8mm;right:12mm;color:#64748b;font-size:9px}
+.warn{background:#fff7ed;border-left:4px solid #f59e0b;padding:10px}
+</style></head><body>
+
+<section class="page">
+<h1>MCD — EasyEcole</h1>
+<div class="sub">Modèle conceptuel de données synthétique — base <b>easyecole</b></div>
+<div class="meta"><b>Périmètre :</b> noyau universitaire dérivé du dump structure-only. Le schéma réel contient 363 tables ; ce document privilégie la lisibilité et les domaines principaux.</div>
+
+  <div class="entity">
+    <div class="entity-title">Utilisateur</div>
+    <div class="entity-fields">id, identifiant, email, role</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Rôle</div>
+    <div class="entity-fields">id, nom</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Établissement</div>
+    <div class="entity-fields">id, nom, code, site</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Enseignant</div>
+    <div class="entity-fields">id, utilisateurId, matricule</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Apprenant</div>
+    <div class="entity-fields">id, utilisateurId, matriculeEtudiant</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Niveau d’étude</div>
+    <div class="entity-fields">id, libelle</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Parcours</div>
+    <div class="entity-fields">id, titre, type, niveauEtudeId</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Classe</div>
+    <div class="entity-fields">id, libelle, parcoursId, niveauEtudeId</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Année académique</div>
+    <div class="entity-fields">id, libelle</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Cursus apprenant</div>
+    <div class="entity-fields">id, apprenantId, parcoursId, classeId</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Cours / UE</div>
+    <div class="entity-fields">id, code, intitule, parcoursId, classeId</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">ECUE</div>
+    <div class="entity-fields">id, code, libelle, coursId</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Cours participant</div>
+    <div class="entity-fields">id, coursId, utilisateurId</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Liste note / PV</div>
+    <div class="entity-fields">id, coursId, ecueId, typeNoteEvaluationId</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Note évaluation</div>
+    <div class="entity-fields">id, listeNoteEvaluationId, coursParticipantId, note</div>
+  </div>
+  <div class="entity">
+    <div class="entity-title">Paiement inscription</div>
+    <div class="entity-fields">id, cursusApprenantId, montant, statut</div>
+  </div>
+<div class="foot">EasyEcole • MCD synthétique</div>
+</section>
+
+<section class="page">
+<h2>1 — Acteurs, rôles et sites</h2>
+<div class="grid3">
+  <div class="card"><b>Utilisateur</b><br>1 utilisateur possède 0..* rôles.</div>
+  <div class="card"><b>Rôle</b><br>ADMIN, institution, enseignant, secrétaire, apprenant…</div>
+  <div class="card"><b>Établissement / site</b><br>Un utilisateur peut être affecté à 1..* sites.</div>
+</div>
+<div class="relations" style="margin-top:18px">
+<div><b>UTILISATEUR</b> 1 — 0..* <b>USER_ROLE</b> 0..* — 1 <b>RÔLE</b></div>
+<div><b>UTILISATEUR</b> 1 — 0..1 <b>ENSEIGNANT / APPRENANT</b></div>
+<div><b>UTILISATEUR</b> 1 — 0..* <b>SITE_UTILISATEUR</b> 0..* — 1 <b>ÉTABLISSEMENT</b></div>
+</div>
+<div class="warn" style="margin-top:18px">Le MCD réel peut distinguer plusieurs profils métier dérivés d’un même utilisateur. Les relations exactes doivent être confirmées dans les contraintes FK des tables <code>aut_*</code>.</div>
+</section>
+
+<section class="page">
+<h2>2 — Structure pédagogique</h2>
+<div class="relations">
+<div><b>ÉTABLISSEMENT</b> 1 — 0..* <b>CLASSE</b></div>
+<div><b>NIVEAU D’ÉTUDE</b> 1 — 0..* <b>PARCOURS</b></div>
+<div><b>NIVEAU D’ÉTUDE</b> 1 — 0..* <b>CLASSE</b></div>
+<div><b>PARCOURS</b> 1 — 0..* <b>CLASSE</b></div>
+<div><b>CLASSE</b> 1 — 0..* <b>COURS / UE</b></div>
+<div><b>PARCOURS</b> 1 — 0..* <b>COURS / UE</b></div>
+<div><b>COURS / UE</b> 1 — 0..* <b>ECUE</b></div>
+<div><b>ENSEIGNANT</b> 0..* — 0..* <b>COURS / UE</b> / <b>ECUE</b></div>
+</div>
+<div class="meta" style="margin-top:18px"><b>Règle importante :</b> une UE est un cours pédagogique ; elle doit idéalement être reliée à une ou plusieurs classes selon le parcours, le niveau, le site et l’option JOUR/SOIR. Un <code>classeId NULL</code> représente un cours catalogue non affecté.</div>
+</section>
+
+<section class="page">
+<h2>3 — Inscriptions, cours et évaluations</h2>
+<div class="relations">
+<div><b>APPRENANT</b> 1 — 0..* <b>CURSUS APPRENANT</b> 0..* — 1 <b>PARCOURS</b></div>
+<div><b>CURSUS APPRENANT</b> 0..* — 0..1 <b>CLASSE</b></div>
+<div><b>COURS / UE</b> 1 — 0..* <b>COURS PARTICIPANT</b> 0..* — 1 <b>APPRENANT / UTILISATEUR</b></div>
+<div><b>ANNÉE ACADÉMIQUE</b> 1 — 0..* <b>CURSUS APPRENANT</b></div>
+<div><b>COURS / UE</b> 1 — 0..* <b>LISTE NOTE / PV</b></div>
+<div><b>ECUE</b> 1 — 0..* <b>LISTE NOTE / PV</b></div>
+<div><b>TYPE NOTE ÉVALUATION</b> 1 — 0..* <b>LISTE NOTE / PV</b></div>
+<div><b>LISTE NOTE / PV</b> 1 — 0..* <b>NOTE ÉVALUATION</b> 0..* — 1 <b>COURS PARTICIPANT</b></div>
+</div>
+</section>
+
+<section class="page">
+<h2>4 — Finance, e-learning et documents</h2>
+<div class="grid3">
+  <div class="domain"><h3>Finance</h3>
+    Cursus apprenant — Paiement inscription — Échéance — Bordereau — Reçu.
+  </div>
+  <div class="domain"><h3>E-learning</h3>
+    Cours — Sélection cours — Devoir — Soumission devoir — Note examen.
+  </div>
+  <div class="domain"><h3>Documents / GED</h3>
+    Type document — Document — Dossier GED — Autorisation — PV / relevé.
+  </div>
+</div>
+<div class="relations" style="margin-top:16px">
+<div><b>CURSUS APPRENANT</b> 1 — 0..* <b>PAIEMENT INSCRIPTION</b></div>
+<div><b>COURS / UE</b> 1 — 0..* <b>DEVOIR E-LEARNING</b></div>
+<div><b>DEVOIR E-LEARNING</b> 1 — 0..* <b>SOUMISSION DEVOIR</b></div>
+<div><b>APPRENANT</b> 1 — 0..* <b>DOCUMENT GED / DOSSIER</b></div>
+</div>
+</section>
+
+<section class="page">
+<h2>Annexe — inventaire du schéma</h2>
+<div class="grid3">
+  <div class="domain"><h3>Achats / stocks</h3>ach_*, stk_*, imm_* (budgets, demandes, commandes, articles, immobilisations)</div>
+  <div class="domain"><h3>Administration</h3>aut_* (utilisateurs, rôles, profils, établissements)</div>
+  <div class="domain"><h3>Pédagogie</h3>ins_* (classes, cours, ECUE, inscriptions, notes, présences)</div>
+  <div class="domain"><h3>E-learning</h3>elearning_* (cours, devoirs, soumissions, sessions)</div>
+  <div class="domain"><h3>GED / documents</h3>ged_* et docgen_* (documents, dossiers, modèles)</div>
+  <div class="domain"><h3>Autres domaines</h3>cpt_*, rh_*, qua_*, san_*, scol_*, ori_*, rpt_*…</div>
+</div>
+<div class="meta" style="margin-top:16px">
+<b>Base détectée :</b> easyecole<br>
+<b>Tables détectées :</b> 363<br>
+<b>Nature :</b> dump structure-only, sans données ni INSERT.
+</div>
+<div class="warn" style="margin-top:16px">Ce PDF est un MCD synthétique. Pour un MLD complet des 363 tables, les clés étrangères, cardinalités précises, attributs et tables d’association peuvent être exportés dans un second diagramme technique/annexe.</div>
+</section>
+</body></html>

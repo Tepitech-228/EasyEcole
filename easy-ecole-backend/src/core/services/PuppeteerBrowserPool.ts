@@ -43,10 +43,19 @@ function buildChromiumEnv(): NodeJS.ProcessEnv {
 }
 
 export async function getPuppeteerBrowser(): Promise<any> {
+  if (browserPromise) {
+    try {
+      const existing = await browserPromise;
+      if (existing?.isConnected?.()) return existing;
+    } catch {
+      browserPromise = null;
+    }
+    browserPromise = null;
+  }
   if (!browserPromise) {
     browserPromise = import('puppeteer').then((module: any) => {
       const puppeteer = module.default ?? module;
-      return puppeteer.launch({
+      const browser = puppeteer.launch({
         headless: true,
         env: buildChromiumEnv(),
         args: [
@@ -56,6 +65,12 @@ export async function getPuppeteerBrowser(): Promise<any> {
           '--disable-crash-reporter',
           '--disable-breakpad',
         ],
+      });
+      return browser.then((startedBrowser: any) => {
+        startedBrowser?.on?.('disconnected', () => {
+          browserPromise = null;
+        });
+        return startedBrowser;
       });
     }).catch((error) => {
       browserPromise = null;

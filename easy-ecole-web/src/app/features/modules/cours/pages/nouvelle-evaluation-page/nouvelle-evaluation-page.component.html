@@ -16,9 +16,22 @@
 <div class="w-full mb-8">
     <form [formGroup]="evaluationForm" id="evaluationForm">
         <div class="grid grid-cols-6 md:gap-x-24 gap-x-0 gap-y-10 mb-8">
+            <div *ngIf="!rolesValue.isEnseignant" class="md:col-span-4 col-span-full">
+                <label for="classeId" class="mb-2 block text-sm leading-6 text-gray-600">Classe</label>
+                <select id="classeId" formControlName="classeId" (change)="onClasseChange()"
+                    class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
+                    <option value="" disabled>Sélectionner une classe</option>
+                    <option *ngFor="let classe of classes" [value]="classe.id">{{ classe.libelle }}</option>
+                </select>
+                <div *ngIf="evaluationForm.get('classeId')!.invalid && (evaluationForm.get('classeId')!.dirty || evaluationForm.get('classeId')!.touched)">
+                    <app-form-message *ngIf="evaluationForm.get('classeId')!.errors?.['required']"
+                        text="Veuillez sélectionner une classe"></app-form-message>
+                </div>
+            </div>
             <div class="md:col-span-4 col-span-full">
                 <label for="ecueId" class="mb-2 block text-sm leading-6 text-gray-600">ECUE</label>
-                <select id="ecueId" formControlName="ecueId" [disabled]="ecuesLoading || !!ecuesErreur || !ecues.length"
+                <select id="ecueId" formControlName="ecueId"
+                    [disabled]="ecuesLoading || !!ecuesErreur || (!rolesValue.isEnseignant && !evaluationForm.get('classeId')!.value) || !ecues.length"
                     class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
                     <option value="" disabled>Sélectionner un ECUE</option>
                     <option *ngFor="let ecue of ecues" [value]="ecue.id">

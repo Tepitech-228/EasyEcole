@@ -488,6 +488,17 @@ export function detectUeCategory(row: string[]): 'MINEURE' | 'MAJEURE' | 'LIBRE'
   return match[1] === 'MINEURES' ? 'MINEURE' : match[1] === 'MAJEURES' ? 'MAJEURE' : 'LIBRE';
 }
 
+export function isStructuralUeRow(row: string[]): boolean {
+  const text = normalizeText(row.join(' '))
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+  return /\bUNITED?['’]?\s*ENSEIGNEMENT\b/.test(text)
+    || /UNIT(?:ES?|ED)\s*(?:D['’])?ENSEIGNEMENT/.test(text)
+    || /\bUE\s*DE\s*CONNAISSANCES?\s*FONDAMENTALES?\b/.test(text)
+    || /\bUEDECONNAISSANCESFONDAMENTALES?\b/.test(text);
+}
+
 export type ParcoursCycle = 'LICENCE' | 'MASTER' | 'DOCTORAT' | 'BTS' | 'MBA';
 
 export function inferParcoursCycleFromFileName(fileName: string): ParcoursCycle | null {
@@ -529,6 +540,14 @@ export async function lireTableauxWord(filePath: string): Promise<string[][][]> 
 
   const tables: string[][][] = [];
   $('table').each((_tableIndex, table) => {
+    let semesterHeading = '';
+    $(table).prevAll('p').each((_paragraphIndex, paragraph) => {
+      if (semesterHeading) return;
+      const text = normalizeText($(paragraph).text());
+      if (/^(?:TOTAL\s+)?SEMESTRE\s*:?\s*[1-6]\b/i.test(text)) {
+        semesterHeading = text;
+      }
+    });
     const rawRows: { cells: { texts: string[]; rowspan: number; colspan: number }[] }[] = [];
     $(table).find('tr').each((_i, el) => {
       const cells: { texts: string[]; rowspan: number; colspan: number }[] = [];
@@ -584,7 +603,10 @@ export async function lireTableauxWord(filePath: string): Promise<string[][][]> 
       }
       matrix.push(row);
     }
-    if (matrix.length > 0) tables.push(matrix);
+    if (matrix.length > 0) {
+      if (semesterHeading) matrix.unshift([semesterHeading]);
+      tables.push(matrix);
+    }
   });
   if (tables.length < 1) throw new Error("Le document Word doit contenir au moins un tableau");
   return tables;
@@ -892,6 +914,7 @@ export default class ExcelController {
       getParcoursCycleMismatch(req.file!.originalname, parcoursType);
     const enseignantIds = new Set<number>();
     let coursModified = false;
+    let dernierNumeroSemestreImport = 0;
     try {
       const matrices = isWord ? await lireTableauxWord(filePath) : [await lireTableauExcel(filePath)];
       if (matrices.length < 1) return res.status(400).json({ success: false, message: "Le fichier ne contient aucun tableau exploitable" });
@@ -943,7 +966,7 @@ export default class ExcelController {
           const idx = headerRow.findIndex(v => v.includes(label));
           return idx >= 0 ? idx + 1 : fallback;
         };
-        for (let i = 1; i < matrix.length; i++) {
+        for (let i = 0; i < matrix.length; i++) {
           const row = matrix[i];
           const code = row[col('CODE DE L', 1) - 1] || '';
           const intitule = row[col('INTITULE DE L', 2) - 1] || '';
@@ -1002,6 +1025,8 @@ export default class ExcelController {
         let blockUeCode = '';
         let blockUeIntitule = '';
         let blockSemestre = '';
+        let currentSemestre = '';
+        let dernierNumeroSemestre = 0;
         let blockEcueData: Array<{ ecueCode: string; ecueLibelle: string; codeGenerated: boolean; cmHoraire: number; tdTpHoraire: number; tpeHoraire: number; vhHoraire: number | null; creditEcts: number; type: string | null; ligne: number }> = [];
 
         if (!parcoursSelectionne && !parcoursTitre) return res.status(400).json({ success: false, message: "Le parcours (parcoursId ou parcoursTitre) est obligatoire pour le Format B" });
@@ -1016,8 +1041,19 @@ export default class ExcelController {
           return Number.isFinite(parsed) ? parsed : 0;
         };
         const detectSemestre = (text: string): string | null => {
-          const match = normalizeText(text).match(/(?:TOTAL\s+)?SEMESTRE\s*([1-6])/i);
+          const match = normalizeText(text).match(/(?:TOTAL\s+)?SEMESTRE\s*:?\s*([1-6])\b/i);
           return match ? `semestre${match[1]}` : null;
+        };
+        const detectSemestreFromUeCode = (code: string): string | null => {
+          const compact = normalizeText(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const digitsMatch = compact.match(/[A-Z]+(\d+)$/);
+          if (!digitsMatch) return null;
+          const digits = digitsMatch[1];
+          const semesterDigit = digits.length >= 3
+            ? digits[digits.length - 2]
+            : digits[digits.length - 1];
+          const semester = Number(semesterDigit);
+          return semester >= 1 && semester <= 6 ? `semestre${semester}` : null;
         };
 
         const detectNextSemestre = (rowIndex: number): string => {
@@ -1039,24 +1075,55 @@ export default class ExcelController {
               const creditSum = blockEcueData.reduce((s, e) => s + e.creditEcts, 0);
               const volumeSum = blockEcueData.reduce((s, e) => s + (e.vhHoraire ?? e.cmHoraire + e.tdTpHoraire + e.tpeHoraire), 0);
               const blockResults: typeof results = [];
+              let coursClassesCrees = 0;
               for (const etablissementId of etablissementIds) {
-                const [cours, created] = await Cours.findOrCreate({
-                  where: { code: blockUeCode, parcoursId, etablissementId },
-                  defaults: { code: blockUeCode, intitule: blockUeIntitule, parcoursId, etablissementId, credit: creditSum || null, creditEcts: creditSum || null, semestre: blockSemestre || semestreDemande || 'semestre1', coefficient: creditSum || null, volumeHoraire: volumeSum || null, estObligatoire: true, objectifs: null, enseignantId: null, categorieUe: currentCategorieUe },
-                  transaction,
-                } as any);
-                if (!created) await cours.update({ intitule: blockUeIntitule, credit: creditSum || null, creditEcts: creditSum || null, semestre: blockSemestre || semestreDemande || 'semestre1', coefficient: creditSum || null, volumeHoraire: volumeSum || null, estObligatoire: true, objectifs: null, categorieUe: currentCategorieUe } as any, { transaction } as any);
-                for (const ed of blockEcueData) {
-                  const [ecue, ecueCreated] = await Ecue.findOrCreate({
-                    where: { code: ed.ecueCode, coursId: cours.id },
-                    defaults: { code: ed.ecueCode, libelle: ed.ecueLibelle, coursId: cours.id, creditEcts: ed.creditEcts, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, type: ed.type, enseignantId: null } as any,
-                    transaction,
-                  } as any);
-                  if (!ecueCreated) await ecue.update({ libelle: ed.ecueLibelle, creditEcts: ed.creditEcts, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, type: ed.type } as any, { transaction } as any);
-                  const enseignantId = (ecue.enseignantId as unknown as number) || null;
-                  const action = ecueCreated ? 'Créé' : 'Mis à jour';
-                  blockResults.push({ code: blockUeCode, intitule: blockUeIntitule, ecueCode: ed.ecueCode, ligne: ed.ligne, semestre: blockSemestre || semestreDemande || 'semestre1', categorie: currentCategorieUe, statut: "succès", message: ed.codeGenerated ? `${action} — code généré` : action, coursId: cours.id, etablissementId, ecueLibelle: ed.ecueLibelle, type: ed.type, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, creditEcts: ed.creditEcts, enseignantId: enseignantId as number | undefined });
+                const semestreCours = blockSemestre || semestreDemande || 'semestre1';
+                const coursValues = { code: blockUeCode, intitule: blockUeIntitule, parcoursId, etablissementId, credit: creditSum || null, creditEcts: creditSum || null, semestre: semestreCours, coefficient: creditSum || null, volumeHoraire: volumeSum || null, estObligatoire: true, objectifs: null, enseignantId: null, categorieUe: currentCategorieUe };
+
+                const enregistrerEcues = async (coursCible: Cours): Promise<void> => {
+                  for (const ed of blockEcueData) {
+                    const [ecue, ecueCreated] = await Ecue.findOrCreate({
+                      where: { code: ed.ecueCode, coursId: coursCible.id },
+                      defaults: { code: ed.ecueCode, libelle: ed.ecueLibelle, coursId: coursCible.id, creditEcts: ed.creditEcts, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, type: ed.type, enseignantId: null } as any,
+                      transaction,
+                    } as any);
+                    if (!ecueCreated) await ecue.update({ libelle: ed.ecueLibelle, creditEcts: ed.creditEcts, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, type: ed.type } as any, { transaction } as any);
+                    const enseignantId = (ecue.enseignantId as unknown as number) || null;
+                    const action = ecueCreated ? 'Créé' : 'Mis à jour';
+                    blockResults.push({ code: blockUeCode, intitule: blockUeIntitule, ecueCode: ed.ecueCode, ligne: ed.ligne, semestre: semestreCours, categorie: currentCategorieUe, statut: "succès", message: ed.codeGenerated ? `${action} — code généré` : action, coursId: coursCible.id, etablissementId, ecueLibelle: ed.ecueLibelle, type: ed.type, cmHoraire: ed.cmHoraire, tdTpHoraire: ed.tdTpHoraire, tpeHoraire: ed.tpeHoraire, vhHoraire: ed.vhHoraire, creditEcts: ed.creditEcts, enseignantId: enseignantId as number | undefined });
+                  }
+                };
+
+                const normalizeName = (value: unknown): string => normalizeText(String(value || ''))
+                  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                  .toUpperCase().replace(/\bMASTER\b|\bPROFESSIONNEL\b/g, '')
+                  .replace(/[^A-Z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+                const parcoursName = normalizeName(parcours.titre);
+                const semestreNumero = Number(String(semestreCours).replace(/\D/g, '')) || 1;
+                const isMaster = String(parcours.type || '').toUpperCase() === 'MASTER';
+                let niveauClasse: string | null = null;
+                if (isMaster) niveauClasse = semestreNumero <= 2 ? 'M1' : semestreNumero <= 4 ? 'M2' : null;
+                else niveauClasse = semestreNumero <= 2 ? 'L1' : semestreNumero <= 4 ? 'L2' : semestreNumero <= 6 ? 'L3' : null;
+
+                if (niveauClasse) {
+                  const classes = await Classe.findAll({ where: { etablissementId }, transaction } as any);
+                  for (const classe of classes as any[]) {
+                    const libelleClasse = normalizeName(classe.libelle);
+                    const optionClasse = String((classe as any).option || '').toUpperCase();
+                    if (!['JOUR', 'SOIR'].includes(optionClasse)) continue;
+                    if (!libelleClasse.includes(niveauClasse)) continue;
+                    if (parcoursName && !libelleClasse.includes(parcoursName)) continue;
+
+                    let coursClasse = await Cours.findOne({ where: { code: blockUeCode, parcoursId, etablissementId, classeId: classe.id }, transaction } as any) as Cours | null;
+                    if (!coursClasse) coursClasse = await Cours.create({ ...coursValues, classeId: classe.id } as any, { transaction } as any) as Cours;
+                    else await coursClasse.update({ ...coursValues, classeId: classe.id } as any, { transaction } as any);
+                    await enregistrerEcues(coursClasse);
+                    coursClassesCrees++;
+                  }
                 }
+              }
+              if (coursClassesCrees === 0) {
+                throw new Error(`Aucune classe compatible trouvée pour l’UE ${blockUeCode} (${blockSemestre || semestreDemande || 'semestre1'}). Aucun cours sans classe n’a été créé.`);
               }
               await transaction.commit();
               coursModified = true;
@@ -1089,7 +1156,7 @@ export default class ExcelController {
           blockSemestre = '';
         };
 
-        for (let i = 1; i < matrix.length; i++) {
+        for (let i = 0; i < matrix.length; i++) {
           const row = matrix[i];
           const lineNumber = lineOffset + i + 1;
           const sectionCategory = detectUeCategory(row);
@@ -1098,8 +1165,42 @@ export default class ExcelController {
             currentCategorieUe = sectionCategory;
             continue;
           }
+           if (isStructuralUeRow(row)) {
+             continue;
+           }
            const rowSemestre = detectSemestre(row.join(' '));
-           if (rowSemestre && row.map(c => normalizeText(c).toUpperCase()).join(' ').includes('TOTAL')) {
+           if (rowSemestre) {
+             const rowText = row.map(c => normalizeText(c).toUpperCase()).join(' ');
+             if (rowText.includes('TOTAL')) {
+               await flushBlock();
+               continue;
+             }
+             const numeroSemestre = Number(rowSemestre.replace(/\D/g, ''));
+             if (dernierNumeroSemestre > 0 && numeroSemestre > dernierNumeroSemestre + 1) {
+               ignored++;
+               ignoredRows.push({
+                 ligne: lineNumber,
+                 raison: `Semestre ${numeroSemestre} trouvé après le semestre ${dernierNumeroSemestre} : des semestres semblent avoir été sautés.`,
+               });
+             } else if (dernierNumeroSemestre > 0 && numeroSemestre <= dernierNumeroSemestre) {
+               ignored++;
+               ignoredRows.push({
+                 ligne: lineNumber,
+                 raison: `Semestre ${numeroSemestre} trouvé après le semestre ${dernierNumeroSemestre} : ordre des semestres inattendu.`,
+               });
+             }
+             dernierNumeroSemestre = numeroSemestre;
+             if (dernierNumeroSemestreImport > 0 && numeroSemestre > dernierNumeroSemestreImport + 1) {
+               ignored++;
+               ignoredRows.push({
+                 ligne: lineNumber,
+                 raison: `Semestre ${numeroSemestre} trouvé après le semestre ${dernierNumeroSemestreImport} : des semestres semblent avoir été sautés.`,
+               });
+             }
+             if (numeroSemestre > dernierNumeroSemestreImport) {
+               dernierNumeroSemestreImport = numeroSemestre;
+             }
+             currentSemestre = rowSemestre;
              await flushBlock();
              continue;
            }
@@ -1143,7 +1244,15 @@ export default class ExcelController {
             await flushBlock();
             blockUeCode = cellCodeUE;
             blockUeIntitule = cellIntituleUE || cellCodeUE;
-            blockSemestre = detectNextSemestre(i);
+            blockSemestre = currentSemestre || detectSemestreFromUeCode(blockUeCode) || semestreDemande || '';
+            if (!blockSemestre) {
+              blockSemestre = 'semestre1';
+              ignored++;
+              ignoredRows.push({
+                ligne: lineNumber,
+                raison: `Semestre non détecté pour l’UE ${blockUeCode}. semestre1 utilisé par défaut.`,
+              });
+            }
             const fallbackCode = createFallbackEcueCode(blockUeCode, blockEcueData.map(ecue => ecue.ecueCode));
             const parsed = parseMatiereCell(cellMatiere, fallbackCode);
             const cmH = cmHoraire, tdT = tdTpHoraire, tpe = tpeHoraire, cr = creditEcts;

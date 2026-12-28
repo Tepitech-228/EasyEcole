@@ -12,16 +12,16 @@
     </div>
     <div class="flex flex-wrap items-center gap-3">
         <button (click)="exporterExcel()" [disabled]="!planningEvents.length"
-            [title]="planningEvents.length ? 'Exporter la semaine affichée au format Excel' : 'Aucune séance à exporter pour cette semaine'"
+            [title]="planningEvents.length ? 'Exporter la semaine affichée, avec une feuille par classe' : 'Aucune séance à exporter pour cette semaine'"
             class="inline-flex items-center flex-shrink-0 px-3.5 py-2 text-sm font-semibold text-white bg-green-600 hover:bg-green-700 disabled:opacity-40 disabled:hover:bg-green-600 rounded-lg transition-colors border-0 cursor-pointer disabled:cursor-not-allowed">
             <svg class="-ml-1 mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-            Exporter Excel
+            Exporter Excel par classe
         </button>
         <button (click)="exporterWord()" [disabled]="!planningEvents.length"
-            [title]="planningEvents.length ? 'Exporter la semaine affichée au format Word' : 'Aucune séance à exporter pour cette semaine'"
+            [title]="planningEvents.length ? 'Exporter la semaine affichée, avec une page par classe' : 'Aucune séance à exporter pour cette semaine'"
             class="inline-flex items-center flex-shrink-0 px-3.5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:hover:bg-blue-600 rounded-lg transition-colors border-0 cursor-pointer disabled:cursor-not-allowed">
             <svg class="-ml-1 mr-2 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            Exporter Word
+            Exporter Word par classe
         </button>
         <button (click)="telechargerModele()" title="Télécharger un modèle d'emploi du temps vide à remplir"
             class="inline-flex items-center flex-shrink-0 px-3.5 py-2 text-sm font-semibold text-gray-700 bg-white hover:bg-gray-50 ring-1 ring-inset ring-gray-300 rounded-lg transition-colors border-0 cursor-pointer">
@@ -90,121 +90,147 @@
 </div>
 
 <!-- Filters -->
-<div class="w-full flex flex-wrap items-center gap-4 mb-6">
-    <div class="grid grid-cols-8 w-full gap-x-2 gap-y-4">
-        <div class="block col-span-2 flex justify-start gap-x-4">
+<div class="w-full mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex justify-start gap-x-4">
             <app-custom-button (click)="prevDate()" text="Précédent"></app-custom-button>
             <app-custom-button (click)="nextDate()" text="Suivant"></app-custom-button>
         </div>
-        <div *ngIf="peutGererPlanning || rolesValue.isSurveillant || rolesValue.isEnseignant" class="block col-span-4 flex justify-center items-center gap-4">
-            <select [(ngModel)]="filterSiteId" (ngModelChange)="onPlanningSiteChange($event)"
-                class="block w-full max-w-[200px] rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+        <label for="goToDate" class="flex items-center">
+            <input id="goToDate" type="date" (change)="onDateChange($event)"
+                class="rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
+        </label>
+    </div>
+    <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div *ngIf="peutGererPlanning || rolesValue.isSurveillant || rolesValue.isEnseignant">
+            <label for="planningSiteFilter" class="mb-1 block text-xs font-medium text-gray-600">Site</label>
+            <select id="planningSiteFilter" [(ngModel)]="filterSiteId" (ngModelChange)="onPlanningSiteChange($event)"
+                class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
                 <option value="">Tous les sites</option>
                 <option *ngIf="sitesLoading" disabled>Chargement des sites…</option>
                 <option *ngIf="!sitesLoading && !sitesPlanning.length" disabled>Aucun site disponible</option>
                 <option *ngFor="let site of sitesPlanning; trackBy: trackBySitePlanningId" [value]="site.id">{{ site.nom }}</option>
             </select>
-            <select *ngIf="peutGererPlanning" [(ngModel)]="filterEnseignantId" (change)="onFilterChange()"
-                class="block w-full max-w-[200px] rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
+        </div>
+        <div *ngIf="peutGererPlanning">
+            <label for="planningTeacherFilter" class="mb-1 block text-xs font-medium text-gray-600">Enseignant</label>
+            <select id="planningTeacherFilter" [(ngModel)]="filterEnseignantId" (change)="onFilterChange()"
+                class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
                 <option value="">Tous les enseignants</option>
                 <option *ngFor="let e of enseignants" [value]="e.id">
                     {{ e.utilisateur?.nom + ' ' + e.utilisateur?.prenoms }}
                 </option>
             </select>
-            <select *ngIf="peutGererPlanning" [(ngModel)]="filterClasseId" (change)="onFilterChange()"
-                class="block w-full max-w-[200px] rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6">
-                <option value="">Toutes les classes</option>
-                <option *ngFor="let c of classes" [value]="c.id">{{ c.libelle }}</option>
-            </select>
         </div>
-        <div class="block col-span-2 flex justify-end">
-            <label for="goToDate">
-                <input id="goToDate" type="date" (change)="onDateChange($event)"
-                    class="rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6" />
-            </label>
-        </div>
-        <div class="block col-span-full mt-8">
-            <full-calendar class="w-full" #calendar [options]="calendarOptions" [deepChangeDetection]="true">
-                <ng-template #eventContent let-arg>
-                    <div class="planning-event w-full h-full m-0 rounded-lg flex" [style.borderLeft]="'3px solid ' + (arg.event.extendedProps['couleur'] || '#2563eb')">
-                        <div class="planning-event__content flex flex-col w-full h-full min-w-0 justify-between gap-y-1 px-1 pt-1 pb-1 text-xs"
-                            [style.background]="(arg.event.extendedProps['couleur'] || '#2563eb') + '15'">
-                            <div class="flex min-w-0 flex-col gap-1">
-                                <div class="planning-event__row planning-event__time flex items-start gap-x-1 mb-1">
-                                    <img src="assets/icons/clock-outline.svg" alt="icon">
-                                    <div class="min-w-0 truncate">{{ arg.event.extendedProps.startTime + ' - ' + arg.event.extendedProps.endTime }}</div>
-                                </div>
-                                <div class="planning-event__row flex items-start gap-x-1 mb-1">
-                                    <img src="assets/icons/category-light.svg" alt="icon">
-                                    <div class="planning-event__title min-w-0 font-semibold">{{ arg.event.title }}</div>
-                                </div>
-                                <div class="planning-event__row planning-event__row--detail flex items-start gap-x-1 mb-1">
-                                    <img src="assets/icons/student.svg" alt="icon">
-                                    <div class="planning-event__text min-w-0">{{ arg.event.extendedProps.enseignant }}</div>
-                                </div>
-                                <div class="planning-event__row planning-event__row--detail flex items-start gap-x-1 mb-1">
-                                    <img src="assets/icons/location_on.svg" alt="icon">
-                                    <div class="planning-event__text min-w-0">{{ arg.event.extendedProps.salle || 'Salle non attribuée' }}</div>
-                                </div>
-                                <div *ngIf="arg.event.extendedProps.etablissement" class="planning-event__site text-xs font-semibold">
-                                    {{ arg.event.extendedProps.etablissement }}
-                                </div>
-                                <span *ngIf="rolesValue.isSurveillant || rolesValue.isSuperviseurGeneral"
-                                    class="planning-event__status w-fit rounded px-2 py-0.5 text-xs font-semibold"
-                                    [ngClass]="{
-                                        'bg-gray-100 text-gray-700': arg.event.extendedProps.statutPointage === 'a_venir',
-                                        'bg-blue-100 text-blue-700': arg.event.extendedProps.statutPointage === 'en_cours',
-                                        'bg-amber-100 text-amber-700': arg.event.extendedProps.statutPointage === 'en_retard',
-                                        'bg-emerald-100 text-emerald-700': arg.event.extendedProps.statutPointage === 'termine',
-                                        'bg-orange-100 text-orange-700': arg.event.extendedProps.statutPointage === 'termine_en_avance',
-                                        'bg-amber-100 text-amber-800': arg.event.extendedProps.statutPointage === 'absent'
-                                    }">
-                                    {{ arg.event.extendedProps.statutPointage }}
-                                </span>
-                                </div>
-                                <div *ngIf="rolesValue.isEnseignant" class="flex flex-wrap gap-1">
-                                    <span *ngIf="arg.event.extendedProps.pointage?.heureDebutReelle" class="text-xs">
-                                        Début retenu : {{ arg.event.extendedProps.pointage.heureDebutEffective || arg.event.extendedProps.pointage.heureDebutReelle }}
-                                        <ng-container *ngIf="arg.event.extendedProps.pointage.heureDebutEffective && arg.event.extendedProps.pointage.heureDebutEffective !== arg.event.extendedProps.pointage.heureDebutReelle">
-                                            (pointé à {{ arg.event.extendedProps.pointage.heureDebutReelle }})
-                                        </ng-container>
-                                    </span>
-                                    <button *ngIf="!arg.event.extendedProps.pointage?.heureDebutReelle"
-                                        type="button" [disabled]="pointageEnCours[arg.event.id]"
-                                        (click)="$event.stopPropagation(); pointerSeance(planningEvent(arg.event.id), 'debut')"
-                                        class="px-2 py-1 text-xs text-white bg-indigo-600 rounded disabled:opacity-50">
-                                        Pointer début
-                                    </button>
-                                    <span *ngIf="arg.event.extendedProps.pointage?.heureFinReelle" class="text-xs">
-                                        Fin : {{ arg.event.extendedProps.pointage.heureFinReelle }}
-                                    </span>
-                                    <span *ngIf="arg.event.extendedProps.pointage?.motifDepart" class="w-full text-xs text-amber-800">
-                                        Motif : {{ arg.event.extendedProps.pointage.motifDepart }}
-                                    </span>
-                                    <button *ngIf="arg.event.extendedProps.pointage?.heureDebutReelle && !arg.event.extendedProps.pointage?.heureFinReelle"
-                                        type="button" [disabled]="pointageEnCours[arg.event.id]"
-                                        (click)="$event.stopPropagation(); pointerSeance(planningEvent(arg.event.id), 'fin')"
-                                        class="px-2 py-1 text-xs text-white bg-emerald-600 rounded disabled:opacity-50">
-                                        Pointer fin
-                                    </button>
-                                </div>
-                            <div *ngIf="peutGererPlanning" class="flex justify-between items-center">
-                                <button (click)="openModificationSeanceModal(arg)"
-                                    class="p-1 rounded focus:ring-1 focus:ring-gray-300 border-0 bg-transparent cursor-pointer">
-                                    <img width="20" src="assets/icons/pencil-blue.svg" alt="edit icon">
-                                </button>
-                                <button (click)="openSuppressionSeanceModal(arg)"
-                                    class="p-1 rounded focus:ring-1 focus:ring-gray-300 border-0 bg-transparent cursor-pointer">
-                                    <img width="20" src="assets/icons/delete-red.svg" alt="delete icon">
-                                </button>
-                            </div>
-                        </div>
-                        <p *ngIf="sitesError" class="mb-4 text-sm text-red-600" role="alert">{{ sitesError }}</p>
-                    </div>
-                </ng-template>
-            </full-calendar>
-        </div>
+        <ng-container *ngIf="peutGererPlanning">
+            <div>
+                <label for="planningClassOptionFilter" class="mb-1 block text-xs font-medium text-gray-600">Option</label>
+                <select id="planningClassOptionFilter" [(ngModel)]="filterClasseOption" (ngModelChange)="onClassesPlanningFilterChange()"
+                    class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+                    <option value="">Toutes les options</option>
+                    <option *ngFor="let option of optionsFiltreClasse" [value]="option.value">{{ option.label }}</option>
+                </select>
+            </div>
+            <div>
+                <label for="planningClassParcoursFilter" class="mb-1 block text-xs font-medium text-gray-600">Parcours</label>
+                <select id="planningClassParcoursFilter" [(ngModel)]="filterClasseParcours" (ngModelChange)="onPlanningParcoursChange()"
+                    class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+                    <option value="">Tous les parcours</option>
+                    <option *ngFor="let parcours of parcoursFiltreClassePlanning" [value]="parcours.value">{{ parcours.label }}</option>
+                </select>
+            </div>
+            <div>
+                <label for="planningClassLevelFilter" class="mb-1 block text-xs font-medium text-gray-600">Niveau</label>
+                <select id="planningClassLevelFilter" [(ngModel)]="filterClasseNiveau" (ngModelChange)="onPlanningNiveauChange()"
+                    class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+                    <option value="">Tous les niveaux</option>
+                    <option *ngFor="let niveau of niveauxFiltreClassePlanning" [value]="niveau.value">{{ niveau.label }}</option>
+                </select>
+            </div>
+            <div>
+                <label for="planningClassFilter" class="mb-1 block text-xs font-medium text-gray-600">Classe</label>
+                <select id="planningClassFilter" [(ngModel)]="filterClasseId" (change)="onFilterChange()"
+                    class="block w-full rounded-md border-0 py-2 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm">
+                    <option value="">Toutes les classes</option>
+                    <option *ngFor="let c of classesFiltreesPlanning" [value]="c.id">{{ getClasseOptionLabel(c) }}</option>
+                </select>
+            </div>
+        </ng-container>
     </div>
+    <div #planningCalendar class="mt-8 planning-calendar-scroll" aria-label="Planning hebdomadaire">
+        <full-calendar #calendar [options]="calendarOptions" [deepChangeDetection]="true">
+            <ng-template #eventContent let-arg>
+                <article class="planning-event" [class.planning-event--manageable]="peutGererPlanning"
+                    [style.border-left]="'4px solid ' + (arg.event.extendedProps.couleur || '#64748b')"
+                    [style.background-color]="(arg.event.extendedProps.couleur || '#64748b') + '14'"
+                    [attr.title]="getEventTooltip(arg.event)">
+                    <div class="planning-event__top">
+                        <time class="planning-event__time">
+                            {{ arg.event.extendedProps.startTime }} - {{ arg.event.extendedProps.endTime }}
+                        </time>
+                    </div>
+                    <strong class="planning-event__subject">{{ arg.event.title }}</strong>
+                    <div class="planning-event__details">
+                        <span>{{ arg.event.extendedProps.enseignant || 'Enseignant non attribué' }}</span>
+                        <span>Classe : {{ getClasseBadgeLabel(arg.event) || 'Non attribuée' }}</span>
+                        <span>Site : {{ arg.event.extendedProps.etablissement || 'Non précisé' }}</span>
+                        <span>Salle : {{ arg.event.extendedProps.salle || 'Non attribuée' }}</span>
+                    </div>
+                    <span *ngIf="rolesValue.isSurveillant || rolesValue.isSuperviseurGeneral"
+                        class="planning-event__status"
+                        [ngClass]="{
+                            'planning-event__status--upcoming': arg.event.extendedProps.statutPointage === 'a_venir',
+                            'planning-event__status--active': arg.event.extendedProps.statutPointage === 'en_cours',
+                            'planning-event__status--late': arg.event.extendedProps.statutPointage === 'en_retard',
+                            'planning-event__status--done': arg.event.extendedProps.statutPointage === 'termine',
+                            'planning-event__status--early': arg.event.extendedProps.statutPointage === 'termine_en_avance',
+                            'planning-event__status--absent': arg.event.extendedProps.statutPointage === 'absent'
+                        }">
+                        {{ arg.event.extendedProps.statutPointage }}
+                    </span>
+                    <div *ngIf="rolesValue.isEnseignant" class="planning-event__attendance">
+                        <span *ngIf="arg.event.extendedProps.pointage?.heureDebutReelle">
+                            Début retenu : {{ arg.event.extendedProps.pointage.heureDebutEffective || arg.event.extendedProps.pointage.heureDebutReelle }}
+                            <ng-container *ngIf="arg.event.extendedProps.pointage.heureDebutEffective && arg.event.extendedProps.pointage.heureDebutEffective !== arg.event.extendedProps.pointage.heureDebutReelle">
+                                (pointé à {{ arg.event.extendedProps.pointage.heureDebutReelle }})
+                            </ng-container>
+                        </span>
+                        <button *ngIf="!arg.event.extendedProps.pointage?.heureDebutReelle"
+                            type="button" [disabled]="pointageEnCours[arg.event.id]"
+                            (click)="$event.stopPropagation(); pointerSeance(planningEvent(arg.event.id), 'debut')">
+                            Pointer début
+                        </button>
+                        <span *ngIf="arg.event.extendedProps.pointage?.heureFinReelle">
+                            Fin : {{ arg.event.extendedProps.pointage.heureFinReelle }}
+                        </span>
+                        <span *ngIf="arg.event.extendedProps.pointage?.motifDepart" class="planning-event__reason">
+                            Motif : {{ arg.event.extendedProps.pointage.motifDepart }}
+                        </span>
+                        <button *ngIf="arg.event.extendedProps.pointage?.heureDebutReelle && !arg.event.extendedProps.pointage?.heureFinReelle"
+                            type="button" [disabled]="pointageEnCours[arg.event.id]"
+                            (click)="$event.stopPropagation(); pointerSeance(planningEvent(arg.event.id), 'fin')">
+                            Pointer fin
+                        </button>
+                    </div>
+                    <div *ngIf="peutGererPlanning" class="planning-event__actions">
+                        <button type="button" aria-label="Modifier la séance" title="Modifier"
+                            (click)="$event.stopPropagation(); openModificationSeanceModal(arg)">
+                            <mat-icon aria-hidden="true">edit</mat-icon>
+                        </button>
+                        <button type="button" aria-label="Supprimer la séance" title="Supprimer"
+                            (click)="$event.stopPropagation(); openSuppressionSeanceModal(arg)">
+                            <mat-icon aria-hidden="true">delete_outline</mat-icon>
+                        </button>
+                        <button type="button" aria-label="Dupliquer la séance" title="Dupliquer"
+                            (click)="$event.stopPropagation(); dupliquerSeance(arg)">
+                            <mat-icon aria-hidden="true">content_copy</mat-icon>
+                        </button>
+                    </div>
+                </article>
+            </ng-template>
+        </full-calendar>
+    </div>
+    <p *ngIf="sitesError" class="mb-4 text-sm text-red-600" role="alert">{{ sitesError }}</p>
 </div>
 
 <!-- Conflits Banner (shown when conflicts detected from API 409) -->
@@ -310,17 +336,50 @@
                     <p *ngIf="sallesError" class="seance-field__message seance-field__message--error">{{ sallesError }}</p>
                 </div>
                 <div class="seance-field seance-field--wide">
-                    <label for="classeNouvelle">Classe / groupe (filière — niveau)</label>
-                    <div class="seance-control">
-                        <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">group</mat-icon>
-                        <select id="classeNouvelle" formControlName="classeGroupeId"
-                            [disabled]="classesLoading || classes.length === 0">
-                            <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Aucune classe (optionnel)' : 'Aucune classe disponible') }}</option>
-                            <option *ngFor="let classe of classes" [ngValue]="classe.id">
-                                {{ classe.libelle }}{{ classe.parcours?.titre ? ' — ' + classe.parcours?.titre : '' }}{{ classe.niveauEtude?.libelle ? ' — ' + classe.niveauEtude?.libelle : '' }}
-                            </option>
-                        </select>
+                    <label for="classesNouvelle">Classes / groupes * (filière — niveau)</label>
+                    <div class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <div>
+                            <label for="classeOptionNouvelle" class="mb-1 block text-xs font-medium text-gray-600">Option</label>
+                            <select id="classeOptionNouvelle" [(ngModel)]="filterFormClasseOption" [ngModelOptions]="{ standalone: true }"
+                                class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                                <option value="">Toutes les options</option>
+                                <option *ngFor="let option of optionsFiltreClasse" [value]="option.value">{{ option.label }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="classeParcoursNouvelle" class="mb-1 block text-xs font-medium text-gray-600">Parcours</label>
+                            <select id="classeParcoursNouvelle" [(ngModel)]="filterFormClasseParcours" (ngModelChange)="onFormClasseParcoursChange()" [ngModelOptions]="{ standalone: true }"
+                                class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                                <option value="">Tous les parcours</option>
+                                <option *ngFor="let parcours of parcoursFiltreClasseFormulaire" [value]="parcours.value">{{ parcours.label }}</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="classeNiveauNouvelle" class="mb-1 block text-xs font-medium text-gray-600">Niveau</label>
+                            <select id="classeNiveauNouvelle" [(ngModel)]="filterFormClasseNiveau" (ngModelChange)="onFormClasseNiveauChange()" [ngModelOptions]="{ standalone: true }"
+                                class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                                <option value="">Tous les niveaux</option>
+                                <option *ngFor="let niveau of niveauxFiltreClasseFormulaire" [value]="niveau.value">{{ niveau.label }}</option>
+                            </select>
+                        </div>
                     </div>
+                    <div class="seance-class-picker">
+                        <mat-icon class="seance-control__icon seance-control__icon--blue" aria-hidden="true">group</mat-icon>
+                        <div class="seance-class-options" [attr.aria-busy]="classesLoading">
+                            <label *ngFor="let classe of classesFiltreesFormulaire" class="seance-class-option">
+                                <input type="checkbox"
+                                    [checked]="classe.id ? isClasseSelectionnee(classe.id) : false"
+                                    [disabled]="classesLoading || !classe.id"
+                                    (change)="onClasseSelectionChange(classe.id, $event)">
+                                <span>{{ getClasseOptionLabel(classe) }}</span>
+                            </label>
+                            <p *ngIf="classesLoading">Chargement des classes…</p>
+                            <p *ngIf="!classesLoading && classesFiltreesFormulaire.length === 0">Aucune classe disponible avec ces filtres.</p>
+                        </div>
+                    </div>
+                    <p class="seance-field__message">Les classes sélectionnées suivront ce cours ensemble, avec le même enseignant et les mêmes horaires.</p>
+                    <p *ngIf="nouvelleSeanceForm.get('classeGroupeIds')?.touched && nouvelleSeanceForm.get('classeGroupeIds')?.hasError('required')"
+                        class="seance-field__message seance-field__message--error">Sélectionnez au moins une classe.</p>
                     <p *ngIf="classesError" class="seance-field__message seance-field__message--error">{{ classesError }}</p>
                 </div>
                 <div class="seance-field">
@@ -463,15 +522,43 @@
                 <p *ngIf="sallesError" class="mt-1 text-xs text-red-600">{{ sallesError }}</p>
             </div>
             <div class="col-span-2">
-                <label for="classeModification" class="mb-2 block text-sm leading-6 text-gray-600">Classe / groupe (filière — niveau)</label>
+                <label for="classeModification" class="mb-2 block text-sm leading-6 text-gray-600">Classe / groupe * (filière — niveau)</label>
+                <div class="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div>
+                        <label for="classeOptionModification" class="mb-1 block text-xs font-medium text-gray-600">Option</label>
+                        <select id="classeOptionModification" [(ngModel)]="filterFormClasseOption" [ngModelOptions]="{ standalone: true }"
+                            class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                            <option value="">Toutes les options</option>
+                            <option *ngFor="let option of optionsFiltreClasse" [value]="option.value">{{ option.label }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="classeParcoursModification" class="mb-1 block text-xs font-medium text-gray-600">Parcours</label>
+                        <select id="classeParcoursModification" [(ngModel)]="filterFormClasseParcours" (ngModelChange)="onFormClasseParcoursChange()" [ngModelOptions]="{ standalone: true }"
+                            class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                            <option value="">Tous les parcours</option>
+                            <option *ngFor="let parcours of parcoursFiltreClasseFormulaire" [value]="parcours.value">{{ parcours.label }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="classeNiveauModification" class="mb-1 block text-xs font-medium text-gray-600">Niveau</label>
+                        <select id="classeNiveauModification" [(ngModel)]="filterFormClasseNiveau" (ngModelChange)="onFormClasseNiveauChange()" [ngModelOptions]="{ standalone: true }"
+                            class="block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900">
+                            <option value="">Tous les niveaux</option>
+                            <option *ngFor="let niveau of niveauxFiltreClasseFormulaire" [value]="niveau.value">{{ niveau.label }}</option>
+                        </select>
+                    </div>
+                </div>
                 <select id="classeModification" formControlName="classeGroupeId"
                     [disabled]="classesLoading || classes.length === 0"
                     class="block w-full rounded-md border-0 py-1.5 text-gray-900 shadow-sm ring-1 ring-inset ring-gray-300 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600 sm:text-sm sm:leading-6 disabled:bg-gray-100">
-                    <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Aucune classe (optionnel)' : 'Aucune classe disponible') }}</option>
-                    <option *ngFor="let classe of classes" [ngValue]="classe.id">
-                        {{ classe.libelle }}{{ classe.parcours?.titre ? ' — ' + classe.parcours?.titre : '' }}{{ classe.niveauEtude?.libelle ? ' — ' + classe.niveauEtude?.libelle : '' }}
+                    <option [ngValue]="null">{{ classesLoading ? 'Chargement des classes…' : (classes.length ? 'Sélectionnez une classe' : 'Aucune classe disponible') }}</option>
+                    <option *ngFor="let classe of classesFiltreesFormulaire" [ngValue]="classe.id">
+                        {{ getClasseOptionLabel(classe) }}
                     </option>
                 </select>
+                <p *ngIf="modificationSeanceForm.get('classeGroupeId')?.touched && modificationSeanceForm.get('classeGroupeId')?.hasError('required')"
+                    class="mt-1 text-xs text-red-600">Une classe est obligatoire pour cette séance.</p>
                 <p *ngIf="classesError" class="mt-1 text-xs text-red-600">{{ classesError }}</p>
             </div>
             <div class="col-span-2">
@@ -563,6 +650,7 @@
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Fin</th>
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Cours</th>
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Enseignant</th>
+                    <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Classe</th>
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">Salle</th>
                     <th class="px-2 py-2 text-left text-xs font-semibold text-indigo-900">État</th>
                 </tr>
@@ -575,6 +663,7 @@
                     <td class="px-2 py-1.5 text-gray-700">{{ c.fin }}</td>
                     <td class="px-2 py-1.5 text-gray-700">{{ c.coursLabel }}</td>
                     <td class="px-2 py-1.5 text-gray-700">{{ c.enseignantLabel }}</td>
+                    <td class="px-2 py-1.5 text-gray-700">{{ c.classeLabel }}</td>
                     <td class="px-2 py-1.5 text-gray-700">{{ c.salle }}</td>
                     <td class="px-2 py-1.5">
                         <span *ngIf="c.valide" class="text-emerald-600 text-xs font-semibold">✓</span>

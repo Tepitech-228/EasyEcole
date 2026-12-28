@@ -3,9 +3,12 @@ import { CountOptions, FindOptions, InferAttributes, literal, Op } from "sequeli
 import { RolesUtilisateur } from "../../../core/enums/RolesUtilisateur";
 import { CursusApprenant } from "../models/CursusApprenant";
 import { Utilisateur } from "../../auth/models/Utilisateur";
+import { SiteUtilisateur } from "../../auth/models/SiteUtilisateur";
 import { DemandeInscription } from "../models/DemandeInscription";
 import { Cours } from "../models/Cours";
 import { Parcours } from "../models/Parcours";
+import { NiveauEtude } from "../models/NiveauEtude";
+import { DossierEtudiant } from "../models/DossierEtudiant";
 import { CoursParticipant } from "../models/CoursParticipant";
 import { DemandeInscriptionCours } from "../models/DemandeInscriptionCours";
 import { CoursStatutService } from '../services/CoursStatutService';
@@ -121,6 +124,114 @@ export default class CursusApprenantController {
             });
         } catch (error) {
             console.error('Erreur', error);
+            return res.status(500).json({ success: false, message: 'Erreur interne' });
+        }
+    }
+
+    static async getEtudiantsPourReaffectation(req: Request, res: Response): Promise<Response> {
+        try {
+            const page = Math.max(1, parseInt(req.query.page as string) || 1);
+            const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
+            const offset = (page - 1) * limit;
+            const activeSiteId = Number((req as any).etablissementId);
+            const siteScope = Number.isSafeInteger(activeSiteId) && activeSiteId > 0
+                ? activeSiteId
+                : CursusApprenantController.getSiteScope(req);
+            if (siteScope === undefined) {
+                return res.status(403).json({ success: false, message: "Aucun site actif autorisé" });
+            }
+
+            const utilisateurWhere: any = { role: RolesUtilisateur.APPRENANT };
+            if (siteScope !== null) {
+                const [affectations, cursusDuSite, dossiersDuSite] = await Promise.all([
+                    SiteUtilisateur.findAll({
+                        where: { etablissementId: siteScope },
+                        attributes: ['utilisateurId'],
+                        raw: true
+                    }),
+                    CursusApprenant.findAll({
+                        where: { etablissementId: siteScope },
+                        attributes: ['utilisateurId'],
+                        group: ['utilisateurId'],
+                        raw: true
+                    }),
+                    DossierEtudiant.findAll({
+                        where: { etablissementId: siteScope },
+                        attributes: ['utilisateurId'],
+                        group: ['utilisateurId'],
+                        raw: true
+                    })
+                ]);
+                const utilisateursDuSite = Array.from(new Set([
+                    ...affectations.map((item: any) => Number(item.utilisateurId)),
+                    ...cursusDuSite.map((item: any) => Number(item.utilisateurId)),
+                    ...dossiersDuSite.map((item: any) => Number(item.utilisateurId))
+                ]));
+                utilisateurWhere[Op.or] = [
+                    { etablissementId: siteScope },
+                    { id: { [Op.in]: utilisateursDuSite } }
+                ];
+            }
+
+            const search = String(req.query.search || '').trim();
+            if (search) {
+                utilisateurWhere[Op.and] = [{
+                    [Op.or]: [
+                        { nom: { [Op.substring]: search } },
+                        { prenoms: { [Op.substring]: search } },
+                        { identifiant: { [Op.substring]: search } }
+                    ]
+                }];
+            }
+
+            const { count, rows } = await Utilisateur.findAndCountAll({
+                where: utilisateurWhere,
+                attributes: ['id', 'nom', 'prenoms', 'identifiant', 'role', 'etablissementId'],
+                order: [['nom', 'ASC'], ['prenoms', 'ASC'], ['id', 'ASC']],
+                limit,
+                offset,
+                distinct: true
+            });
+
+            const utilisateurIds = rows.map(utilisateur => Number(utilisateur.id));
+            const cursusParUtilisateur = new Map<number, CursusApprenant>();
+            if (utilisateurIds.length) {
+                const whereCursus: any = { utilisateurId: { [Op.in]: utilisateurIds } };
+                if (siteScope !== null) whereCursus.etablissementId = siteScope;
+                const cursusRows = await CursusApprenant.findAll({
+                    where: whereCursus,
+                    include: [
+                        CursusApprenant.associations.parcours,
+                        CursusApprenant.associations.classe,
+                        CursusApprenant.associations.anneeAcademique,
+                        CursusApprenant.associations.niveauEtude,
+                        CursusApprenant.associations.demandeInscription
+                    ],
+                    order: [['id', 'DESC']]
+                });
+                cursusRows.forEach(cursus => {
+                    const utilisateurId = Number(cursus.utilisateurId);
+                    if (!cursusParUtilisateur.has(utilisateurId)) {
+                        cursusParUtilisateur.set(utilisateurId, cursus);
+                    }
+                });
+            }
+
+            return res.status(200).json({
+                data: rows.map(utilisateur => ({
+                    utilisateurId: utilisateur.id,
+                    utilisateur,
+                    cursus: cursusParUtilisateur.get(Number(utilisateur.id)) || null
+                })),
+                pagination: {
+                    page,
+                    limit,
+                    total: count,
+                    totalPages: Math.ceil(count / limit)
+                }
+            });
+        } catch (error) {
+            console.error('Erreur récupération des étudiants pour réaffectation:', error);
             return res.status(500).json({ success: false, message: 'Erreur interne' });
         }
     }
@@ -313,9 +424,21 @@ export default class CursusApprenantController {
 
     static async reaffecterFiliere(req: Request, res: Response): Promise<Response> {
         const cursusId = Number(req.params.id);
-        const parcoursId = Number(req.body?.parcoursId);
-        if (!Number.isSafeInteger(cursusId) || cursusId <= 0 || !Number.isSafeInteger(parcoursId) || parcoursId <= 0) {
-            return res.status(400).json({ success: false, message: "Identifiant de cursus ou de filière invalide" });
+        const parcoursIdFourni = req.body?.parcoursId !== undefined
+            && req.body?.parcoursId !== null
+            && String(req.body.parcoursId).trim() !== '';
+        const niveauEtudeIdFourni = req.body?.niveauEtudeId !== undefined
+            && req.body?.niveauEtudeId !== null
+            && String(req.body.niveauEtudeId).trim() !== '';
+        const parcoursId = parcoursIdFourni ? Number(req.body.parcoursId) : null;
+        const niveauEtudeId = niveauEtudeIdFourni ? Number(req.body.niveauEtudeId) : null;
+        if (
+            !Number.isSafeInteger(cursusId) || cursusId <= 0
+            || (!parcoursIdFourni && !niveauEtudeIdFourni)
+            || (parcoursIdFourni && (!Number.isSafeInteger(Number(parcoursId)) || Number(parcoursId) <= 0))
+            || (niveauEtudeIdFourni && (!Number.isSafeInteger(Number(niveauEtudeId)) || Number(niveauEtudeId) <= 0))
+        ) {
+            return res.status(400).json({ success: false, message: "Identifiant de cursus, de filière ou de niveau invalide" });
         }
 
         const siteScope = CursusApprenantController.getSiteScope(req);
@@ -330,7 +453,11 @@ export default class CursusApprenantController {
 
             const cursus = await CursusApprenant.findOne({
                 where,
-                include: [CursusApprenant.associations.parcours],
+                include: [
+                    CursusApprenant.associations.parcours,
+                    CursusApprenant.associations.niveauEtude,
+                    CursusApprenant.associations.demandeInscription
+                ],
                 transaction,
                 lock: transaction.LOCK.UPDATE
             });
@@ -349,7 +476,9 @@ export default class CursusApprenantController {
                 return res.status(409).json({ success: false, message: "Seul le cursus actif de l'étudiant peut être réaffecté" });
             }
 
-            const parcoursCible = await Parcours.findByPk(parcoursId, { transaction });
+            const parcoursCible = parcoursIdFourni
+                ? await Parcours.findByPk(parcoursId!, { transaction })
+                : cursus.parcours;
             if (!parcoursCible) {
                 await transaction.rollback();
                 return res.status(404).json({ success: false, message: "Filière cible introuvable" });
@@ -362,18 +491,50 @@ export default class CursusApprenantController {
                 await transaction.rollback();
                 return res.status(403).json({ success: false, message: "Cette filière n'est pas disponible pour votre établissement" });
             }
-            if (!cursus.parcours?.type || parcoursCible.type !== cursus.parcours.type) {
+            const cycleActuel = cursus.parcours?.type;
+            const cycleCible = parcoursCible.type;
+            if (!cycleActuel || !cycleCible) {
                 await transaction.rollback();
-                return res.status(400).json({ success: false, message: "La filière cible doit appartenir au même cycle d'études" });
+                return res.status(400).json({ success: false, message: "Le cycle de la filière actuelle ou cible est invalide." });
             }
-            if (cursus.parcoursId === parcoursCible.id) {
+            const niveauCible = niveauEtudeIdFourni
+                ? await NiveauEtude.findByPk(niveauEtudeId!, { transaction })
+                : null;
+            if (niveauEtudeIdFourni && !niveauCible) {
                 await transaction.rollback();
-                return res.status(400).json({ success: false, message: "L'étudiant est déjà inscrit dans cette filière" });
+                return res.status(404).json({ success: false, message: "Niveau d'étude cible introuvable" });
+            }
+            const niveauAChanger = !!niveauCible && Number(niveauCible.id) !== Number(cursus.niveauEtudeId);
+            if (niveauAChanger && (!cursus.demandeInscriptionId || !cursus.demandeInscription)) {
+                await transaction.rollback();
+                return res.status(400).json({ success: false, message: "Le niveau ne peut être modifié que pour un étudiant ayant une demande d'inscription." });
+            }
+            const cycleNiveauActuel = this.getCycleNiveau(cursus.niveauEtude?.libelle || '');
+            if (
+                cycleActuel !== cycleCible
+                && !niveauCible
+                && cycleNiveauActuel !== cycleCible
+            ) {
+                await transaction.rollback();
+                return res.status(400).json({ success: false, message: "Un niveau compatible doit être choisi lors d'un changement de cycle." });
+            }
+            if (niveauCible) {
+                const cycleNiveau = this.getCycleNiveau(niveauCible.libelle);
+                if (!cycleNiveau || cycleNiveau !== cycleCible) {
+                    await transaction.rollback();
+                    return res.status(400).json({ success: false, message: "Le niveau doit correspondre au cycle de la filière." });
+                }
+            }
+            const parcoursAChanger = Number(cursus.parcoursId) !== Number(parcoursCible.id);
+            if (!parcoursAChanger && !niveauAChanger) {
+                await transaction.rollback();
+                return res.status(400).json({ success: false, message: "Aucune modification de filière ou de niveau n'a été sélectionnée." });
             }
 
             await cursus.update({
                 parcoursId: parcoursCible.id,
                 intituleParcours: parcoursCible.titre,
+                niveauEtudeId: niveauCible?.id || cursus.niveauEtudeId,
                 classeId: null
             }, { transaction });
             await cursus.reload({
@@ -384,7 +545,7 @@ export default class CursusApprenantController {
 
             return res.status(200).json({
                 success: true,
-                message: "Filière de l'étudiant mise à jour",
+                message: "Filière et/ou niveau de l'étudiant mis à jour",
                 data: cursus
             });
         } catch (error) {
@@ -392,6 +553,18 @@ export default class CursusApprenantController {
             console.error("Erreur lors de la réaffectation de filière", error);
             return res.status(500).json({ success: false, message: "Erreur interne lors de la réaffectation" });
         }
+    }
+
+    private static getCycleNiveau(libelle: string): string | null {
+        const niveau = String(libelle || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .trim()
+            .toLowerCase();
+        if (/^licence\s*[1-3]\b/.test(niveau)) return 'LICENCE';
+        if (/^master\s*[12]\b/.test(niveau)) return 'MASTER';
+        if (/^mba\s*[12]\b/.test(niveau)) return 'MBA';
+        return null;
     }
 
     static async deleteCursusApprenant(req: Request, res: Response): Promise<Response | null> {

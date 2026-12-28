@@ -16,6 +16,8 @@ import {
 export interface SiteUtilisateur {
   id: number;
   nom: string;
+  code?: string | null;
+  ville?: string | null;
 }
 
 export interface PasskeyOptions<T> {

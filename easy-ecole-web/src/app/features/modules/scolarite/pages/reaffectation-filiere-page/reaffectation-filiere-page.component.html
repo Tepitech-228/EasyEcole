@@ -1,7 +1,7 @@
 <div class="page-container reaffectation-page">
   <app-header-title
     title="Réaffectation de filière"
-    subtitle="Choisissez un étudiant pour modifier immédiatement la filière de son cursus actif.">
+    subtitle="Tous les étudiants du site sont affichés avec des actions séparées pour réaffecter la filière ou le niveau.">
   </app-header-title>
 
   <app-custom-alert *ngIf="errorMessage" [show]="true" [title]="errorMessage" type="danger" [inline]="true"></app-custom-alert>
@@ -11,29 +11,72 @@
     <div class="card-header reaffectation-editor__header">
       <div class="reaffectation-editor__icon material-symbols-outlined" aria-hidden="true">sync_alt</div>
       <div>
-        <h2 class="card-title">Changer la filière de {{ nomEtudiant(cursus) }}</h2>
+        <h2 class="card-title">
+          {{ selectedAction === 'filiere' ? 'Réaffecter la filière' : 'Réaffecter le niveau' }}
+          de {{ nomEtudiant(cursus) }}
+        </h2>
         <p class="card-subtitle">
-        Filière actuelle : {{ cursus.parcours?.titre || cursus.intituleParcours || 'Non renseignée' }}
-        <span *ngIf="cursus.parcours?.type"> — {{ cursus.parcours?.type }}</span>
+          Filière actuelle : {{ cursus.parcours?.titre || cursus.intituleParcours || 'Non renseignée' }}
+          <span *ngIf="cursus.parcours?.type"> — {{ cursus.parcours?.type }}</span>
+          <br>
+          Niveau actuel : {{ cursus.niveauEtude?.libelle || 'Non renseigné' }}
         </p>
       </div>
     </div>
     <div class="card-body">
       <div class="reaffectation-editor__form">
-        <label class="form-label" for="filiereCible">Nouvelle filière</label>
-        <select id="filiereCible" class="form-select" [(ngModel)]="selectedParcoursId">
-          <option value="">-- Choisir une filière --</option>
-          <option *ngFor="let parcours of parcoursDuMemeCycle" [value]="parcours.id">
-            {{ parcours.titre }}{{ parcours.grade ? ' — ' + parcours.grade : '' }}
-          </option>
-        </select>
+        <ng-container *ngIf="selectedAction === 'filiere'">
+          <label class="form-label" for="filiereCible">Nouvelle filière</label>
+          <select id="filiereCible" class="form-select" [(ngModel)]="selectedParcoursId" (ngModelChange)="onParcoursCibleChange()">
+            <option value="">Conserver la filière actuelle</option>
+            <option *ngFor="let parcours of parcoursDisponibles" [value]="parcours.id">
+              {{ parcours.titre }}{{ parcours.grade ? ' — ' + parcours.grade : '' }}
+            </option>
+          </select>
+          <label class="form-label mt-4" for="niveauAssocieFiliere">Niveau compatible</label>
+          <select id="niveauAssocieFiliere" class="form-select" [(ngModel)]="selectedNiveauEtudeId"
+            [disabled]="!peutReaffecterNiveau" (ngModelChange)="onNiveauCibleChange()">
+            <option value="">Choisir un niveau compatible</option>
+            <option *ngFor="let niveau of niveauxPourFiliereCible" [value]="niveau.id">
+              {{ niveau.libelle }}{{ niveau.id === cursus.niveauEtudeId ? ' (actuel)' : '' }}
+            </option>
+          </select>
+        </ng-container>
+        <ng-container *ngIf="selectedAction === 'niveau'">
+          <label class="form-label" for="niveauCible">Nouveau niveau</label>
+          <select id="niveauCible" class="form-select" [(ngModel)]="selectedNiveauEtudeId"
+            (ngModelChange)="onNiveauCibleChange()">
+            <option value="">Choisir un niveau</option>
+            <option *ngFor="let niveau of niveauxDisponibles" [value]="niveau.id">
+              {{ niveau.libelle }}{{ niveau.id === cursus.niveauEtudeId ? ' (actuel)' : '' }}
+            </option>
+          </select>
+          <label class="form-label mt-4" for="filiereAssociee">Filière correspondant au niveau</label>
+          <select id="filiereAssociee" class="form-select" [(ngModel)]="selectedParcoursId"
+            (ngModelChange)="onParcoursCibleChange()">
+            <option value="">Choisir une filière du même cycle</option>
+            <option *ngFor="let parcours of parcoursPourNiveauCible" [value]="parcours.id">
+              {{ parcours.titre }}{{ parcours.grade ? ' — ' + parcours.grade : '' }}
+            </option>
+          </select>
+        </ng-container>
         <p class="reaffectation-editor__note">
-          Seules les filières du même cycle sont proposées. La classe actuelle sera retirée ; les cours, notes et présences déjà enregistrés seront conservés.
+          <ng-container *ngIf="selectedAction === 'filiere'">
+            Toutes les filières sont proposées. Si le cycle change, choisissez aussi un niveau compatible.
+          </ng-container>
+          <ng-container *ngIf="selectedAction === 'niveau'">
+            Le changement de niveau met aussi à jour la filière si le cycle change.
+          </ng-container>
+          <ng-container *ngIf="!peutReaffecterNiveau">
+            Sans demande d’inscription liée, le niveau ne peut pas être modifié.
+          </ng-container>
+          La classe actuelle sera retirée ; les cours, notes et présences déjà enregistrés seront conservés.
         </p>
       </div>
       <div class="reaffectation-editor__actions">
         <button type="button" class="btn btn-secondary" (click)="annulerSelection()" [disabled]="saving">Annuler</button>
-        <button type="button" class="btn btn-primary" (click)="reaffecter()" [disabled]="!selectedParcoursId || saving">
+        <button type="button" class="btn btn-primary" (click)="reaffecter()"
+          [disabled]="saving || !changementSelectionne">
           {{ saving ? 'Enregistrement...' : 'Confirmer la réaffectation' }}
         </button>
       </div>
@@ -45,7 +88,7 @@
       <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <h2 class="card-title">Étudiants</h2>
-          <p class="card-subtitle">{{ total }} cursus actif(s)</p>
+          <p class="card-subtitle">{{ total }} étudiant(s)</p>
         </div>
         <div class="student-list-card__search">
           <input
@@ -60,10 +103,10 @@
     </div>
     <div class="card-body p-0">
       <div *ngIf="loading" class="reaffectation-state" role="status">Chargement des étudiants...</div>
-      <div *ngIf="!loading && cursusList.length === 0" class="reaffectation-state">
+      <div *ngIf="!loading && etudiantsList.length === 0" class="reaffectation-state">
         Aucun étudiant trouvé.
       </div>
-      <div *ngIf="!loading && cursusList.length > 0" class="overflow-x-auto">
+      <div *ngIf="!loading && etudiantsList.length > 0" class="overflow-x-auto">
         <table class="data-table">
           <thead>
             <tr>
@@ -72,20 +115,32 @@
               <th>Cycle / niveau</th>
               <th>Filière actuelle</th>
               <th>Classe</th>
-              <th class="text-right">Action</th>
+              <th>Demande</th>
+              <th class="text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let cursus of cursusList">
-              <td class="font-medium">{{ nomEtudiant(cursus) }}</td>
-              <td>{{ cursus.anneeAcademique?.libelle || '—' }}</td>
-              <td>{{ cursus.parcours?.type || '—' }} / {{ cursus.niveauEtude?.libelle || '—' }}</td>
-              <td>{{ cursus.parcours?.titre || cursus.intituleParcours || '—' }}</td>
-              <td>{{ cursus.classe?.libelle || '—' }}</td>
+            <tr *ngFor="let etudiant of etudiantsList">
+              <td class="font-medium">{{ nomEtudiant(etudiant) }}</td>
+              <td>{{ etudiant.cursus?.anneeAcademique?.libelle || '—' }}</td>
+              <td>{{ etudiant.cursus ? ((etudiant.cursus.parcours?.type || '—') + ' / ' + (etudiant.cursus.niveauEtude?.libelle || '—')) : 'Aucun cursus' }}</td>
+              <td>{{ etudiant.cursus?.parcours?.titre || etudiant.cursus?.intituleParcours || '—' }}</td>
+              <td>{{ etudiant.cursus?.classe?.libelle || '—' }}</td>
+              <td>{{ etudiant.cursus?.demandeInscription ? 'Oui' : 'Non' }}</td>
               <td class="student-list-card__action">
-                <button type="button" class="btn btn-primary btn-sm reaffectation-button" (click)="selectionnerEtudiant(cursus)">
-                  Réaffecter
-                </button>
+                <div class="flex flex-wrap justify-end gap-2">
+                  <button type="button" class="btn btn-primary btn-sm reaffectation-button"
+                    [title]="!etudiant.cursus ? 'Aucun cursus existant : contactez la scolarité pour créer le premier cursus' : ''"
+                    (click)="selectionnerEtudiant(etudiant, 'filiere')">
+                    Réaffecter filière
+                  </button>
+                  <button type="button" class="btn btn-secondary btn-sm reaffectation-button"
+                    [disabled]="!etudiant.cursus || !peutReaffecterNiveauPour(etudiant.cursus)"
+                    [title]="!etudiant.cursus ? 'Aucun cursus à réaffecter' : (!peutReaffecterNiveauPour(etudiant.cursus) ? 'Une demande d’inscription est nécessaire' : '')"
+                    (click)="selectionnerEtudiant(etudiant, 'niveau')">
+                    Réaffecter niveau
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
