@@ -440,140 +440,85 @@
           Aucune ligne ignorée pour cet import.
         </div>
 
-        <!-- Table UE, puis table ECUE indépendante pour éviter l'imbrication. -->
-        <div *ngIf="importType === 'ue' && detailFilter !== 'ignore' && getGroupedUe().length > 0" class="ue-report">
-          <section class="ue-report__card">
-            <header class="ue-report__header">
+        <div *ngIf="importType === 'ue' && detailFilter !== 'ignore' && getGroupedUe().length > 0" class="space-y-4">
+          <section class="rounded-2xl border border-slate-200 bg-white/90 overflow-hidden shadow-sm">
+            <header class="flex items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
               <div>
-                <h4>Unités d'enseignement (UE)</h4>
-                <p>Sélectionnez une UE pour consulter ses ECUE dans le tableau séparé.</p>
+                <h4 class="text-base font-bold text-slate-900">UE importées</h4>
+                <p class="mt-1 text-xs text-slate-500">Chaque UE présente ses ECUE, volumes et statut d’import.</p>
               </div>
-              <span class="ue-report__count">{{ getGroupedUe().length }} UE</span>
+              <span class="rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">{{ getGroupedUe().length }} UE</span>
             </header>
-            <div class="ue-report__scroll">
-              <table class="ue-report__table ue-report__table--ue">
-                <caption class="sr-only">Résumé des unités d'enseignement importées</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Code UE</th>
-                    <th scope="col">Intitulé</th>
-                    <th scope="col">Semestre / catégorie</th>
-                    <th scope="col" class="is-number">ECUE</th>
-                    <th scope="col">Volumes CM / TD-TP / TPE</th>
-                    <th scope="col">Volume total / ECTS</th>
-                    <th scope="col">Statut</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr *ngFor="let ue of paginatedUeGroups; trackBy: trackByUe"
-                    [class.ue-report__row--selected]="ue.key === selectedUe?.key">
-                    <td>
-                      <button type="button" class="ue-report__select" (click)="selectUe(ue.key)"
-                        [attr.aria-pressed]="ue.key === selectedUe?.key">
-                        {{ ue.code }}
-                      </button>
-                      <span *ngIf="ue.parcoursTitre || ue.fichier" class="ue-report__meta">
-                        {{ ue.parcoursTitre }}<span *ngIf="ue.fichier"> · {{ ue.fichier }}</span>
-                      </span>
-                    </td>
-                    <td class="ue-report__title" [title]="ue.intitule">{{ ue.intitule || '—' }}</td>
-                    <td>
-                      <span class="ue-report__meta-value">{{ ue.semestre || '—' }}</span>
-                      <span class="ue-report__meta">{{ ue.categorie || '—' }}</span>
-                    </td>
-                    <td class="is-number">{{ ue.nbEcue }}</td>
-                    <td>
-                      <div class="ue-report__values">
-                        <span><b>CM</b> {{ ue.totalCm || 0 }} h</span>
-                        <span><b>TD/TP</b> {{ ue.totalTdTp || 0 }} h</span>
-                        <span><b>TPE</b> {{ ue.totalTpe || 0 }} h</span>
-                      </div>
-                    </td>
-                    <td>
-                      <span class="ue-report__meta-value">{{ ue.totalVh || 0 }} h</span>
-                      <span class="ue-report__meta">{{ ue.totalEcts || 0 }} ECTS</span>
-                    </td>
-                    <td>
-                      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold"
+
+            <div class="divide-y divide-slate-100">
+              <article *ngFor="let ue of paginatedUeGroups; trackBy: trackByUe" class="p-5">
+                <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white">{{ ue.code }}</span>
+                      <h5 class="text-sm font-bold text-slate-900">{{ ue.intitule || 'Intitulé non renseigné' }}</h5>
+                      <span class="rounded-full px-2.5 py-1 text-xs font-semibold"
                         [ngClass]="statutBadgeClass(ue.statut)">
                         {{ statutLabel(ue.statut) }}
                       </span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <footer class="ue-report__pagination">
-              <span>Affichage {{ firstUeOnPage }}–{{ lastUeOnPage }} sur {{ getGroupedUe().length }} UE · 50 par page</span>
-              <div class="ue-report__pagination-controls">
-                <button type="button" (click)="goToUePage(uePage - 1)" [disabled]="uePage === 1">Précédent</button>
-                <strong>Page {{ uePage }} / {{ totalUePages }}</strong>
-                <button type="button" (click)="goToUePage(uePage + 1)" [disabled]="uePage === totalUePages">Suivant</button>
-              </div>
-            </footer>
-          </section>
+                    </div>
+                    <p class="mt-2 text-xs text-slate-500">
+                      {{ ue.semestre || 'Semestre non renseigné' }}
+                      <span *ngIf="ue.categorie"> · {{ ue.categorie }}</span>
+                      <span *ngIf="ue.parcoursTitre"> · {{ ue.parcoursTitre }}</span>
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap gap-2 text-xs text-slate-600">
+                    <span class="rounded-lg bg-slate-50 px-2.5 py-1.5"><b>{{ ue.nbEcue }}</b> ECUE</span>
+                    <span class="rounded-lg bg-slate-50 px-2.5 py-1.5"><b>{{ ue.totalVh || 0 }} h</b> total</span>
+                    <span class="rounded-lg bg-slate-50 px-2.5 py-1.5"><b>{{ ue.totalEcts || 0 }}</b> ECTS</span>
+                    <a *ngIf="ue.coursId" [routerLink]="['/cours', 'cours', ue.coursId]" class="rounded-lg bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700">
+                      Voir la fiche
+                    </a>
+                  </div>
+                </div>
 
-          <section *ngIf="selectedUe as ue" class="ue-report__card">
-            <header class="ue-report__header">
-              <div>
-                <h4>Éléments constitutifs (ECUE)</h4>
-                <p>
-                  <strong>{{ ue.code }}</strong><span *ngIf="ue.intitule"> — {{ ue.intitule }}</span>
-                  <span class="ue-report__subcount"> · {{ totalSelectedEcue }} ECUE</span>
-                </p>
-              </div>
-              <a *ngIf="ue.coursId" [routerLink]="['/cours', 'cours', ue.coursId]" class="ue-report__link">
-                Voir la fiche UE
-              </a>
-            </header>
-            <div class="ue-report__scroll">
-              <table class="ue-report__table ue-report__table--ecue">
-                <caption class="sr-only">Éléments constitutifs de {{ ue.code }}</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">ECUE</th>
-                    <th scope="col">Type</th>
-                    <th scope="col" class="is-number">CM</th>
-                    <th scope="col" class="is-number">TD / TP</th>
-                    <th scope="col" class="is-number">TPE</th>
-                    <th scope="col" class="is-number">VH total</th>
-                    <th scope="col" class="is-number">ECTS</th>
-                    <th scope="col">Enseignant</th>
-                    <th scope="col" class="is-number">Ligne</th>
-                    <th scope="col">Statut / message</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr *ngFor="let ecue of paginatedEcueRows; let i = index">
-                    <td>
-                      <span class="ue-report__ecue-code">{{ ecue.ecueCode || '—' }}</span>
-                      <span class="ue-report__meta">{{ ecue.ecueLibelle || 'Libellé non renseigné' }}</span>
-                    </td>
-                    <td>{{ ecue.type || '—' }}</td>
-                    <td class="is-number">{{ ecue.cmHoraire ?? 0 }}</td>
-                    <td class="is-number">{{ ecue.tdTpHoraire ?? 0 }}</td>
-                    <td class="is-number">{{ ecue.tpeHoraire ?? 0 }}</td>
-                    <td class="is-number">{{ ecue.vhHoraire ?? '—' }}</td>
-                    <td class="is-number">{{ ecue.creditEcts ?? 0 }}</td>
-                    <td>{{ ecue.enseignant || 'Non affecté' }}</td>
-                    <td class="is-number">{{ ecue.ligne ?? i + 1 }}</td>
-                    <td>
-                      <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold"
-                        [ngClass]="statutBadgeClass(ecue.statut)">
-                        {{ statutLabel(ecue.statut) }}
-                      </span>
-                      <span *ngIf="ecue.message" class="ue-report__message" [title]="ecue.message">{{ ecue.message }}</span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+                  <table class="min-w-full text-sm">
+                    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+                      <tr>
+                        <th class="px-3 py-2 text-left">ECUE</th>
+                        <th class="px-3 py-2 text-left">Type</th>
+                        <th class="px-3 py-2 text-right">VH</th>
+                        <th class="px-3 py-2 text-right">ECTS</th>
+                        <th class="px-3 py-2 text-left">Enseignant</th>
+                        <th class="px-3 py-2 text-left">Statut</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                      <tr *ngFor="let ecue of ue.ecues">
+                        <td class="px-3 py-2.5">
+                          <div class="font-semibold text-slate-900">{{ ecue.ecueCode || '—' }}</div>
+                          <div class="text-xs text-slate-500">{{ ecue.ecueLibelle || 'Libellé non renseigné' }}</div>
+                        </td>
+                        <td class="px-3 py-2.5 text-slate-600">{{ ecue.type || '—' }}</td>
+                        <td class="px-3 py-2.5 text-right text-slate-700">{{ ecue.vhHoraire ?? '—' }}</td>
+                        <td class="px-3 py-2.5 text-right text-slate-700">{{ ecue.creditEcts ?? 0 }}</td>
+                        <td class="px-3 py-2.5 text-slate-600">{{ ecue.enseignant || 'Non affecté' }}</td>
+                        <td class="px-3 py-2.5">
+                          <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold"
+                            [ngClass]="statutBadgeClass(ecue.statut)">
+                            {{ statutLabel(ecue.statut) }}
+                          </span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </article>
             </div>
-            <footer class="ue-report__pagination">
-              <span>Affichage {{ firstEcueOnPage }}–{{ lastEcueOnPage }} sur {{ totalSelectedEcue }} ECUE · 50 par page</span>
-              <div class="ue-report__pagination-controls">
-                <button type="button" (click)="goToEcuePage(ecuePage - 1)" [disabled]="ecuePage === 1">Précédent</button>
-                <strong>Page {{ ecuePage }} / {{ totalEcuePages }}</strong>
-                <button type="button" (click)="goToEcuePage(ecuePage + 1)" [disabled]="ecuePage === totalEcuePages">Suivant</button>
+
+            <footer class="flex flex-col gap-3 border-t border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <span class="text-xs text-slate-500">Affichage {{ firstUeOnPage }}–{{ lastUeOnPage }} sur {{ getGroupedUe().length }} UE · 50 par page</span>
+              <div class="flex items-center gap-2">
+                <button type="button" (click)="goToUePage(uePage - 1)" [disabled]="uePage === 1" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold">Précédent</button>
+                <strong class="text-xs text-slate-600">Page {{ uePage }} / {{ totalUePages }}</strong>
+                <button type="button" (click)="goToUePage(uePage + 1)" [disabled]="uePage === totalUePages" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold">Suivant</button>
               </div>
             </footer>
           </section>

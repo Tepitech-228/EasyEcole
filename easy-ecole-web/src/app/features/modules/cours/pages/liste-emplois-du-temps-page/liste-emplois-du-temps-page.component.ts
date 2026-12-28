@@ -20,6 +20,8 @@ import { Classe } from 'src/app/data/modules/inscription/models/Classe.model';
 import { SalleDeClasse } from 'src/app/data/modules/inscription/models/SalleDeClasse.model';
 import { SalleDeClasseService } from 'src/app/data/modules/inscription/services/salle-de-classe.service';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
+import { JwtTokenService } from 'src/app/core/services/jwt-token.service';
+import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 import { saveAs } from 'file-saver';
 import { from, Observable, of } from 'rxjs';
@@ -267,6 +269,8 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     private authService: AuthService,
     private classeService: ClasseService,
     private salleDeClasseService: SalleDeClasseService,
+    private planningJwtTokenService: JwtTokenService,
+    private localStorageService: LocalStorageService,
   ) {
     super()
     this.calendarOptions = {
@@ -340,17 +344,35 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   }
 
   get siteActifPlanning(): SiteUtilisateur | undefined {
-    const etablissementId = Number(BaseComponentClass.utilisateur.etablissementId)
-    if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) return undefined
+    const etablissementId = this.siteActifIdCourant
+    if (!etablissementId) return undefined
     return this.sitesDisponibles.find(site => Number(site.id) === etablissementId)
   }
 
   get siteCiblePlanningId(): number | undefined {
     const etablissementId = this.filterSiteId
-      ? Number(this.filterSiteId)
-      : Number(this.siteActifPlanning?.id)
-    if (!Number.isSafeInteger(etablissementId) || etablissementId <= 0) return undefined
+      ? this.normaliserSiteId(this.filterSiteId)
+      : this.siteActifIdCourant
+    if (!etablissementId) return undefined
     return this.sitesDisponibles.some(site => Number(site.id) === etablissementId)
+      ? etablissementId
+      : undefined
+  }
+
+  private get siteActifIdCourant(): number | undefined {
+    const token = this.localStorageService.get(LocalStorageService.AUTH_TOKEN)
+    if (token) {
+      this.planningJwtTokenService.setToken(token)
+      const tokenData = this.planningJwtTokenService.getDecodeToken() as { etablissementId?: string | number }
+      return this.normaliserSiteId(tokenData.etablissementId)
+    }
+
+    return this.normaliserSiteId(BaseComponentClass.utilisateur.etablissementId)
+  }
+
+  private normaliserSiteId(value: string | number | null | undefined): number | undefined {
+    const etablissementId = Number(value)
+    return Number.isSafeInteger(etablissementId) && etablissementId > 0
       ? etablissementId
       : undefined
   }

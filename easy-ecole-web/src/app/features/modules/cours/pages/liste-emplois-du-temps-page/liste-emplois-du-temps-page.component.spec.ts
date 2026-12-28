@@ -14,6 +14,8 @@ import { NiveauEtude } from 'src/app/data/modules/inscription/models/NiveauEtude
 import { Parcours } from 'src/app/data/modules/inscription/models/Parcours.model';
 import { ConflitSeance, PlanningEvent, Seance } from 'src/app/data/modules/inscription/models/Seance.model';
 import { BaseComponentClass } from 'src/app/core/base-component-class';
+import { JwtTokenService } from 'src/app/core/services/jwt-token.service';
+import { LocalStorageService } from 'src/app/core/services/local-storage.service';
 import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 
 import { ListeEmploisDuTempsPageComponent } from './liste-emplois-du-temps-page.component';
@@ -125,6 +127,24 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     expect(component.filterSiteId).toBe('1');
     expect(select.value).toBe('1');
     expect(select.querySelector('option[value="1"]')).toBe(agoeOption);
+  });
+
+  it('uses the current token site for programming when the planning filter is all sites', () => {
+    const localStorageService = TestBed.inject(LocalStorageService);
+    const jwtTokenService = TestBed.inject(JwtTokenService);
+    spyOn(localStorageService, 'get').and.returnValue('current-token');
+    spyOn(jwtTokenService, 'getDecodeToken').and.returnValue({ etablissementId: 1 });
+    BaseComponentClass.utilisateur.etablissementId = 9;
+    component.sitesDisponibles = [
+      { id: 1, nom: 'ESA-AGOE' },
+      { id: 9, nom: 'ESA-SUPER-TACO' },
+    ];
+
+    expect(component.siteActifPlanning?.nom).toBe('ESA-AGOE');
+    expect(component.siteCiblePlanningId).toBe(1);
+
+    component.filterSiteId = '9';
+    expect(component.siteCiblePlanningId).toBe(9);
   });
 
   it('widens a day column to fit simultaneous sessions without dropping events', () => {

@@ -4,6 +4,8 @@ import { ToastService } from 'src/app/core/services/toast.service';
 import { AnneeAcademiqueService } from 'src/app/data/modules/inscription/services/annee-academique.service';
 import { ClasseService } from 'src/app/data/modules/inscription/services/classe.service';
 import { CoursService } from 'src/app/data/modules/inscription/services/cours.service';
+import { Cours } from 'src/app/data/modules/inscription/models/Cours.model';
+import { Ecue } from 'src/app/data/modules/inscription/models/Ecue.model';
 import { TypeNoteEvaluationService } from 'src/app/data/modules/inscription/services/type-note-evaluation.service';
 import { ListeNoteEvaluationService } from 'src/app/data/modules/inscription/services/liste-note-evaluation.service';
 
@@ -15,21 +17,24 @@ import { ListeNoteEvaluationService } from 'src/app/data/modules/inscription/ser
 export class CreationPvPageComponent extends BaseComponentClass implements OnInit {
   annees: any[] = [];
   classes: any[] = [];
-  matieres: any[] = [];
-  ecues: any[] = [];
+  coursDisponibles: Cours[] = [];
+  ecues: Ecue[] = [];
   types: any[] = [];
   pv: any[] = [];
 
   anneeId: number | null = null;
   semestre = 'semestre1';
   classeId: number | null = null;
-  matiereId: number | null = null;
+  coursId: number | null = null;
   ecueId: number | null = null;
   typeId: number | null = null;
   modeLot = false;
   verification: any = null;
   rapport: any = null;
   loading = false;
+  coursLoading = false;
+  coursErreur = '';
+  ecuesMessage = '';
 
   constructor(
     private anneeService: AnneeAcademiqueService,
@@ -56,44 +61,67 @@ export class CreationPvPageComponent extends BaseComponentClass implements OnIni
   }
 
   onClasseChange(): void {
-    this.matiereId = null;
+    const classeDemandee = this.classeId;
+    const semestreDemande = this.semestre;
+    this.coursId = null;
     this.ecueId = null;
     this.verification = null;
+    this.ecues = [];
+    this.coursErreur = '';
+    this.ecuesMessage = '';
     if (!this.classeId) {
-      this.matieres = [];
+      this.coursLoading = false;
       return;
     }
+    this.coursLoading = true;
     this.coursService.getAllPaginated({
       page: 1,
       limit: 500,
       classeId: String(this.classeId),
       semestre: this.semestre
     }).subscribe({
-      next: result => this.matieres = result.data || [],
-      error: () => this.matieres = []
+      next: result => {
+        if (this.classeId !== classeDemandee || this.semestre !== semestreDemande) return;
+        this.coursDisponibles = Array.isArray(result.data) ? result.data : [];
+        const ecues = new Map<string, Ecue>();
+        this.coursDisponibles.forEach(cours => {
+          (cours.ecues || []).forEach(ecue => {
+            if (!ecue.coursId && cours.id) {
+              ecue.coursId = cours.id;
+            }
+            if (ecue.id) {
+              ecues.set(String(ecue.id), ecue);
+            }
+          });
+        });
+        this.ecues = Array.from(ecues.values());
+        this.ecuesMessage = '';
+        this.coursLoading = false;
+        if (this.classeId && !this.ecues.length) {
+          this.ecuesMessage = 'Aucune matière (ECUE) n’est liée aux cours de cette classe et de ce semestre.';
+        }
+      },
+      error: error => {
+        if (this.classeId !== classeDemandee || this.semestre !== semestreDemande) return;
+        this.coursErreur = error?.error?.message || 'Impossible de charger les cours de cette classe.';
+        this.coursLoading = false;
+      }
     });
   }
 
-  onMatiereChange(): void {
-    this.ecueId = null;
+  onEcueChange(): void {
     this.verification = null;
-    if (!this.matiereId) {
-      this.ecues = [];
-      return;
-    }
-    this.coursService.getEcuesPourEvaluation().subscribe({
-      next: ecues => this.ecues = ecues.filter(ecue => Number(ecue.coursId) === Number(this.matiereId)),
-      error: () => this.ecues = []
-    });
+    const ecue = this.ecues.find(item => Number(item.id) === Number(this.ecueId));
+    this.coursId = ecue?.coursId ? Number(ecue.coursId) : null;
   }
 
   verifierDoublon(): void {
-    if (!this.anneeId || !this.classeId || !this.matiereId || !this.ecueId || !this.typeId) return;
+    if (!this.anneeId || !this.classeId || !this.coursId || !this.ecueId || !this.typeId) return;
     this.pvService.verifierDoublon({
       anneeAcademiqueId: this.anneeId,
       semestre: this.semestre,
       classeId: this.classeId,
-      coursId: this.matiereId,
+      coursId: this.coursId,
       ecueId: this.ecueId,
       typeNoteEvaluationId: this.typeId
     }).subscribe({
@@ -107,8 +135,8 @@ export class CreationPvPageComponent extends BaseComponentClass implements OnIni
       this.toastService.error('Année, classe et type de PV sont obligatoires');
       return;
     }
-    if (!this.modeLot && (!this.matiereId || !this.ecueId)) {
-      this.toastService.error('Matière et ECUE sont obligatoires');
+    if (!this.modeLot && (!this.coursId || !this.ecueId)) {
+      this.toastService.error('La matière (ECUE) est obligatoire');
       return;
     }
     this.loading = true;
@@ -139,7 +167,7 @@ export class CreationPvPageComponent extends BaseComponentClass implements OnIni
       commentaire: '',
       poidsTypeNoteEvaluation: 0,
       typeNoteEvaluationId: this.typeId,
-      coursId: this.matiereId!,
+      coursId: this.coursId!,
       ecueId: this.ecueId!,
       anneeAcademiqueId: this.anneeId,
       statutGestion: 'brouillon'

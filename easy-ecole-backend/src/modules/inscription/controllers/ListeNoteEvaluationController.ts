@@ -37,6 +37,25 @@ async function coursVisibles(req: Request): Promise<number[] | null> {
     if (req.utilisateurRole === RolesUtilisateur.ADMIN && !req.etablissementId) return null;
     if (!req.etablissementId) return [];
 
+    if (req.utilisateurRole === RolesUtilisateur.ADMIN
+        || req.utilisateurRole === RolesUtilisateur.INSTITUTION) {
+        const cours = await Cours.findAll({
+            where: {
+                [Op.or]: [
+                    { etablissementId: req.etablissementId },
+                    { '$classe.etablissementId$': req.etablissementId }
+                ]
+            },
+            attributes: ['id'],
+            include: [{
+                association: Cours.associations.classe,
+                required: false,
+                attributes: []
+            }]
+        });
+        return cours.map(item => Number(item.id));
+    }
+
     let coursIds: number[] | undefined;
     if (req.utilisateurRole === RolesUtilisateur.ENSEIGNANT) {
         const enseignant = await Enseignant.findOne({ where: { utilisateurId: req.utilisateurId! } });
@@ -332,6 +351,16 @@ export default class ListeNoteEvaluationController {
         if (!anneeAcademiqueId || !classeId || !typeNoteEvaluationId) {
             return res.status(400).json({ success: false, message: "Année, classe et type de PV sont requis" });
         }
+        if (!req.etablissementId) {
+            return res.status(403).json({ success: false, message: "Aucun site actif sélectionné" });
+        }
+        const classe = await Classe.findByPk(Number(classeId), { attributes: ['id', 'etablissementId'] });
+        if (!classe) {
+            return res.status(404).json({ success: false, message: "Classe introuvable" });
+        }
+        if (Number(classe.etablissementId) !== Number(req.etablissementId)) {
+            return res.status(403).json({ success: false, message: "Cette classe n’appartient pas au site actif" });
+        }
         const type = await TypeNoteEvaluation.findByPk(Number(typeNoteEvaluationId));
         if (!type) return res.status(400).json({ success: false, message: "Type de PV introuvable" });
         const categorie = String(type.categorie || '').toLowerCase();
@@ -339,7 +368,10 @@ export default class ListeNoteEvaluationController {
             return res.status(400).json({ success: false, message: "Seuls les types Devoir et Examen sont autorisés" });
         }
 
-        const coursWhere: any = { classeId: Number(classeId) };
+        const coursWhere: any = {
+            classeId: Number(classeId),
+            etablissementId: Number(req.etablissementId)
+        };
         if (semestre) coursWhere.semestre = semestre;
         const cours = await Cours.findAll({ where: coursWhere, attributes: ['id', 'intitule', 'enseignantId'] });
         const coursIds = cours.map(item => Number(item.id));
@@ -455,8 +487,31 @@ export default class ListeNoteEvaluationController {
                     message: estExamen ? "Date d'examen invalide" : "Date d'évaluation invalide"
                 });
             }
-            const cours = await Cours.findByPk(req.body.coursId);
+            const cours = await Cours.findByPk(req.body.coursId, {
+                include: [{
+                    association: Cours.associations.classe,
+                    attributes: ['id', 'etablissementId'],
+                    required: false,
+                }],
+            });
             if (!cours) return res.status(400).json({ success: false, message: "Cours introuvable" });
+            if (!cours.classeId) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Cette UE est un cours catalogue non lié à une classe. Sélectionnez une UE associée à une classe."
+                });
+            }
+            if (
+                req.etablissementId
+                && req.utilisateurRole
+                && [RolesUtilisateur.SECRETAIRE, RolesUtilisateur.SUPERVISEUR_GENERAL, RolesUtilisateur.ADMIN].includes(req.utilisateurRole as RolesUtilisateur)
+            ) {
+                const siteCours = Number(cours.etablissementId)
+                    || Number((cours as any).classe?.etablissementId);
+                if (!Number.isSafeInteger(siteCours) || siteCours !== Number(req.etablissementId)) {
+                    return res.status(403).json({ success: false, message: "Ce cours n’appartient pas au site actif" });
+                }
+            }
             const ecue = await Ecue.findByPk(req.body.ecueId);
             if (!ecue || Number(ecue.coursId) !== Number(cours.id)) {
                 return res.status(400).json({ success: false, message: "L’ECUE sélectionné n’appartient pas au cours choisi" });

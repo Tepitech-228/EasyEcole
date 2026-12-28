@@ -5,6 +5,7 @@ import { CoursParticipant } from "../models/CoursParticipant";
 import { CursusApprenant } from "../models/CursusApprenant";
 import { DemandeInscription } from "../models/DemandeInscription";
 import { Cours } from "../models/Cours";
+import { Ecue } from "../models/Ecue";
 import { Enseignant } from "../../auth/models/Enseignant";
 import { Apprenant } from "../../auth/models/Apprenant";
 import { DocGenLogoService } from "../../docgen/services/DocGenLogoService";
@@ -56,7 +57,10 @@ export class PvDevoirService {
       include: [
         { association: ListeNoteEvaluation.associations.typeNoteEvaluation },
         { association: ListeNoteEvaluation.associations.anneeAcademique },
-        ListeNoteEvaluation.associations.ecue,
+        {
+          association: ListeNoteEvaluation.associations.ecue,
+          include: [{ association: Ecue.associations.enseignant, include: [Enseignant.associations.utilisateur] }]
+        },
         {
           association: ListeNoteEvaluation.associations.cours,
           include: [
@@ -117,7 +121,7 @@ export class PvDevoirService {
       if (utilisateurIds.length) {
         const apprenants = await Apprenant.findAll({
           where: { utilisateurId: { [Op.in]: utilisateurIds } as any },
-          attributes: ['id', 'utilisateurId', 'sexe', 'cni'],
+          attributes: ['id', 'utilisateurId', 'sexe', 'cni', 'typePieceIdentite', 'numeroPiece'],
           include: [{
             association: Apprenant.associations.adresse,
             attributes: ['apprenantId', 'telMobile']
@@ -135,6 +139,8 @@ export class PvDevoirService {
       plain.apprenant = apprenant ? {
         sexe: apprenant.sexe || '',
         cni: apprenant.cni || '',
+        typePieceIdentite: apprenant.typePieceIdentite || '',
+        numeroPiece: apprenant.numeroPiece || '',
         telMobile: apprenant.adresse?.telMobile || ''
       } : null
       return plain
@@ -169,7 +175,9 @@ export class PvDevoirService {
       participants,
       notesEval,
       cours,
-      enseignant: (cours?.enseignant?.utilisateur as any) || null,
+      enseignant: ((evaluation as any).ecue?.enseignant?.utilisateur as any)
+        || (cours?.enseignant?.utilisateur as any)
+        || null,
       classe: classe ? { libelle: classe.libelle } : null,
       parcours: parcours ? { titre: parcours.titre } : null,
       niveauEtude: niveauEtude ? { libelle: niveauEtude.libelle } : null,
@@ -213,7 +221,7 @@ export class PvDevoirService {
 
     const formatHeure = (v: any): string => {
       const m = String(v || '').match(/(\d{1,2}):(\d{2})/)
-      return m ? `${m[1].padStart(2, '0')}h${m[2]}min` : String(v || '')
+      return m ? `${m[1].padStart(2, '0')}h${m[2]}` : String(v || '')
     }
 
     const ligneCellules = (p: any, idx: number): string => {
@@ -222,22 +230,24 @@ export class PvDevoirService {
       const nom = `${p.utilisateur?.nom || ''} ${p.utilisateur?.prenoms || ''}`.trim()
       const sexe = p.apprenant?.sexe || ''
       const contact = p.apprenant?.telMobile || p.utilisateur?.contact || ''
-      const refCni = p.apprenant?.cni || ''
+      const refCni = p.apprenant?.numeroPiece || p.apprenant?.cni || ''
+      const refCniAffichee = p.apprenant?.typePieceIdentite
+        ? `${p.apprenant.typePieceIdentite} ${refCni}`.trim()
+        : refCni
 
       return `<tr>
         <td class="center">${idx + 1}</td>
         <td>${nom}</td>
         <td class="center">${sexe}</td>
         <td class="center">${contact || ''}</td>
-        <td class="center">${refCni || ''}</td>
+        <td class="center">${refCniAffichee || ''}</td>
         <td class="center"></td>
         <td class="handwritten center">${note !== null && !isNaN(note) ? note : ''}</td>
       </tr>`
     }
 
-    // Nombre de lignes (réelles + vides) que le PV classique affiche.
-    const minLignes = Math.max(participants.length + 2, 15)
-    const nbLignesVides = Math.max(minLignes - participants.length, 0)
+    const nbLignesAffichees = participants.length >= 15 ? participants.length : 15
+    const nbLignesVides = Math.max(nbLignesAffichees - participants.length, 0)
 
     // En-tête de tableau répété (une fois par bloc de page).
     const theadInner = `<tr>
@@ -266,49 +276,57 @@ export class PvDevoirService {
       blocsTable.push(`<table${sautPage} class="pv-table"><thead>${theadInner}</thead><tbody>${groupe}</tbody></table>`)
     }
 
+    const classeSegments = String(classe?.libelle || '').split(/\s+-\s+/).map((segment: string) => segment.trim()).filter(Boolean)
+    const niveauIndex = classeSegments.findIndex((segment: string) => /^(L[123]|M[12]|MBA[12]|BTS[12])-/i.test(segment))
+    const titreClasse = niveauIndex >= 0
+      ? classeSegments.slice(niveauIndex).join(' - ')
+      : (classe?.libelle || '')
+
+    const inferSite = (value: string): string => {
+      const upper = value.toUpperCase()
+      if (upper.includes('AGOE')) return 'AGOE'
+      if (upper.includes('SUPER TACO') || upper.includes('SUPERTACO')) return 'SUPER TACO'
+      return ''
+    }
+    const siteAffiche = inferSite(String(classe?.libelle || ''))
+      || inferSite(nomSalle || '')
+      || (nomSalle && nomSalle !== '—' ? nomSalle : '')
+
     return `<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
   <title>Procès-Verbal du Devoir - ESA</title>
   <style>
-    body { font-family: Arial, sans-serif; font-size: 13px; color: #000; margin: 20px; background-color: #f9f9f9; }
-    .container { width: 800px; margin: 0 auto; background: #fff; padding: 25px; border: 1px solid #ccc; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
-    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; border-bottom: 2px solid #000; padding-bottom: 10px; }
-    .header-logo { width: 150px; height: auto; }
-    .header-text { text-align: center; flex: 1; }
-    .header-text h1 { margin: 2px 0; font-size: 20px; font-weight: bold; }
-    .header-text p { margin: 2px 0; font-size: 11px; }
-    .doc-title { text-align: center; font-size: 22px; font-weight: bold; margin: 15px 0; text-decoration: underline; }
-    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
-    .info-item { line-height: 1.6; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
+    @page { size: A4; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #000; margin: 0; background: #fff; }
+    .container { width: 100%; max-width: none; margin: 0; background: #fff; padding: 0; border: 0; box-shadow: none; }
+    .doc-title { text-align: center; font-size: 18px; font-weight: bold; margin: 4px 0 8px; text-decoration: underline; }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .info-item { line-height: 1.35; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
     /* Répète l'en-tête du tableau sur chaque page (rendu PDF Chromium/Puppeteer).
        IMPORTANT : pas de break-inside: avoid sur les lignes tr - il empêche
        Chromium de répéter le thead quand le tableau déborde (bug documenté). */
     thead { display: table-header-group; }
     tfoot { display: table-footer-group; }
-    th, td { border: 1px solid #000; padding: 6px; text-align: left; }
+    th, td { border: 1px solid #000; padding: 3px 6px; text-align: left; font-size: 11px; }
     th { background-color: #f2f2f2; text-align: center; }
     .center { text-align: center; }
-    .section-box { border: 1px solid #000; padding: 10px; margin-bottom: 15px; border-radius: 4px; }
+    .section-box { border: 1px solid #000; padding: 7px; margin-bottom: 8px; break-inside: avoid; page-break-inside: avoid; }
     .section-title { font-weight: bold; text-decoration: underline; margin-bottom: 8px; }
     .two-column { display: flex; justify-content: space-between; gap: 15px; }
     .col { flex: 1; }
-    .footer-stamp { margin-top: 20px; text-align: right; font-size: 11px; font-weight: bold; }
-    .handwritten { font-family: 'Courier New', Courier, monospace; font-weight: bold; color: #000080; }
+    .report-grid { break-inside: avoid; page-break-inside: avoid; }
+    .footer-stamp { margin-top: 8px; text-align: right; font-size: 11px; font-weight: bold; }
+    .handwritten { font-family: Arial, Helvetica, sans-serif; font-weight: normal; color: #000; }
   </style>
 </head>
 <body>
   <div class="container">
-    <!-- L'en-tête institutionnel (logo + UST + agréments + CAMES) est désormais
-         répété automatiquement sur chaque page par PdfGeneratorService
-         (displayHeaderFooter / headerTemplate). Il n'est donc plus injecté
-         manuellement ici, pour éviter une double entête sur la page 1. -->
-    <div style="margin-top: 8px;"></div>
-
-    <div class="doc-title">PROCES-VERBAL DU DEVOIR</div>
-    <div class="center" style="font-size: 18px; font-weight: bold; margin-bottom: 15px;">${parcours?.titre || ''} — ${classe?.libelle || ''}</div>
+    <div class="doc-title">PROCÈS-VERBAL DU DEVOIR</div>
+    <div class="center" style="font-size: 15px; font-weight: bold; margin-bottom: 8px;">${titreClasse || parcours?.titre || ''}</div>
 
     <div class="info-grid">
       <div class="info-item">
@@ -319,7 +337,7 @@ export class PvDevoirService {
       </div>
       <div class="info-item">
         <strong>PROMO :</strong> ${anneeAcademique?.libelle || ''}<br>
-        <strong>SITE :</strong> ${nomSalle || '—'}<br>
+        <strong>SITE :</strong> ${siteAffiche || '—'}<br>
         <strong>DATE D'EVALUATION :</strong> <span class="handwritten">${dateEvaluation}</span>
       </div>
     </div>
@@ -328,19 +346,19 @@ export class PvDevoirService {
 
     <div class="section-box">
       <div class="section-title">DEVOIR</div>
-      <div class="two-column">
+      <div class="two-column report-grid">
         <div class="col" style="line-height: 1.8;">
           <strong>Epreuve de :</strong> <span class="handwritten">${evaluation.ecue?.libelle || cours?.intitule || ''}</span><br>
-          <strong>Horaire :</strong> <span class="handwritten">${formatHeure(evaluation.heureDebut)}</span> | <strong>Durée :</strong> <span class="handwritten">${dureeMinutes}</span><br>
+          <strong>Horaire :</strong> <span class="handwritten">${formatHeure(evaluation.heureDebut)} — ${formatHeure(evaluation.heureFin)}</span> | <strong>Durée :</strong> <span class="handwritten">${dureeMinutes}</span><br>
           <strong>Filière et année académique :</strong> ${parcours?.titre || '—'} — ${anneeAcademique?.libelle || ''}<br>
           <strong>Option :</strong> ${semestreCours || 'Cours du soir'}<br>
           <strong>Date de Composition :</strong> <span class="handwritten">${dateEvaluation}</span>
         </div>
         <div class="col" style="line-height: 1.8;">
           <strong>Effectif de la classe :</strong> <span class="handwritten">${stats.effectif}</span><br>
-          <strong>Nombre de présence :</strong> <span class="handwritten">${stats.presents}</span><br>
-          <strong>Nombre d'absence :</strong> <span class="handwritten">${stats.effectif - stats.presents}</span><br>
-          <strong>Nombre de copies :</strong> <span class="handwritten">${stats.presents}</span>
+          <strong>Nombre de présence :</strong> <span class="handwritten">${notesEval.length > 0 ? stats.presents : ''}</span><br>
+          <strong>Nombre d'absence :</strong> <span class="handwritten">${notesEval.length > 0 ? stats.effectif - stats.presents : ''}</span><br>
+          <strong>Nombre de copies :</strong> <span class="handwritten">${notesEval.length > 0 ? stats.presents : ''}</span>
         </div>
       </div>
     </div>
@@ -544,7 +562,9 @@ export class PvDevoirService {
     const pdf = await PdfGeneratorService.generate(html, {
       format: 'A4',
       orientation: 'portrait',
-      margins: { top: '15mm', right: '15mm', bottom: '20mm', left: '15mm' },
+      margins: { top: '45mm', right: '10mm', bottom: '50mm', left: '35mm' },
+      disableHeader: true,
+      disableOverlays: true,
       ecoleNom: 'ESA',
     })
     return pdf

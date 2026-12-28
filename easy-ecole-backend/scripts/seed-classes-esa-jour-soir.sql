@@ -59,7 +59,10 @@ SET @sites_valides := (
   ) AS sites_uniques
 );
 
--- Controle que les sept niveaux necessaires existent sans ambiguite.
+-- Controle que les sept niveaux necessaires existent.
+-- Les doublons historiques sont acceptes ici pour permettre la creation initiale.
+-- Pour les nouvelles classes, MIN(n.id) est utilise comme identifiant canonique
+-- provisoire; aucune ligne historique n'est supprimee ni modifiee.
 SET @niveaux_valides := (
   SELECT COUNT(*)
   FROM (
@@ -85,7 +88,7 @@ SET @niveaux_valides := (
        OR (niveaux.code = 'MBA2' AND REPLACE(REPLACE(REPLACE(UPPER(COALESCE(n.libelle, '')), ' ', ''), '-', ''), '_', '') = 'MBA2')
      )
     GROUP BY niveaux.code
-    HAVING COUNT(DISTINCT n.id) = 1
+    HAVING COUNT(DISTINCT n.id) >= 1
   ) AS niveaux_uniques
 );
 
@@ -253,7 +256,7 @@ JOIN (
      OR (niveaux.code = 'MBA2' AND REPLACE(REPLACE(REPLACE(UPPER(COALESCE(n.libelle, '')), ' ', ''), '-', ''), '_', '') = 'MBA2')
    )
   GROUP BY niveaux.code
-  HAVING COUNT(DISTINCT n.id) = 1
+  HAVING COUNT(DISTINCT n.id) >= 1
 ) AS niveaux
   ON niveaux.niveau_code = codes.niveau_code
 WHERE @validation_ok = 1

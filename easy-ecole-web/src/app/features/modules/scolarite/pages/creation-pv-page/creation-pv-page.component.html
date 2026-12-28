@@ -39,17 +39,15 @@
             <option *ngFor="let classe of classes" [ngValue]="classe.id">{{ classe.libelle }}</option>
           </select>
         </label>
-        <label *ngIf="!modeLot">Matière
-          <select [(ngModel)]="matiereId" (ngModelChange)="onMatiereChange(); verifierDoublon()">
-            <option [ngValue]="null">Sélectionner</option>
-            <option *ngFor="let matiere of matieres" [ngValue]="matiere.id">{{ matiere.intitule || matiere.code }}</option>
+        <label *ngIf="!modeLot">Matière (ECUE)
+          <select [(ngModel)]="ecueId" (ngModelChange)="onEcueChange(); verifierDoublon()"
+            [disabled]="!classeId || coursLoading || !!coursErreur || !ecues.length">
+            <option [ngValue]="null">Sélectionner une matière</option>
+            <option *ngFor="let ecue of ecues" [ngValue]="ecue.id">{{ ecue.code }} — {{ ecue.libelle }}</option>
           </select>
-        </label>
-        <label *ngIf="!modeLot">ECUE
-          <select [(ngModel)]="ecueId" (ngModelChange)="verifierDoublon()">
-            <option [ngValue]="null">Sélectionner</option>
-            <option *ngFor="let ecue of ecues" [ngValue]="ecue.id">{{ ecue.intitule || ecue.code }}</option>
-          </select>
+          <span *ngIf="coursLoading" class="text-xs font-normal normal-case text-gray-500" role="status">Chargement des matières…</span>
+          <span *ngIf="coursErreur" class="text-xs font-normal normal-case text-red-700" role="alert">{{ coursErreur }}</span>
+          <span *ngIf="ecuesMessage" class="text-xs font-normal normal-case text-amber-700" role="status">{{ ecuesMessage }}</span>
         </label>
         <label>Type de PV
           <select [(ngModel)]="typeId" (ngModelChange)="verifierDoublon()">
@@ -84,11 +82,11 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Matière</th><th>Classe</th><th>Type</th><th>Date</th><th>Statut</th></tr>
+            <tr><th>Matière (ECUE)</th><th>Classe</th><th>Type</th><th>Date</th><th>Statut</th></tr>
           </thead>
           <tbody>
             <tr *ngFor="let item of pv">
-              <td>{{ item.cours?.intitule || item.cours?.code || 'Matière' }}</td>
+              <td>{{ item.ecue?.libelle || item.ecue?.code || item.cours?.intitule || item.cours?.code || 'Matière' }}</td>
               <td>{{ item.cours?.classe?.libelle || '—' }}</td>
               <td>{{ item.typeNoteEvaluation?.categorie === 'examen' ? 'EXAMEN' : 'DEVOIR' }}</td>
               <td>{{ formatDate(item.date) }}</td>

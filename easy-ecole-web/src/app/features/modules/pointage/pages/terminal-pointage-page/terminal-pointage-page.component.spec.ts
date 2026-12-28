@@ -88,7 +88,7 @@ describe('TerminalPointagePageComponent', () => {
     fixture = TestBed.createComponent(TerminalPointagePageComponent);
   });
 
-  it('uses vivid red, green, and blue result backgrounds based on the financial status', () => {
+  it('keeps a distinct status color on the attendance result', () => {
     const component = fixture.componentInstance;
     component.scanSuccess = 'Passage enregistré.';
     component.lastAttendanceName = 'Jane Doe';
@@ -107,7 +107,7 @@ describe('TerminalPointagePageComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.pointage-attendance-result--warning')).not.toBeNull();
     expect(window.getComputedStyle(fixture.nativeElement.querySelector('.pointage-attendance-result')).backgroundColor)
-      .toBe('rgb(255, 0, 0)');
+      .toBe('rgb(185, 28, 28)');
     expect(fixture.nativeElement.querySelector('.pointage-state-card--financial-warning')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.pointage-finance--result-warning')).not.toBeNull();
 
@@ -119,7 +119,7 @@ describe('TerminalPointagePageComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.pointage-attendance-result--success')).not.toBeNull();
     expect(window.getComputedStyle(fixture.nativeElement.querySelector('.pointage-attendance-result')).backgroundColor)
-      .toBe('rgb(0, 255, 0)');
+      .toBe('rgb(4, 120, 87)');
     expect(fixture.nativeElement.querySelector('.pointage-state-card--success')).not.toBeNull();
 
     component.lastAttendanceSituationFinanciere = {
@@ -130,7 +130,7 @@ describe('TerminalPointagePageComponent', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.pointage-attendance-result--settled')).not.toBeNull();
     expect(window.getComputedStyle(fixture.nativeElement.querySelector('.pointage-attendance-result')).backgroundColor)
-      .toBe('rgb(0, 0, 255)');
+      .toBe('rgb(29, 78, 216)');
     expect(fixture.nativeElement.querySelector('.pointage-state-card--solde')).not.toBeNull();
   });
 
@@ -161,6 +161,10 @@ describe('TerminalPointagePageComponent', () => {
       const card = fixture.nativeElement.querySelector('.pointage-scanned-card') as HTMLElement;
       expect(card.classList.contains(result.className)).toBeTrue();
       expect(getComputedStyle(card).backgroundColor).toBe(result.background);
+      const layout = fixture.nativeElement.querySelector('.pointage-scanned-layout');
+      expect(card.parentElement).toBe(layout);
+      expect(layout.querySelector('.pointage-finance--result')?.parentElement).toBe(layout);
+      expect(layout.querySelector('.pointage-finance-recap')?.parentElement).toBe(layout);
       const heading = card.querySelector('h4');
       const badge = card.querySelector('.pointage-scanned-badge');
       expect(heading).not.toBeNull();
@@ -174,18 +178,70 @@ describe('TerminalPointagePageComponent', () => {
     }
   });
 
-  it('uses vivid, distinct colors for paid, partial, and unpaid installment rows', () => {
+  it('distinguishes paid, partial, overdue, and upcoming installments', () => {
     const component = fixture.componentInstance as any;
     const paid = { estPaye: true, montantPaye: 40000 };
     const partial = { estPaye: false, montantPaye: 40000 };
-    const unpaid = { estPaye: false, montantPaye: 0 };
+    const overdue = { estPaye: false, montantPaye: 0, enRetard: true };
+    const upcoming = { estPaye: false, montantPaye: 0, enRetard: false };
 
     expect(component.styleLigneSituation(paid)).toEqual({ backgroundColor: '#E8F5E9' });
     expect(component.styleLigneSituation(partial)).toEqual({ backgroundColor: '#FFF3E0' });
-    expect(component.styleLigneSituation(unpaid)).toEqual({ backgroundColor: '#FFEBEE' });
-    expect(component.styleStatutLigneSituation(paid)).toEqual({ backgroundColor: '#00FF00', color: '#FFFFFF' });
-    expect(component.styleStatutLigneSituation(partial)).toEqual({ backgroundColor: '#FFC107', color: '#1F2937' });
-    expect(component.styleStatutLigneSituation(unpaid)).toEqual({ backgroundColor: '#FF0000', color: '#FFFFFF' });
+    expect(component.styleLigneSituation(overdue)).toEqual({ backgroundColor: '#FFEBEE' });
+    expect(component.styleLigneSituation(upcoming)).toEqual({ backgroundColor: '#FFFFFF' });
+    expect(component.styleStatutLigneSituation(paid)).toEqual({ backgroundColor: '#15803D', color: '#FFFFFF' });
+    expect(component.styleStatutLigneSituation(partial)).toEqual({ backgroundColor: '#FEF3C7', color: '#92400E' });
+    expect(component.styleStatutLigneSituation(overdue)).toEqual({ backgroundColor: '#DC2626', color: '#FFFFFF' });
+    expect(component.styleStatutLigneSituation(upcoming)).toEqual({ backgroundColor: '#E2E8F0', color: '#475569' });
+    expect(component.libelleStatutLigneSituation(overdue)).toBe('NON PAYÉ');
+    expect(component.libelleStatutLigneSituation(upcoming)).toBe('À VENIR');
+    expect(component.libelleLigneSituation({
+      type: 'scolarite',
+      numeroEcheance: 1,
+      dateLimite: '2026-10-04'
+    })).toBe('Échéance 1 (04 Oct)');
+  });
+
+  it('shows the four financial totals from the pointage situation', () => {
+    const component = fixture.componentInstance;
+    component.scanSuccess = 'Passage enregistré.';
+    component.lastAttendanceName = 'Jane Doe';
+    component.lastAttendanceRoleCode = 'apprenant';
+    component.lastAttendanceSituationFinanciere = {
+      sommeGlobale: 709999,
+      montantAttenduDate: 201000,
+      montantPaye: 40000,
+      montantExigibleImpayé: 161000,
+      resteAPayer: 669999,
+      estAJour: false,
+      echeancesEnRetard: 1,
+      echeancesPayees: 1,
+      echeancesTotales: 10,
+      moisEnCours: null,
+      echeancesInscription: [],
+      echeances: [{
+        numeroEcheance: 1,
+        type: 'scolarite',
+        mois: '2026-09',
+        montant: 67000,
+        montantPaye: 0,
+        resteAPayer: 67000,
+        devise: 'XAF',
+        dateLimite: '2026-10-04',
+        statut: 'en_retard',
+        estPaye: false,
+        enRetard: true
+      }]
+    };
+    fixture.detectChanges();
+
+    const result = fixture.nativeElement.querySelector('.pointage-result-shell--student') as HTMLElement;
+    expect(result.textContent).toContain('Montant exigé');
+    const amounts = Array.from(result.querySelectorAll('.pointage-finance-summary--recap strong'))
+      .map(element => (element.textContent || '').replace(/\D/g, ''));
+    expect(amounts).toEqual(['201000', '40000', '161000', '669999']);
+    expect(result.textContent).toContain('Échéance 1 (04 Oct)');
+    expect(result.querySelectorAll('.pointage-finance-summary--recap .pointage-finance-summary-item').length).toBe(4);
   });
 
   it('prefers the full pointage message over the short financial summary', () => {
@@ -241,9 +297,16 @@ describe('TerminalPointagePageComponent', () => {
     fixture.detectChanges();
 
     expect(pointageService.pointerParQR).toHaveBeenCalledWith('signed-qr');
-    expect(fixture.nativeElement.querySelector('.pointage-attendance-result--warning')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('.pointage-finance--result')).not.toBeNull();
-    expect(fixture.nativeElement.querySelector('.pointage-finance--result').textContent).toContain('489 999');
+    const result = fixture.nativeElement.querySelector('.pointage-result-shell--student');
+    const attendanceCard = result.querySelector('.pointage-attendance-result--warning');
+    const financeCard = result.querySelector('.pointage-finance--result');
+    const recap = result.querySelector('.pointage-finance-recap');
+    expect(attendanceCard).not.toBeNull();
+    expect(financeCard).not.toBeNull();
+    expect(financeCard.textContent).toContain('489 999');
+    expect(attendanceCard.parentElement.classList.contains('pointage-attendance-column')).toBeTrue();
+    expect(financeCard.parentElement).toBe(result);
+    expect(recap.parentElement).toBe(result);
   });
 
   it('displays the actual QR scan time in the shared attendance result card', () => {
@@ -269,7 +332,24 @@ describe('TerminalPointagePageComponent', () => {
 
     expect(fixture.componentInstance.lastAttendanceEventTime).toBe('10:35');
     expect(fixture.nativeElement.querySelector('.pointage-success-person').textContent).toContain('Jane Doe');
-    expect(fixture.nativeElement.querySelector('.pointage-success-person').textContent).toContain('10:35');
+    expect(fixture.nativeElement.querySelector('.pointage-attendance-time').textContent).toContain('10:35');
+  });
+
+  it('keeps a manually recorded result visible until the operator starts another scan', () => {
+    const component = fixture.componentInstance;
+    component.voiceAnnouncementsEnabled = false;
+    component.autoAdvanceMode = false;
+    component.scannedUser = { userId: '42', nom: 'Doe', prenoms: 'Jane', role: 'apprenant' };
+    Object.assign(component, { scannedCodeQR: 'signed-qr' });
+
+    jasmine.clock().install();
+    try {
+      component.pointerScannedUser('arrivee');
+      jasmine.clock().tick(5000);
+      expect(component.scanSuccess).toContain('Arrivée pointée');
+    } finally {
+      jasmine.clock().uninstall();
+    }
   });
 
   it('automatically records camera QR scans and waits for the next scan without a continue action', () => {

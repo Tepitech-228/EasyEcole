@@ -53,6 +53,7 @@ export function canOnEvaluation(
     switch (action) {
         case EvaluationAction.CREER:
             return peutCreerPvSecretariat(user)
+                || user.role === RolesUtilisateur.ADMIN
                 || (
                     estEnseignantConcerne(user, evaluation)
                     && String(evaluation.categorie || '').toLowerCase() === 'devoir'

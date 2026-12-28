@@ -1616,7 +1616,7 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
             : 'Arrivée pointée à ' + pointage.heureArrivee)
         this.scannedUser = null
         this.scannedCodeQR = null
-        setTimeout(() => this.scanSuccess = '', 4000)
+        if (this.autoAdvanceMode) setTimeout(() => this.scanSuccess = '', 4000)
       },
       error: (err) => {
         if (this.isDuplicateAttendanceError(err)) {
@@ -2138,6 +2138,13 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     return Math.max(0, situation?.montantExigibleImpayé || 0)
   }
 
+  montantExigeDate(situation: PointageSituationFinanciere): number {
+    if (typeof situation.montantAttenduDate === 'number' && Number.isFinite(situation.montantAttenduDate)) {
+      return Math.max(0, situation.montantAttenduDate)
+    }
+    return Math.max(0, (situation.montantPaye || 0) + (situation.montantExigibleImpayé || 0))
+  }
+
   libelleMois(mois: string | undefined | null): string {
     if (!mois) return '—'
     const m = String(mois).match(/^(\d{4})-(\d{2})$/)
@@ -2154,41 +2161,66 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   }
 
   libelleLigneSituation(ligne: PointageEcheanceFinanciere): string {
-    return ligne.type === 'inscription' ? 'Inscription' : `Échéance ${ligne.numeroEcheance}`
+    if (ligne.type === 'inscription') {
+      const mois = this.libelleMois(ligne.mois).split(' ')[0]
+      return mois && mois !== '—' ? `Inscription (${mois})` : 'Inscription'
+    }
+    const dateLimite = this.libelleDateLimite(ligne.dateLimite)
+    return `Échéance ${ligne.numeroEcheance}${dateLimite ? ` (${dateLimite})` : ''}`
   }
 
-  statutLigneSituation(ligne: PointageEcheanceFinanciere): 'paye' | 'partiel' | 'impaye' {
+  private libelleDateLimite(value: string | undefined | null): string {
+    if (!value) return ''
+    const dateOnly = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+    const date = dateOnly
+      ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+      : new Date(value)
+    if (Number.isNaN(date.getTime())) return ''
+    const mois = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc']
+    return `${String(date.getDate()).padStart(2, '0')} ${mois[date.getMonth()]}`
+  }
+
+  statutLigneSituation(ligne: PointageEcheanceFinanciere): 'paye' | 'partiel' | 'impaye' | 'avenir' {
     if (ligne.estPaye) return 'paye'
     if ((ligne.montantPaye || 0) > 0) return 'partiel'
-    return 'impaye'
+    return ligne.enRetard || ligne.statut === 'en_retard' ? 'impaye' : 'avenir'
   }
 
   libelleStatutLigneSituation(ligne: PointageEcheanceFinanciere): string {
     const statut = this.statutLigneSituation(ligne)
     if (statut === 'paye') return 'SOLDÉ'
     if (statut === 'partiel') return 'PARTIEL'
-    return 'NON PAYÉ'
+    return statut === 'impaye' ? 'NON PAYÉ' : 'À VENIR'
   }
 
   classeLigneSituation(ligne: PointageEcheanceFinanciere): string {
     const statut = this.statutLigneSituation(ligne)
     if (statut === 'paye') return 'is-paid'
     if (statut === 'partiel') return 'is-partial'
-    return 'is-unpaid'
+    return statut === 'impaye' ? 'is-unpaid' : 'is-upcoming'
   }
 
   styleLigneSituation(ligne: PointageEcheanceFinanciere): { [key: string]: string } {
     const statut = this.statutLigneSituation(ligne)
     if (statut === 'paye') return { backgroundColor: '#E8F5E9' }
     if (statut === 'partiel') return { backgroundColor: '#FFF3E0' }
-    return { backgroundColor: '#FFEBEE' }
+    if (statut === 'impaye') return { backgroundColor: '#FFEBEE' }
+    return { backgroundColor: '#FFFFFF' }
   }
 
   styleStatutLigneSituation(ligne: PointageEcheanceFinanciere): { [key: string]: string } {
     const statut = this.statutLigneSituation(ligne)
-    if (statut === 'paye') return { backgroundColor: '#00FF00', color: '#FFFFFF' }
-    if (statut === 'partiel') return { backgroundColor: '#FFC107', color: '#1F2937' }
-    return { backgroundColor: '#FF0000', color: '#FFFFFF' }
+    if (statut === 'paye') return { backgroundColor: '#15803D', color: '#FFFFFF' }
+    if (statut === 'partiel') return { backgroundColor: '#FEF3C7', color: '#92400E' }
+    if (statut === 'impaye') return { backgroundColor: '#DC2626', color: '#FFFFFF' }
+    return { backgroundColor: '#E2E8F0', color: '#475569' }
+  }
+
+  couleurResteLigneSituation(ligne: PointageEcheanceFinanciere): string {
+    const statut = this.statutLigneSituation(ligne)
+    if (statut === 'impaye') return '#B91C1C'
+    if (statut === 'partiel') return '#B45309'
+    return statut === 'paye' ? '#0F172A' : '#64748B'
   }
 
   totalPayeLignesSituation(situation: PointageSituationFinanciere | null | undefined): number {

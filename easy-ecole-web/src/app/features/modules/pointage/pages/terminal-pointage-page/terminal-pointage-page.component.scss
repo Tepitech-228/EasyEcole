@@ -770,17 +770,223 @@
 
 .pointage-manual-actions { display: flex; justify-content: center; gap: 0.6rem; margin-top: 0.9rem; }
 
+.pointage-result-shell--student {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.45fr);
+  align-items: stretch;
+  gap: 0.9rem;
+}
+
+.pointage-attendance-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
 .pointage-attendance-result {
   border: 2px solid transparent;
   border-radius: 22px;
-  padding: 1rem;
+  padding: 0.65rem;
 
-  &--warning { border-color: #FF0000; background: #FF0000; color: #fff; }
-  &--success { border-color: #00FF00; background: #00FF00; color: #fff; }
-  &--settled { border-color: #0000FF; background: #0000FF; color: #fff; }
+  &--warning { border-color: #b91c1c; background: #b91c1c; color: #fff; }
+  &--success { border-color: #047857; background: #047857; color: #fff; }
+  &--settled { border-color: #1d4ed8; background: #1d4ed8; color: #fff; }
 }
 
-.pointage-attendance-message { white-space: pre-line; }
+.pointage-attendance-result .pointage-state-card {
+  height: 100%;
+  border: 0;
+  padding: 0.8rem;
+  text-align: left;
+  background: transparent;
+  box-shadow: none;
+}
+
+.pointage-attendance-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+  padding-bottom: 0.7rem;
+
+  .state-title { margin: 0; color: #fff; font-size: 0.95rem; font-weight: 800; }
+}
+
+.pointage-attendance-heading-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.pointage-result-status {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.65rem;
+  font-weight: 850;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+
+  &--warning { color: #991b1b; background: #fee2e2; }
+  &--success { color: #166534; background: #dcfce7; }
+  &--settled { color: #1e40af; background: #dbeafe; }
+  &--neutral { color: #334155; background: #f1f5f9; }
+}
+
+.pointage-attendance-result .pointage-success-person {
+  width: 100%;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin: 0;
+  border: 0;
+  padding: 0.25rem 0.4rem 0.65rem;
+  text-align: center;
+  background: transparent;
+}
+
+.pointage-attendance-result .pointage-attendance-photo-frame {
+  width: 176px;
+  height: 176px;
+  padding: 6px;
+  border-color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.pointage-attendance-result .pointage-success-photo {
+  width: 156px;
+  height: 156px;
+  border-color: #fff;
+  box-shadow: 0 0 0 4px #facc15, 0 10px 22px rgba(15, 23, 42, 0.2);
+}
+
+.pointage-attendance-result .pointage-success-details {
+  align-items: center;
+  text-align: center;
+}
+
+.pointage-attendance-result .pointage-success-details > strong {
+  color: #fff;
+  font-size: 1.2rem;
+}
+
+.pointage-attendance-result .pointage-success-eyebrow,
+.pointage-attendance-result .pointage-success-role,
+.pointage-attendance-result .pointage-success-matricule,
+.pointage-attendance-result .pointage-success-matricule strong {
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.pointage-result-time {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.35rem 0 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 12px;
+  padding: 0.55rem 0.7rem;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+
+  > span:nth-child(2) { font-size: 0.67rem; font-weight: 750; text-transform: uppercase; }
+  > strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+}
+
+.pointage-result-staff-times {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0.35rem 0 0.65rem;
+
+  > div {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.2rem;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 10px;
+    padding: 0.5rem;
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  span { font-size: 0.58rem; font-weight: 750; text-transform: uppercase; }
+  strong { font-size: 0.8rem; overflow-wrap: anywhere; }
+}
+
+.pointage-result-message {
+  margin: 0 0 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 10px;
+  padding: 0.55rem 0.65rem;
+  color: #7f1d1d !important;
+  background: #fff7f7;
+  font-size: 0.68rem !important;
+  line-height: 1.45;
+}
+
+.pointage-attendance-result .pointage-message--warning {
+  color: #7c2d12;
+  background: #fff7ed;
+}
+
+.pointage-result-actions { margin-top: 0.65rem; }
+
+.pointage-attendance-time {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid #dce3ed;
+  border-radius: 12px;
+  padding: 0.65rem 0.85rem;
+  color: #172a49;
+  background: #fff;
+  box-shadow: 0 5px 14px rgba(19, 35, 63, 0.06);
+
+  > .material-symbols-outlined { color: #31588f; font-size: 1.2rem; }
+
+  > div {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.1rem 0.6rem;
+  }
+
+  .pointage-attendance-time-label {
+    color: #334155;
+    font-size: 0.65rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+  small { grid-column: 1 / -1; color: #64748b; font-size: 0.62rem; }
+}
+
+.pointage-attendance-message {
+  margin: 0;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #94a3b8;
+  border-radius: 10px;
+  padding: 0.55rem 0.65rem;
+  color: #334155;
+  background: #fff;
+  font-size: 0.68rem;
+  line-height: 1.45;
+  white-space: pre-line;
+
+  &--warning { border-color: #fecaca; border-left-color: #dc2626; color: #7f1d1d; background: #fff7f7; }
+  &--success { border-color: #bbf7d0; border-left-color: #16a34a; color: #166534; background: #f0fdf4; }
+  &--settled { border-color: #bfdbfe; border-left-color: #2563eb; color: #1e40af; background: #eff6ff; }
+}
 
 .pointage-scanned-card {
   overflow: hidden;
@@ -845,6 +1051,13 @@
       .dot { background: #fff; }
     }
   }
+}
+
+.pointage-scanned-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.45fr);
+  align-items: stretch;
+  gap: 0.9rem;
 }
 
 .pointage-scanned-head {
@@ -921,48 +1134,51 @@
 
 .pointage-finance { padding: 0 1.25rem 1.25rem; }
 .pointage-finance--result {
-  margin-top: 0.75rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid #dce3ed;
+  border-radius: 16px;
+  padding: 1rem;
   background: #fff;
+  box-shadow: 0 8px 22px rgba(19, 35, 63, 0.07);
+}
+
+.pointage-finance--result .pointage-finance-head {
+  border-top: 0;
+  padding-top: 0;
 }
 
 .pointage-finance--result-warning,
 .pointage-finance--result-success,
 .pointage-finance--result-settled {
-  border-color: rgba(255, 255, 255, 0.65);
-  background: transparent;
+  border-color: #dce3ed;
+  background: #fff;
 
   .pointage-finance-head {
-    border-color: rgba(255, 255, 255, 0.45);
-    h5 { color: #fff; }
+    border-color: #e8edf4;
+    h5 { color: #172a49; }
   }
 }
 
 .pointage-finance--result-settled {
-  .pointage-finance-head {
-    border-color: rgba(255, 255, 255, 0.45);
-    h5 { color: #fff; }
-  }
-
-  .pointage-finance-status { color: #fff; background: #0000FF; }
+  .pointage-finance-status { color: #1e40af; background: #dbeafe; }
 }
 
 .pointage-finance--result-warning .pointage-finance-status,
 .pointage-financial-status--warning {
-  color: #fff;
-  background: #FF0000;
+  color: #991b1b;
+  background: #fee2e2;
 }
 
 .pointage-finance--result-success .pointage-finance-status,
 .pointage-financial-status--success {
-  color: #fff;
-  background: #00FF00;
+  color: #166534;
+  background: #dcfce7;
 }
 
 .pointage-financial-status--settled {
-  color: #fff;
-  background: #0000FF;
+  color: #1e40af;
+  background: #dbeafe;
 }
 
 .pointage-finance-head {
@@ -992,12 +1208,29 @@
   &.is-settled { color: #fff; background: #0000FF; }
 }
 
+.pointage-finance--result-warning .pointage-finance-status.is-late {
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+.pointage-finance--result-success .pointage-finance-status.is-ok {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.pointage-finance--result-settled .pointage-finance-status.is-settled {
+  color: #1e40af;
+  background: #dbeafe;
+}
+
 .pointage-finance-summary {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.65rem;
   margin-top: 0.35rem;
 }
+
+.pointage-finance-summary--recap { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 .pointage-finance-summary-title {
   margin: 0.8rem 0 0;
@@ -1057,6 +1290,128 @@
   border-color: #fecaca;
   background: #fff1f2;
   strong { color: #dc2626; }
+}
+
+.pointage-finance-summary-item--due {
+  border-color: #fecaca;
+  background: #fff1f2;
+  strong { color: #dc2626; }
+}
+
+.pointage-finance-recap {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  border: 1px solid #dce3ed;
+  border-radius: 12px;
+  padding: 0.8rem;
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(19, 35, 63, 0.07);
+}
+
+.pointage-finance-recap > h3 {
+  margin: 0 0 0.55rem;
+  color: #172a49;
+  font-size: 0.72rem;
+  font-weight: 850;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+
+.pointage-finance-summary--recap {
+  gap: 0.45rem;
+
+  .pointage-finance-summary-item {
+    align-items: flex-start;
+    border-radius: 10px;
+    padding: 0.65rem 0.55rem;
+    text-align: left;
+  }
+
+  .pointage-finance-summary-label {
+    font-size: 0.58rem;
+    line-height: 1.3;
+  }
+
+  .pointage-finance-summary-item strong {
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+  }
+
+  .pointage-finance-summary-item small { font-size: 0.55rem; }
+}
+
+.pointage-schedule-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.65rem;
+
+  h3 {
+    margin: 0;
+    color: #172a49;
+    font-size: 0.78rem;
+    font-weight: 850;
+    line-height: 1.4;
+    text-transform: uppercase;
+  }
+
+  p { margin: 0.18rem 0 0; color: #64748b; font-size: 0.65rem; }
+}
+
+.pointage-schedule-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.pointage-schedule-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #334155;
+  font-size: 0.62rem;
+
+  th {
+    padding: 0.5rem 0.45rem;
+    color: #334155;
+    background: #f8fafc;
+    font-size: 0.57rem;
+    font-weight: 800;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  th:not(:first-child), td:not(:first-child) { text-align: right; }
+  th:last-child, td:last-child { text-align: center; }
+
+  td {
+    border-top: 1px solid #e8edf4;
+    padding: 0.48rem 0.45rem;
+    white-space: nowrap;
+  }
+
+  td:first-child { color: #1e293b; font-weight: 650; }
+}
+
+.pointage-schedule-paid { color: #15803d; font-weight: 700; }
+
+.pointage-schedule-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.18rem 0.38rem;
+  font-size: 0.53rem;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+.pointage-schedule-notice {
+  border: 1px solid #bfdbfe;
+  border-radius: 9px;
+  padding: 0.55rem;
+  color: #1e3a8a;
+  background: #eff6ff;
+  font-size: 0.68rem;
 }
 
 .pointage-finance-summary-icon {
@@ -1289,6 +1644,11 @@
   .pointage-page-shell { padding-top: 1rem; padding-bottom: 1.5rem; }
   .pointage-stream-filter { align-items: stretch; flex-direction: column; padding: 0.9rem; }
   .pointage-stream-filter__select { width: 100%; }
+  .pointage-result-shell--student { grid-template-columns: minmax(0, 1fr); }
+  .pointage-scanned-layout { grid-template-columns: minmax(0, 1fr); }
+  .pointage-finance--result { padding: 0.8rem; }
+  .pointage-finance-summary--recap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pointage-schedule-table { min-width: 520px; }
   .pointage-hero { min-height: 164px; border-radius: 21px; padding: 1.4rem 1.25rem; }
   .pointage-hero-mark { width: 64px; height: 64px; margin: 0 0 0 0.75rem; border-radius: 20px; }
   .pointage-hero-mark svg { width: 38px; height: 38px; }

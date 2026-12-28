@@ -20,6 +20,7 @@ function expectedAuthorization(
         case EvaluationAction.CREER:
             return role === RolesUtilisateur.SECRETAIRE
                 || role === RolesUtilisateur.SUPERVISEUR_GENERAL
+                || role === RolesUtilisateur.ADMIN
                 || (role === RolesUtilisateur.ENSEIGNANT && enseignantConcerne && categorie === 'devoir');
         case EvaluationAction.SAISIR:
         case EvaluationAction.IMPORTER:
@@ -91,6 +92,21 @@ describe('evaluation.policy', () => {
             EvaluationAction.CREER,
             3
         )).toBe(false);
+    });
+
+    it('autorise un admin à créer un devoir ou un examen', () => {
+        expect(canOnEvaluation(
+            { role: RolesUtilisateur.ADMIN, enseignantId: null },
+            { ...context, categorie: 'devoir' },
+            EvaluationAction.CREER,
+            3
+        )).toBe(true);
+        expect(canOnEvaluation(
+            { role: RolesUtilisateur.ADMIN, enseignantId: null },
+            { ...context, categorie: 'examen' },
+            EvaluationAction.CREER,
+            3
+        )).toBe(true);
     });
 
     it('autorise le secrétariat général à publier une évaluation uniquement', () => {
