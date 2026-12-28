@@ -263,7 +263,8 @@ services:
       - no-new-privileges:true
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
     volumes:
-      - redis_data:/data
+      # Volume neuf pour contourner l'AOF endommage ; redis_data est conserve.
+      - redis_data2:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -357,6 +358,7 @@ services:
 
 volumes:
   redis_data:
+  redis_data2:
 
 networks:
   app:
