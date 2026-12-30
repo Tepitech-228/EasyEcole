@@ -3,14 +3,15 @@ import { Request, Response } from "express";
 import { RhTauxHoraireEnseignant } from "../models/RhTauxHoraireEnseignant";
 import { RhEmploye } from "../models/RhEmploye";
 import { NiveauEtude } from "../../inscription/models/NiveauEtude";
-import { Cours } from "../../inscription/models/Cours";
 import { Enseignant } from "../../auth/models/Enseignant";
-import { Utilisateur } from "../../auth/models/Utilisateur";
 
 export default class RhTauxHoraireEnseignantController {
   static async getAll(_req: Request, res: Response): Promise<Response> {
     try {
-      return res.status(200).send(await RhTauxHoraireEnseignant.findAll({ order: [["niveauEtudeId", "ASC"], ["coursId", "ASC"]] }));
+      return res.status(200).send(await RhTauxHoraireEnseignant.findAll({
+        where: { niveauProfesseur: { [Op.ne]: null } },
+        order: [["niveauProfesseur", "ASC"], ["niveauEtudeId", "ASC"]],
+      }));
     } catch (error) {
       console.error("Erreur de lecture des taux enseignants:", error);
       return res.status(500).json({ success: false, message: "Les taux enseignants n’ont pas pu être chargés." });
@@ -19,28 +20,35 @@ export default class RhTauxHoraireEnseignantController {
 
   static async getOptions(_req: Request, res: Response): Promise<Response> {
     try {
-      const [niveaux, cours, employes] = await Promise.all([
+      const [niveaux, employes] = await Promise.all([
         NiveauEtude.findAll({ attributes: ["id", "libelle"], order: [["libelle", "ASC"]] }),
-        Cours.findAll({ attributes: ["id", "code", "intitule"], order: [["intitule", "ASC"]] }),
         RhEmploye.findAll({ where: { statut: "actif" }, attributes: ["utilisateurId", "nom", "prenoms"] }),
       ]);
       const utilisateurIds = employes.map(employe => Number(employe.utilisateurId));
       const enseignants = utilisateurIds.length
-        ? await Enseignant.findAll({ where: { utilisateurId: { [Op.in]: utilisateurIds } }, attributes: ["id", "utilisateurId", "matricule"] })
+        ? await Enseignant.findAll({
+          where: { utilisateurId: { [Op.in]: utilisateurIds } },
+          attributes: ["utilisateurId", "plusHautDiplome", "nifOtr"],
+          include: [{
+            association: Enseignant.associations.utilisateur,
+            attributes: ["nom", "prenoms"],
+            required: true
+          }]
+        })
         : [];
-      const utilisateurs = utilisateurIds.length
-        ? await Utilisateur.findAll({ where: { id: { [Op.in]: utilisateurIds } }, attributes: ["id", "nom", "prenoms"] })
-        : [];
-      const noms = new Map(utilisateurs.map(utilisateur => [Number(utilisateur.id), `${utilisateur.prenoms} ${utilisateur.nom}`.trim()]));
       return res.status(200).json({
         niveaux,
-        cours,
+        enseignantUtilisateurIds: enseignants.map(enseignant => Number(enseignant.utilisateurId)),
         enseignants: enseignants.map(enseignant => ({
-          id: enseignant.id,
-          utilisateurId: enseignant.utilisateurId,
-          matricule: enseignant.matricule,
-          nomComplet: noms.get(Number(enseignant.utilisateurId)) || enseignant.matricule || `Enseignant #${enseignant.id}`,
+          utilisateurId: Number(enseignant.utilisateurId),
+          nom: enseignant.utilisateur?.nom || "",
+          prenoms: enseignant.utilisateur?.prenoms || "",
+          plusHautDiplome: enseignant.plusHautDiplome || "",
+          nifFourni: Boolean(String(enseignant.nifOtr || "").trim()),
         })),
+        niveauxProfesseur: Array.from(new Set(
+          enseignants.map(enseignant => String(enseignant.plusHautDiplome || "").trim()).filter(Boolean)
+        )).sort((a, b) => a.localeCompare(b, "fr")),
       });
     } catch (error) {
       console.error("Erreur de chargement des options de taux enseignants:", error);
@@ -50,21 +58,19 @@ export default class RhTauxHoraireEnseignantController {
 
   static async save(req: Request, res: Response): Promise<Response> {
     const niveauEtudeId = Number(req.body.niveauEtudeId);
-    const coursId = Number(req.body.coursId);
-    const enseignantId = req.body.enseignantId === null || req.body.enseignantId === "" || req.body.enseignantId === undefined
-      ? null
-      : Number(req.body.enseignantId);
+    const niveauProfesseur = typeof req.body.niveauProfesseur === "string" ? req.body.niveauProfesseur.trim() : "";
     const tauxHoraire = Number(req.body.tauxHoraire);
     if (
       !Number.isSafeInteger(niveauEtudeId) || niveauEtudeId <= 0
-      || !Number.isSafeInteger(coursId) || coursId <= 0
-      || (enseignantId !== null && (!Number.isSafeInteger(enseignantId) || enseignantId <= 0))
-      || !Number.isFinite(tauxHoraire) || tauxHoraire < 0
+      || niveauProfesseur.length === 0 || niveauProfesseur.length > 150
+      || !Number.isFinite(tauxHoraire) || tauxHoraire <= 0
     ) {
-      return res.status(400).json({ success: false, message: "Le niveau, le cours, l’enseignant et le taux horaire sont invalides." });
+      return res.status(400).json({ success: false, message: "Le diplôme du professeur, le niveau de la classe et le taux horaire sont obligatoires et doivent être valides." });
     }
     try {
-      const where = { niveauEtudeId, coursId, enseignantId };
+      const niveau = await NiveauEtude.findByPk(niveauEtudeId);
+      if (!niveau) return res.status(400).json({ success: false, message: "Le niveau de la classe sélectionné n’existe pas." });
+      const where = { niveauEtudeId, niveauProfesseur, enseignantId: null, coursId: null };
       const existing = await RhTauxHoraireEnseignant.findOne({ where });
       if (existing) {
         await existing.update({ tauxHoraire });

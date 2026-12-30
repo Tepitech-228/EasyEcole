@@ -1,6 +1,11 @@
 <div class="flex flex-wrap justify-between items-start gap-x-8 gap-y-4 mb-8">
     <app-header-title title="Emplois du temps" subtitle="Consulter et gérer les emplois du temps"></app-header-title>
     <div *ngIf="peutGererPlanning" class="flex items-center gap-3">
+        <div class="inline-flex items-center gap-2 text-sm font-medium text-slate-600" role="status" aria-live="polite">
+            <span>Validation :</span>
+            <span class="rounded-full px-3 py-1 text-xs font-semibold"
+                [ngClass]="statutPublicationClass">{{ statutPublicationLabel }}</span>
+        </div>
         <button *ngIf="!soumissionLoading" (click)="soumettreEmploiDuTemps()"
             class="inline-flex items-center px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors border-0 cursor-pointer">
             Soumettre au DG
@@ -160,7 +165,8 @@
     <div #planningCalendar class="mt-8 planning-calendar-scroll" aria-label="Planning hebdomadaire">
         <full-calendar #calendar [options]="calendarOptions" [deepChangeDetection]="true">
             <ng-template #eventContent let-arg>
-                <article class="planning-event" [class.planning-event--manageable]="peutGererPlanning"
+                <article *ngIf="!arg.event.extendedProps.stackedSessions?.length; else stackedSessions"
+                    class="planning-event" [class.planning-event--manageable]="peutGererPlanning"
                     [style.border-left]="'4px solid ' + (arg.event.extendedProps.couleur || '#64748b')"
                     [style.background-color]="(arg.event.extendedProps.couleur || '#64748b') + '14'"
                     [attr.title]="getEventTooltip(arg.event)">
@@ -227,6 +233,54 @@
                         </button>
                     </div>
                 </article>
+                <ng-template #stackedSessions>
+                    <div class="planning-event__stack">
+                        <article *ngFor="let session of arg.event.extendedProps.stackedSessions"
+                            class="planning-event__stack-card"
+                            [style.border-left]="'4px solid ' + session.couleur"
+                            [style.background]="session.couleur + '14'">
+                            <div class="planning-event__stack-heading">
+                                <time class="planning-event__stack-time">{{ session.startTime }}–{{ session.endTime }}</time>
+                                <div *ngIf="peutGererPlanning" class="planning-event__stack-actions">
+                                    <button type="button" title="Modifier la séance"
+                                        [attr.aria-label]="'Modifier ' + session.title"
+                                        (click)="$event.stopPropagation(); ouvrirModificationSeance(session)">
+                                        <mat-icon aria-hidden="true">edit</mat-icon>
+                                    </button>
+                                    <button type="button" title="Supprimer la séance"
+                                        [attr.aria-label]="'Supprimer ' + session.title"
+                                        (click)="$event.stopPropagation(); ouvrirSuppressionSeance(session)">
+                                        <mat-icon aria-hidden="true">delete_outline</mat-icon>
+                                    </button>
+                                </div>
+                            </div>
+                            <strong class="planning-event__stack-title" [title]="session.title">{{ session.title }}</strong>
+                            <div class="planning-event__stack-details">
+                                <span>{{ session.enseignant || 'Enseignant non attribué' }}</span>
+                                <span>{{ session.classe || 'Classe non précisée' }}</span>
+                                <span>{{ session.salle || 'Salle non attribuée' }}</span>
+                            </div>
+                            <span *ngIf="rolesValue.isSurveillant || rolesValue.isSuperviseurGeneral"
+                                class="planning-event__stack-status">{{ session.statutPointage || 'a_venir' }}</span>
+                            <div *ngIf="rolesValue.isEnseignant" class="planning-event__attendance">
+                                <span *ngIf="session.pointage?.heureDebutReelle">
+                                    Début retenu : {{ session.pointage.heureDebutEffective || session.pointage.heureDebutReelle }}
+                                </span>
+                                <button *ngIf="!session.pointage?.heureDebutReelle" type="button"
+                                    [disabled]="pointageEnCours[session.id]"
+                                    (click)="$event.stopPropagation(); pointerSeance(planningEvent(session.id), 'debut')">
+                                    Pointer début
+                                </button>
+                                <span *ngIf="session.pointage?.heureFinReelle">Fin : {{ session.pointage.heureFinReelle }}</span>
+                                <button *ngIf="session.pointage?.heureDebutReelle && !session.pointage?.heureFinReelle"
+                                    type="button" [disabled]="pointageEnCours[session.id]"
+                                    (click)="$event.stopPropagation(); pointerSeance(planningEvent(session.id), 'fin')">
+                                    Pointer fin
+                                </button>
+                            </div>
+                        </article>
+                    </div>
+                </ng-template>
             </ng-template>
         </full-calendar>
     </div>

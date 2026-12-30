@@ -61,7 +61,7 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
     {
         label: 'Direction',
         icon: 'groups',
-        allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN],
+        allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL],
         groups: [
             {
                 label: 'Pilotage de l’établissement',
@@ -69,7 +69,7 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                 items: [
                     { label: 'Vue d’ensemble', route: '/direction', icon: 'dashboard', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                     { label: 'Validations à traiter', route: '/direction/validations', icon: 'fact_check', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
-                    { label: 'Emplois du temps', route: '/direction/emplois-du-temps', icon: 'calendar_month', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
+                    { label: 'Emplois du temps', route: '/direction/emplois-du-temps', icon: 'calendar_month', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN, RolesUtilisateur.SUPERVISEUR_GENERAL] },
                     { label: 'Suivi des services', route: '/direction/services', icon: 'business', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                     { label: 'Rapports', route: '/direction/rapports', icon: 'assessment', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
                     { label: 'Journal des décisions', route: '/direction/decisions', icon: 'history', allowedRoles: [RolesUtilisateur.INSTITUTION, RolesUtilisateur.ADMIN] },
@@ -318,23 +318,12 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                 icon: 'badge',
                 allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN],
                 items: [
-                    { label: 'Employes', route: '/rh/employes', icon: 'badge', permissionKey: 'menu.rh.employes' },
                     { label: "Offres d'emploi", route: '/rh/offres-emploi', icon: 'work', permissionKey: 'menu.rh.offres-emploi' },
                     { label: 'Candidatures', route: '/rh/candidatures', icon: 'receipt_long', permissionKey: 'menu.rh.candidatures' },
-                    { label: 'Catégories professionnelles', route: '/rh/categories-professionnelles', icon: 'category', permissionKey: 'menu.rh.categories-professionnelles', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
-                    { label: 'Grilles salariales', route: '/rh/grilles-salariales', icon: 'table_chart', permissionKey: 'menu.rh.grilles-salariales', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
-                    { label: 'Paramètres paie', route: '/rh/parametres-paie', icon: 'settings', permissionKey: 'menu.rh.parametres-paie', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
+                    { label: 'Paramètres des taux horaires', route: '/rh/parametres-taux-horaires', icon: 'settings', permissionKey: 'menu.rh.grilles-salariales', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
                     { label: 'Paie', route: '/rh/paie', icon: 'paid', permissionKey: 'menu.rh.paie' },
-                    { label: 'Heures supplémentaires', route: '/rh/heures-supplementaires', icon: 'schedule', permissionKey: 'menu.rh.heures-supplementaires', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
-                    { label: 'Prêts / Avances', route: '/rh/prets', icon: 'account_balance', permissionKey: 'menu.rh.prets', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
-                    { label: 'Prestataires', route: '/rh/prestataires', icon: 'badge', permissionKey: 'menu.rh.prestataires', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
-                    { label: 'Indemnités prestataires', route: '/rh/indemnites-prestataires', icon: 'payments', permissionKey: 'menu.rh.indemnites-prestataires', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
-                    { label: 'Prestations', route: '/rh/prestations', icon: 'cycle', permissionKey: 'menu.rh.prestations' },
                     { label: 'Contrats', route: '/rh/contrats-enseignant', icon: 'file_copy', permissionKey: 'menu.rh.contrats', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
-                    { label: 'Formations', route: '/rh/formations', icon: 'school', permissionKey: 'menu.rh.formations' },
-                    { label: 'Évaluations', route: '/rh/evaluations', icon: 'assessment', permissionKey: 'menu.rh.evaluations' },
                     { label: 'Planning personnel', route: '/rh/planning-personnel', icon: 'calendar_view_week', permissionKey: 'menu.rh.planning-personnel', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN, RolesUtilisateur.INSTITUTION] },
-                    { label: 'Reportings RH', route: '/rh/reportings', icon: 'assessment', permissionKey: 'menu.rh.reportings', allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN] },
                 ]
             },
             {
@@ -343,7 +332,6 @@ export const MENU_CONFIG: MenuPoleConfig[] = [
                 allowedRoles: [RolesUtilisateur.RESSOURCES_HUMAINES, RolesUtilisateur.ADMIN, RolesUtilisateur.INSTITUTION, RolesUtilisateur.ENSEIGNANT],
                 items: [
                     { label: 'Demandes de congé', route: '/rh/demandes-conge', icon: 'receipt_long', permissionKey: 'menu.rh.demandes-conge' },
-                    { label: 'Soldes de congé', route: '/rh/soldes-conge', icon: 'event_note', permissionKey: 'menu.rh.soldes-conge' },
                 ]
             },
             {

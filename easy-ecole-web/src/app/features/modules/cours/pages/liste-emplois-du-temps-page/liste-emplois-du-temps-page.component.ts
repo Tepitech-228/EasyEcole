@@ -8,7 +8,7 @@ import allLocales from '@fullcalendar/core/locales-all';
 import { FullCalendarComponent } from '@fullcalendar/angular';
 import { JoursSemaine } from 'src/app/data/enums/JoursSemaine';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
-import { SeanceService } from 'src/app/data/modules/inscription/services/seance.service';
+import { EmploiDuTempsApprobation, SeanceService } from 'src/app/data/modules/inscription/services/seance.service';
 import { ConflitSeance, PlanningEvent, Seance } from 'src/app/data/modules/inscription/models/Seance.model';
 import { Cours } from 'src/app/data/modules/inscription/models/Cours.model';
 import { CoursService } from 'src/app/data/modules/inscription/services/cours.service';
@@ -30,6 +30,7 @@ import { catchError, concatMap, map, toArray } from 'rxjs/operators';
 const COULEURS_PALETTE = [
   '#2563eb', '#ca8a04',
 ];
+const COULEURS_BADGES_CLASSE = ['#dbeafe', '#bbf7d0', '#fde68a', '#e9d5ff'];
 
 const OPTION_JOURS_OUVRABLES = 'LUNDI_VENDREDI';
 const JOURS_OUVRABLES: JoursSemaine[] = [
@@ -73,6 +74,8 @@ interface GroupeExportPlanning {
   classe: string;
   rows: LigneExportPlanning[];
 }
+
+type StatutPublication = EmploiDuTempsApprobation['statut'] | 'non_soumis' | null;
 
 @Component({
   selector: 'app-liste-emplois-du-temps-page',
@@ -215,6 +218,10 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   showSoumissionMessage: boolean = false
   soumissionReussie: boolean = false
   soumissionMessage: string = ''
+  statutPublication: StatutPublication = null
+  statutPublicationLoading = false
+  statutPublicationErreur = false
+  private statutPublicationRequestId = 0
 
   // Import
   showImportPreview: boolean = false
@@ -381,13 +388,67 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     return this.sitesDisponibles.find(site => Number(site.id) === this.siteCiblePlanningId)
   }
 
+  get statutPublicationLabel(): string {
+    if (this.statutPublicationLoading) return 'Vérification…'
+    if (this.statutPublicationErreur) return 'Statut indisponible'
+    if (!this.siteCiblePlanningId) return 'Choisissez un site'
+    const labels: Record<Exclude<StatutPublication, null>, string> = {
+      en_attente: 'En attente',
+      a_corriger: 'À corriger',
+      publie: 'Publié',
+      obsolet: 'À resoumettre',
+      non_soumis: 'Non soumis',
+    }
+    return this.statutPublication ? labels[this.statutPublication] : 'Statut inconnu'
+  }
+
+  get statutPublicationClass(): string {
+    if (this.statutPublication === 'publie') return 'bg-emerald-100 text-emerald-800'
+    if (this.statutPublication === 'en_attente' || this.statutPublication === 'a_corriger') {
+      return 'bg-amber-100 text-amber-800'
+    }
+    if (this.statutPublicationErreur) return 'bg-red-100 text-red-800'
+    return 'bg-slate-100 text-slate-700'
+  }
+
+  chargerStatutPublication(): void {
+    const etablissementId = this.siteCiblePlanningId
+    const requestId = ++this.statutPublicationRequestId
+    this.statutPublicationErreur = false
+    if (!this.peutGererPlanning || !etablissementId) {
+      this.statutPublication = null
+      this.statutPublicationLoading = false
+      return
+    }
+
+    this.statutPublicationLoading = true
+    this.seanceService.getApprobations(etablissementId).subscribe({
+      next: result => {
+        if (requestId !== this.statutPublicationRequestId) return
+        this.statutPublication = result.data?.[0]?.statut || 'non_soumis'
+        this.statutPublicationLoading = false
+      },
+      error: error => {
+        if (requestId !== this.statutPublicationRequestId) return
+        console.error('[Emploi du temps] Impossible de charger le statut de publication', error)
+        this.statutPublication = null
+        this.statutPublicationLoading = false
+        this.statutPublicationErreur = true
+      },
+    })
+  }
+
   private getSitesPlanning(): void {
     this.sitesLoading = true
     this.sitesError = ''
     this.authService.getSitesMoi().subscribe({
       next: (sites) => {
         this.sitesDisponibles = sites
+        if (!this.filterSiteId && sites.length === 1) {
+          this.filterSiteId = String(sites[0].id)
+        }
         this.sitesLoading = false
+        this.chargerStatutPublication()
         this.getCours()
         this.getEnseignants()
         this.getClasses()
@@ -536,6 +597,26 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     ].filter(Boolean).join('\n')
   }
 
+  private heureAffichee(value: Date | string): string {
+    const match = String(value).match(/(\d{1,2}):(\d{2})/)
+    return match ? `${match[1].padStart(2, '0')}:${match[2]}` : ''
+  }
+
+  private minutesDepuisHeure(heure: string): number | null {
+    const match = heure.match(/^(\d{2}):(\d{2})$/)
+    if (!match) return null
+    const heures = Number(match[1])
+    const minutes = Number(match[2])
+    return heures < 24 && minutes < 60 ? heures * 60 + minutes : null
+  }
+
+  private dureeEnMinutes(debut: string, fin: string): number | null {
+    const debutMinutes = this.minutesDepuisHeure(debut)
+    const finMinutes = this.minutesDepuisHeure(fin)
+    if (debutMinutes === null || finMinutes === null || finMinutes <= debutMinutes) return null
+    return finMinutes - debutMinutes
+  }
+
   loadPlanning(semaineDebut: string, semaineFin: string): void {
     const enseignantId = this.filterEnseignantId || undefined
     const classeId = this.filterClasseId || undefined
@@ -552,29 +633,52 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
           const filteredEvents = events
             .filter((event) => !this.filterSiteId || String(event.etablissementId) === this.filterSiteId)
           this.calculerLargeursColonnes(filteredEvents)
-          const calendarEvents: EventInput[] = filteredEvents.map((event: PlanningEvent, index: number) => {
-            const titreAffiche = event.cours?.intitule || event.titre
+          const preparedEvents = filteredEvents.map((event: PlanningEvent, index: number) => {
+            const title = event.cours?.intitule || event.titre
             const couleur = this.getCouleurMatiere(`${event.cours?.intitule || ''} ${event.titre}`)
             const classe = this.getClassePourPlanning(event)
-            const heureDebut = this.getPlanningTimeValue(event.heureDebut)
-            const heureFin = this.getPlanningTimeValue(event.heureFin)
-            return {
+            const startTime = this.heureAffichee(event.heureDebut)
+            const endTime = this.heureAffichee(event.heureFin)
+            const startMinutes = this.minutesDepuisHeure(startTime)
+            const endMinutes = this.minutesDepuisHeure(endTime)
+            const dureeMinutes = this.dureeEnMinutes(startTime, endTime)
+            const enseignant = `${event.enseignant?.utilisateur?.nom || ''} ${event.enseignant?.utilisateur?.prenoms || ''}`.trim()
+            const salle = event.salle || event.salleDeClasse?.libelle || ''
+            const session = {
               id: event.id,
-              title: titreAffiche,
-              start: `${event.date}T${heureDebut}`,
-              end: `${event.date}T${heureFin}`,
+              seanceId: event.seanceId,
+              title,
+              date: event.date,
+              startTime,
+              endTime,
+              salle,
+              enseignant,
+              couleur,
+              couleurBadgeClasse: COULEURS_BADGES_CLASSE[index % COULEURS_BADGES_CLASSE.length],
+              classe: classe ? this.getClasseOptionLabel(classe) : '',
+              etablissementId: event.etablissementId,
+              etablissement: event.etablissement?.nom,
+              pointage: event.pointage,
+              statutPointage: event.statutPointage,
+            }
+            const calendarEvent: EventInput = {
+              id: event.id,
+              title,
+              start: `${event.date}T${startTime}:00`,
+              end: `${event.date}T${endTime}:00`,
               backgroundColor: 'transparent',
               borderColor: 'transparent',
               textColor: '#111827',
               extendedProps: {
                 seanceId: event.seanceId,
-                index: index,
+                index,
                 description: event.description,
-                salle: event.salle || event.salleDeClasse?.libelle || '',
+                salle,
                 salleDeClasseId: event.salleDeClasseId,
-                startTime: heureDebut.slice(0, 5),
-                endTime: heureFin.slice(0, 5),
-                enseignant: `${event.enseignant?.utilisateur?.nom || ''} ${event.enseignant?.utilisateur?.prenoms || ''}`.trim(),
+                startTime,
+                endTime,
+                compact: dureeMinutes !== null && dureeMinutes <= 30,
+                enseignant,
                 enseignantId: event.enseignantId,
                 cours: event.cours,
                 coursId: event.coursId,
@@ -590,7 +694,58 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
                 statutPointage: event.statutPointage,
               },
             }
+            return { date: event.date, startMinutes, endMinutes, session, calendarEvent }
           })
+
+          const evenementsParJour = new Map<string, typeof preparedEvents>()
+          for (const event of preparedEvents) {
+            const jour = evenementsParJour.get(event.date) || []
+            jour.push(event)
+            evenementsParJour.set(event.date, jour)
+          }
+
+          const calendarEvents: EventInput[] = []
+          for (const jourEvents of evenementsParJour.values()) {
+            jourEvents.sort((a, b) => (a.startMinutes ?? Infinity) - (b.startMinutes ?? Infinity))
+            let groupe = [] as typeof jourEvents
+            let groupeFin = -1
+            const ajouterGroupe = (): void => {
+              if (groupe.length === 1) {
+                calendarEvents.push(groupe[0].calendarEvent)
+              } else if (groupe.length > 1) {
+                const premier = groupe[0].session
+                const fin = groupe.reduce(
+                  (finLaPlusTard, item) => Math.max(finLaPlusTard, item.endMinutes || finLaPlusTard),
+                  groupeFin
+                )
+                const sessionFin = groupe.find(item => item.endMinutes === fin)?.session || groupe[0].session
+                calendarEvents.push({
+                  id: `stack-${groupe.map(item => item.session.id).join('-')}`,
+                  title: `${groupe.length} séances`,
+                  start: `${premier.date}T${premier.startTime}:00`,
+                  end: `${sessionFin.date}T${sessionFin.endTime}:00`,
+                  backgroundColor: 'transparent',
+                  borderColor: 'transparent',
+                  textColor: '#1e293b',
+                  extendedProps: { stackedSessions: groupe.map(item => item.session) },
+                })
+              }
+              groupe = []
+              groupeFin = -1
+            }
+
+            for (const event of jourEvents) {
+              if (event.startMinutes === null || event.endMinutes === null) {
+                ajouterGroupe()
+                calendarEvents.push(event.calendarEvent)
+                continue
+              }
+              if (groupe.length && event.startMinutes >= groupeFin) ajouterGroupe()
+              groupe.push(event)
+              groupeFin = Math.max(groupeFin, event.endMinutes)
+            }
+            ajouterGroupe()
+          }
 
           const calendarApi = this.calendarComponent?.getApi()
           if (calendarApi) {
@@ -617,6 +772,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
   onPlanningSiteChange(siteId: string): void {
     this.filterSiteId = siteId
     this.filterClasseId = ''
+    this.chargerStatutPublication()
     this.classes = []
     this.sallesDisponibles = []
     this.cours = []
@@ -880,7 +1036,8 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   handleEventClick(clickInfo: any) {
     if (this.peutGererPlanning) {
-      this.openModificationSeanceModal(clickInfo)
+      const sessions = clickInfo.event.extendedProps?.stackedSessions
+      this.ouvrirModificationSeance(sessions?.[0] || clickInfo.event.extendedProps, clickInfo.event.id)
     }
   }
 
@@ -909,6 +1066,30 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
     this.showConflits = false
     this.conflits = []
     this.showNouvelleSeanceModal = true
+  }
+
+  ouvrirModificationSeance(session: any, id?: string): void {
+    this.openModificationSeanceModal({
+      event: {
+        id: id || session.id,
+        extendedProps: {
+          seanceId: session.seanceId,
+          etablissementId: session.etablissementId,
+        },
+      },
+    })
+  }
+
+  ouvrirSuppressionSeance(session: any): void {
+    this.openSuppressionSeanceModal({
+      event: {
+        id: session.id,
+        extendedProps: {
+          seanceId: session.seanceId,
+          etablissementId: session.etablissementId,
+        },
+      },
+    })
   }
 
   prevDate(): void {
@@ -1455,6 +1636,7 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
         this.showSoumissionMessage = true;
         this.soumissionReussie = true;
         this.soumissionMessage = res.message || "Emploi du temps soumis à l’approbation du Directeur.";
+        this.chargerStatutPublication();
         setTimeout(() => this.showSoumissionMessage = false, 5000);
       },
       error: (err) => {

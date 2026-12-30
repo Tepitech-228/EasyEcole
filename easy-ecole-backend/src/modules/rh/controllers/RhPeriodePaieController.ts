@@ -68,14 +68,26 @@ export default class RhPeriodePaieController {
       if (population !== undefined && population !== "personnel" && population !== "enseignants") {
         return res.status(400).json({ success: false, message: "La population doit être 'personnel' ou 'enseignants'." });
       }
-      const count = await RhPaieService.genererBulletinsPourPeriode(periode, population as "personnel" | "enseignants" | undefined);
+      const resultat = await RhPaieService.genererBulletinsPourPeriode(
+        periode,
+        population as "personnel" | "enseignants" | undefined
+      );
+      const message = resultat.generated === 0
+        ? resultat.bulletinsProteges > 0
+          ? `Aucun nouveau bulletin généré : ${resultat.bulletinsProteges} bulletin(s) validé(s) ou versé(s) conservé(s).`
+          : "Aucun bulletin à générer."
+        : resultat.bulletinsProteges > 0
+          ? `${resultat.generated} bulletin(s) généré(s) ; ${resultat.bulletinsProteges} bulletin(s) validé(s) ou versé(s) conservé(s).`
+          : `${resultat.generated} bulletin(s) généré(s).`;
 
-      return res.status(200).json({ success: true, message: `${count} bulletins générés`, count });
+      return res.status(200).json({
+        success: true,
+        message,
+        count: resultat.generated,
+        bulletinsProteges: resultat.bulletinsProteges,
+      });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Erreur inattendue pendant la génération des bulletins.";
-      if (message.includes('régénération refusée')) {
-        return res.status(409).json({ success: false, message });
-      }
       if (message.startsWith("Aucun taux") || message.startsWith("Le taux") || message.startsWith("L’employé") || message.startsWith("Le pointage")) {
         return res.status(400).json({ success: false, message });
       }

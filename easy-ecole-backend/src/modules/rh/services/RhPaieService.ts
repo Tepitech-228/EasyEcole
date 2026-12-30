@@ -13,6 +13,7 @@ import { Pointage } from "../../inscription/models/Pointage";
 import { SeancePointage } from "../../inscription/models/SeancePointage";
 import { Seance } from "../../inscription/models/Seance";
 import { Enseignant } from "../../auth/models/Enseignant";
+import { calculerRetenuePrestataire } from "./RhRetenuePrestataire";
 
 export type PopulationPaie = "personnel" | "enseignants";
 
@@ -67,6 +68,11 @@ export interface ResultatBulletin {
   totalRetenues: number;
   netAPayer: number;
   lignes: LigneBulletinInput[];
+}
+
+export interface ResultatGenerationBulletins {
+  generated: number;
+  bulletinsProteges: number;
 }
 
 /**
@@ -149,6 +155,9 @@ export class RhPaieService {
       : null;
     if (population === "enseignants" && !enseignant) {
       throw new Error(`L’employé ${employe.id} n’est pas relié à un profil enseignant.`);
+    }
+    if (population === "enseignants" && !String(enseignant?.plusHautDiplome || "").trim()) {
+      throw new Error(`Le plus haut diplôme de l’enseignant ${employe.prenoms || ""} ${employe.nom || employe.id} doit être renseigné pour calculer son indemnité.`);
     }
 
     if (population === "personnel") {
@@ -240,17 +249,16 @@ export class RhPaieService {
         if (!seance || !pointage.etablissement || niveauEtudeId <= 0 || coursId <= 0) {
           throw new Error(`Le pointage de séance #${pointage.id} n’est pas associé à un site, un cours et un niveau d’étude.`);
         }
-        const taux = await RhTauxHoraireEnseignant.findAll({
+        const tauxEffectif = await RhTauxHoraireEnseignant.findOne({
           where: {
             niveauEtudeId,
-            coursId,
-            [Op.or]: [{ enseignantId: Number(enseignant.id) }, { enseignantId: null }],
+            niveauProfesseur: String(enseignant?.plusHautDiplome).trim(),
+            enseignantId: null,
+            coursId: null,
           },
         });
-        const tauxEffectif = taux.find(item => Number(item.enseignantId) === Number(enseignant.id))
-          || taux.find(item => item.enseignantId === null);
         if (!tauxEffectif) {
-          throw new Error(`Aucun taux horaire n’est défini pour le cours ${seance.cours?.intitule || coursId}, niveau ${seance.niveauEtude?.libelle || niveauEtudeId}.`);
+          throw new Error(`Aucun taux horaire n’est défini pour le diplôme ${enseignant?.plusHautDiplome} et le niveau ${seance.niveauEtude?.libelle || niveauEtudeId}.`);
         }
         const heures = (fin - debut) / 60;
         const tauxHoraire = Number(tauxEffectif.tauxHoraire);
@@ -272,6 +280,7 @@ export class RhPaieService {
     for (const rubrique of rubriques) {
       if (rubrique.modeCalcul !== "fixe" && rubrique.modeCalcul !== "pourcentage") continue;
       if (["SALAIRE_BASE", "SAL"].includes(rubrique.code)) continue;
+      if (population === "enseignants" && rubrique.code.toUpperCase() === "RETENUE_FISCALE") continue;
       const valeur = Number(rubrique.valeur) || 0;
       const base = rubrique.modeCalcul === "pourcentage"
         ? lignes.filter(ligne => ligne.type === "gain").reduce((total, ligne) => total + ligne.montant, 0)
@@ -295,16 +304,21 @@ export class RhPaieService {
     const totalBrut = arrondirMontant(lignes
       .filter(ligne => ligne.type === "gain")
       .reduce((sum, ligne) => sum + ligne.montant, 0));
-    const tauxFiscal = Number(employe.tauxFiscal) || 0;
+    const retenuePrestataire = population === "enseignants"
+      ? calculerRetenuePrestataire(totalBrut, enseignant?.nifOtr)
+      : null;
+    const tauxFiscal = retenuePrestataire ? retenuePrestataire.taux : Number(employe.tauxFiscal) || 0;
     if (tauxFiscal < 0 || tauxFiscal > 1) {
       throw new Error(`Le taux fiscal de ${employe.prenoms || ""} ${employe.nom || employe.id} doit être entre 0 et 1 (ex. 0,05 pour 5 %).`);
     }
-    const montantFiscal = arrondirMontant(totalBrut * tauxFiscal);
+    const montantFiscal = retenuePrestataire ? retenuePrestataire.montant : arrondirMontant(totalBrut * tauxFiscal);
     if (montantFiscal > 0) {
       lignes.push({
         source: "retrait",
         rubrique: await this.trouverOuCreerRubrique("RETENUE_FISCALE", "Retenue fiscale", "retenue"),
-        libelle: `Retenue fiscale (${(tauxFiscal * 100).toFixed(2)} %)`,
+        libelle: retenuePrestataire
+          ? `Retenue prestataire ${enseignant?.nifOtr?.trim() ? "avec NIF" : "sans NIF"} (${(tauxFiscal * 100).toFixed(0)} %)`
+          : `Retenue fiscale (${(tauxFiscal * 100).toFixed(2)} %)`,
         base: totalBrut,
         taux: tauxFiscal * 100,
         montant: montantFiscal,
@@ -501,17 +515,12 @@ export class RhPaieService {
   }
 
   /**
-   * Regénère proprement les bulletins d'une période de façon IDEMPOTENTE.
-   *
-   * Choix d'idempotence retenu : "régénération propre sans duplication".
-   *  - Si des bulletins existent et sont TOUS en statut 'brouillon' → on les supprime
-   *    (bulletins + lignes) puis on les recrée avec le calcul à jour.
-   *  - Si au moins un bulletin est déjà 'validé' ou 'versé' → on REFUSE la régénération
-   *    afin de ne pas écraser une paie validée/versée (protection contre toute perte).
-   *
-   * @returns le nombre de bulletins générés
+   * Génère ou actualise les bulletins d'une période sans modifier ceux déjà finalisés.
    */
-  static async genererBulletinsPourPeriode(periode: RhPeriodePaie, population?: PopulationPaie): Promise<number> {
+  static async genererBulletinsPourPeriode(
+    periode: RhPeriodePaie,
+    population?: PopulationPaie
+  ): Promise<ResultatGenerationBulletins> {
     let employes = await RhEmploye.findAll({ where: { statut: 'actif' } });
     if (population) {
       const utilisateurIds = employes.map(employe => Number(employe.utilisateurId));
@@ -523,37 +532,47 @@ export class RhPaieService {
         ? utilisateurEnseignantIds.has(Number(employe.utilisateurId))
         : !utilisateurEnseignantIds.has(Number(employe.utilisateurId)));
     }
-    if (employes.length === 0) return 0;
+    if (employes.length === 0) return { generated: 0, bulletinsProteges: 0 };
     const rubriques = await RhRubriquePaie.findAll();
     const rubriqueBase = await this.trouverRubriqueSalaireBase();
-
-    const whereBulletins = population
-      ? { periodeId: periode.id, employeId: { [Op.in]: employes.map(employe => employe.id) } }
-      : { periodeId: periode.id };
-    const bulletinsExistants = await RhBulletinPaie.findAll({ where: whereBulletins });
-
-    // Vérification d'idempotence / protection.
-    const aUnBulletinFinalise = bulletinsExistants.some(b => b.statut === 'validé' || b.statut === 'versé');
-    if (bulletinsExistants.length > 0 && aUnBulletinFinalise) {
-      throw new Error(
-        `La période ${periode.mois}/${periode.annee} contient des bulletins validés ou versés : régénération refusée pour éviter toute perte de données.`
-      );
-    }
-
-    // Purge propre des anciens bulletins (les lignes sont supprimées en cascade).
-    for (const b of bulletinsExistants) {
-      await RhLigneBulletin.destroy({ where: { bulletinId: b.id } });
-      await b.destroy();
-    }
 
     const sequelize = DatabaseConnection.getInstance().sequelize;
     const transaction = await sequelize.transaction();
     try {
-      for (const employe of employes) {
+      const bulletinsExistants = await RhBulletinPaie.findAll({
+        where: {
+          periodeId: periode.id,
+          employeId: { [Op.in]: employes.map(employe => employe.id) },
+        },
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+      });
+      const employesAvecBulletinProtege = new Set(
+        bulletinsExistants
+          .filter(bulletin => bulletin.statut !== 'brouillon')
+          .map(bulletin => Number(bulletin.employeId))
+      );
+      const bulletinsProteges = bulletinsExistants.filter(
+        bulletin => bulletin.statut === 'validé' || bulletin.statut === 'versé'
+      ).length;
+      const bulletinsBrouillonAActualiser = bulletinsExistants.filter(
+        bulletin => bulletin.statut === 'brouillon'
+          && !employesAvecBulletinProtege.has(Number(bulletin.employeId))
+      );
+      const employesAGenerer = employes.filter(
+        employe => !employesAvecBulletinProtege.has(Number(employe.id))
+      );
+
+      for (const bulletin of bulletinsBrouillonAActualiser) {
+        await RhLigneBulletin.destroy({ where: { bulletinId: bulletin.id }, transaction });
+        await bulletin.destroy({ transaction });
+      }
+
+      for (const employe of employesAGenerer) {
         await this.genererBulletinPourEmploye(periode, employe, rubriques, rubriqueBase, { transaction, population });
       }
       await transaction.commit();
-      return employes.length;
+      return { generated: employesAGenerer.length, bulletinsProteges };
     } catch (error) {
       await transaction.rollback();
       throw error;

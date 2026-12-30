@@ -1,0 +1,65 @@
+.rate-population-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.65rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  padding: 0.55rem;
+  background: #f1f5f9;
+}
+
+.nif-badge {
+  display: inline-flex;
+  border-radius: 9999px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+
+  &--provided { color: #166534; background: #dcfce7; }
+  &--missing { color: #991b1b; background: #fee2e2; }
+}
+
+.rate-population-tab {
+  display: flex;
+  min-height: 70px;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  color: #475569;
+  background: transparent;
+  text-align: left;
+  transition: background-color 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+
+  > .material-symbols-outlined {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 0.65rem;
+    background: #e2e8f0;
+  }
+
+  > span:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  strong { font-size: 0.85rem; }
+  small { color: #64748b; font-size: 0.7rem; }
+  &:hover { background: #fff; }
+  &:focus-visible { outline: 3px solid rgba(79, 70, 229, 0.3); outline-offset: 2px; }
+
+  &--active {
+    border-color: #c7d2fe;
+    color: #312e81;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(49, 46, 129, 0.08);
+
+    > .material-symbols-outlined { color: #fff; background: #4338ca; }
+    small { color: #6366f1; }
+  }
+}

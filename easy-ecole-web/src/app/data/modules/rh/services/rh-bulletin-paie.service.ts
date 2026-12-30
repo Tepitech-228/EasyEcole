@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { BulletinPaie } from '../models/BulletinPaie.model';
@@ -12,5 +12,14 @@ export class RhBulletinPaieService {
     get(id: string): Observable<BulletinPaie> { return this.httpClient.get<BulletinPaie>(`${this.SERVICE_URL}/${id}`) }
     valider(id: string): Observable<BulletinPaie> { return this.httpClient.patch<BulletinPaie>(`${this.SERVICE_URL}/${id}/valider`, {}) }
     verser(id: string): Observable<BulletinPaie> { return this.httpClient.patch<BulletinPaie>(`${this.SERVICE_URL}/${id}/verser`, {}) }
-    getByPeriode(periodeId: string): Observable<BulletinPaie[]> { return this.httpClient.get<BulletinPaie[]>(`${this.SERVICE_URL}?periodeId=${periodeId}`) }
+    getByPeriode(
+        periodeId: string,
+        population?: 'personnel' | 'enseignants',
+        includeDetails = false
+    ): Observable<BulletinPaie[]> {
+        let params = new HttpParams().set('periodeId', periodeId);
+        if (population) params = params.set('population', population);
+        if (includeDetails) params = params.set('details', 'true');
+        return this.httpClient.get<BulletinPaie[]>(this.SERVICE_URL, { params });
+    }
 }

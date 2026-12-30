@@ -83,6 +83,41 @@ main.hideMenu {
     }
 }
 
+main.terminal-kiosk {
+    width: 100%;
+
+    #left {
+        display: none !important;
+    }
+
+    #right {
+        width: 100% !important;
+    }
+
+    #right {
+        height: 100vh;
+        height: 100dvh;
+        overflow-y: auto;
+        background: #f3f6fa;
+    }
+
+    #right > nav,
+    #right > div > .easy-school-copyright {
+        display: none !important;
+    }
+
+    #right > div {
+        min-height: 100vh;
+        min-height: 100dvh;
+        padding: 0 !important;
+        background: #f3f6fa;
+    }
+
+    #right > div > .bandeau-paiement {
+        display: none !important;
+    }
+}
+
 .sidebar-search {
     position: relative;
     margin: 0 12px 8px;

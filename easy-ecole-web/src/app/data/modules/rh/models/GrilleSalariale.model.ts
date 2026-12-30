@@ -1,14 +1,11 @@
 export class GrilleSalariale {
-    declare id?: string
-    declare code?: string
-    declare nom?: string
-    declare categorieProfessionnelleId?: string
-    declare categorieProfessionnelle?: any
+    declare id?: number
+    declare categorieId?: number
+    declare posteId?: number | null
     declare echelon?: string
-    declare salaireMinimum?: number
-    declare salaireMaximum?: number
-    declare primeAnciennete?: number
-    declare avantages?: string
+    declare salaireMin?: number
+    declare salaireMax?: number
+    declare anneeVigueur?: number
     declare readonly createdAt?: Date
     declare readonly updatedAt?: Date
 }

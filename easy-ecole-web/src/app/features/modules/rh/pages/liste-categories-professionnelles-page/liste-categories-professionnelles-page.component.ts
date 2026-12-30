@@ -12,7 +12,7 @@ export class ListeCategoriesProfessionnellesPageComponent extends BaseComponentC
   categories: CategorieProfessionnelle[] = [];
   loading: boolean = false;
   showForm: boolean = false;
-  formData: any = { code: '', nom: '', description: '', salaireBase: '', avantages: '' };
+  formData: any = { code: '', libelle: '', description: '' };
 
   constructor(
     private categorieService: RhCategorieProfessionnelleService,
@@ -32,20 +32,18 @@ export class ListeCategoriesProfessionnellesPageComponent extends BaseComponentC
   }
 
   ouvrirFormulaire() {
-    this.formData = { code: '', nom: '', description: '', salaireBase: '', avantages: '' };
+    this.formData = { code: '', libelle: '', description: '' };
     this.showForm = true;
   }
 
   fermerFormulaire() { this.showForm = false; }
 
   creerCategorie() {
-    if (!this.formData.code || !this.formData.nom) return;
+    if (!this.formData.code || !this.formData.libelle) return;
     const item = new CategorieProfessionnelle();
     item.code = this.formData.code;
-    item.nom = this.formData.nom;
+    item.libelle = this.formData.libelle;
     item.description = this.formData.description;
-    item.salaireBase = this.formData.salaireBase ? Number(this.formData.salaireBase) : undefined;
-    item.avantages = this.formData.avantages;
     this.categorieService.create(item).subscribe({
       next: () => { this.fermerFormulaire(); this.getCategories(); },
       error: (err) => console.error(err)

@@ -1,4 +1,6 @@
-<main [ngClass]="[showMenu ? 'showMenu' : 'hideMenu', sidebarCollapsed && !hoverExpanded ? 'collapsed' : '', hoverExpanded ? 'hover-expand' : '']" class="flex justify-end">
+<main [ngClass]="[showMenu ? 'showMenu' : 'hideMenu', sidebarCollapsed && !hoverExpanded ? 'collapsed' : '', hoverExpanded ? 'hover-expand' : '']"
+      [class.terminal-kiosk]="isPointageTerminalRoute"
+      class="flex justify-end">
     <div id="left" (mouseenter)="onSidebarEnter()" (mouseleave)="onSidebarLeave()" class="fixed z-50 left-0 top-0 h-screen bg-primary shadow-md overflow-x-hidden">
         <div class="flex flex-col h-full justify-between overflow-x-hidden overflow-y-auto gap-y-6">
             <div class="flex flex-col gap-y-4">

@@ -41,7 +41,10 @@ jest.mock('../../../modules/parent/models/ParentEnfant', () => ({
 }))
 
 jest.mock('../../../core/helpers/NotificationHelper', () => ({
-  NotificationHelper: { envoyerNotificationMultiples: jest.fn().mockResolvedValue(undefined) },
+  NotificationHelper: {
+    envoyerNotification: jest.fn().mockResolvedValue(undefined),
+    envoyerNotificationMultiples: jest.fn().mockResolvedValue(undefined),
+  },
 }))
 
 jest.mock('../../../core/helpers/EmailSender', () => {
@@ -56,7 +59,10 @@ jest.mock('../../../core/helpers/EmailSender', () => {
 })
 
 jest.mock('../../../modules/auth/models/SiteUtilisateur', () => ({
-  SiteUtilisateur: { findOne: jest.fn() },
+  SiteUtilisateur: { findOne: jest.fn(), findAll: jest.fn().mockResolvedValue([]) },
+}))
+jest.mock('../../../modules/auth/models/Utilisateur', () => ({
+  Utilisateur: { findAll: jest.fn().mockResolvedValue([]) },
 }))
 jest.mock('../../../modules/etablissement/models/Etablissement', () => ({
   Etablissement: { findOne: jest.fn() },
@@ -112,6 +118,9 @@ const { Classe } = require('../../../modules/inscription/models/Classe')
 const { Enseignant } = require('../../../modules/auth/models/Enseignant')
 const { CursusApprenant } = require('../../../modules/inscription/models/CursusApprenant')
 const { SiteUtilisateur } = require('../../../modules/auth/models/SiteUtilisateur')
+const { Utilisateur } = require('../../../modules/auth/models/Utilisateur')
+const { NotificationHelper } = require('../../../core/helpers/NotificationHelper')
+const { mockSender } = require('../../../core/helpers/EmailSender')
 const { Etablissement } = require('../../../modules/etablissement/models/Etablissement')
 const { getSurveillantSiteId } = require('../../../core/helpers/SurveillantSiteScope')
 const { Pointage } = require('../../../modules/inscription/models/Pointage')
@@ -742,6 +751,82 @@ describe('SeanceController.publierEmploiDuTemps', () => {
     expect(res.status).toHaveBeenCalledWith(200)
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       message: "Emploi du temps approuvé et publié automatiquement.",
+    }))
+  })
+
+  it('notifies the site scheduling supervisor in-app and by email after publication', async () => {
+    const transaction = { LOCK: { UPDATE: 'UPDATE' } }
+    const sequelize = DatabaseConnection.getInstance().sequelize as any
+    sequelize.transaction = jest.fn(async (callback: (value: any) => Promise<any>) => callback(transaction))
+    const seance = {
+      id: 3,
+      titre: 'Mathématiques',
+      jourSemaine: '1',
+      salle: 'A101',
+      dateDebut: '2026-12-14',
+      dateFin: '2027-03-15',
+      heureDebut: '08:00:00',
+      heureFin: '10:00:00',
+      description: null,
+      coursId: 7,
+      enseignantId: 8,
+      salleDeClasseId: null,
+      regime: null,
+      creneauId: null,
+      classeGroupeId: null,
+      niveauEtudeId: null,
+      parcoursId: null,
+      anneeAcademiqueId: null,
+      semestreAcademiqueId: null,
+    }
+    const empreinte = createHash('sha256').update(JSON.stringify([seance])).digest('hex')
+    const approval = {
+      id: 12,
+      etablissementId: 3,
+      soumisPar: 10,
+      statut: 'en_attente',
+      empreintePlanning: empreinte,
+      update: jest.fn().mockResolvedValue(undefined),
+    }
+    ;(ApprobationEmploiDuTemps.findByPk as jest.Mock).mockResolvedValue(approval)
+    ;(Seance.findAll as jest.Mock).mockImplementation((options: any) =>
+      Promise.resolve(options.attributes ? [seance] : [])
+    )
+    ;(SiteUtilisateur.findAll as jest.Mock).mockResolvedValue([{ utilisateurId: 10 }])
+    ;(Utilisateur.findAll as jest.Mock).mockResolvedValue([{
+      id: 10,
+      prenoms: 'Seydou',
+      nom: 'Diallo',
+      email: 'sg@example.com',
+    }])
+    const res = mockResponse()
+
+    await SeanceController.approuverEmploiDuTemps(mockRequest({
+      params: { id: '12' },
+      body: {},
+      utilisateurRole: 'institution',
+      utilisateurId: 2,
+      etablissementId: 3,
+    } as any), res)
+
+    expect(NotificationHelper.envoyerNotification).toHaveBeenCalledWith(
+      10,
+      'edt_publie',
+      'Emploi du temps publié',
+      "L'emploi du temps de votre site a été approuvé et publié. Consultez le planning dans le pôle Direction.",
+      '/direction/emplois-du-temps',
+    )
+    expect(mockSender.sendMail).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'sg@example.com',
+      subject: 'ESA ECOLE : emploi du temps publié',
+    }))
+    expect(res.status).toHaveBeenCalledWith(200)
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      notifications: expect.objectContaining({
+        superviseursCibles: 1,
+        superviseursNotifies: 1,
+        emailsSuperviseursEnvoyes: 1,
+      }),
     }))
   })
 

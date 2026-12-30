@@ -9,7 +9,7 @@
   </header>
 
   <nav class="direction-nav" aria-label="Pages de l’espace direction">
-    <a *ngFor="let link of links"
+    <a *ngFor="let link of visibleLinks"
       [routerLink]="link.route"
       [class.active]="page === link.key"
       [attr.aria-current]="page === link.key ? 'page' : null">

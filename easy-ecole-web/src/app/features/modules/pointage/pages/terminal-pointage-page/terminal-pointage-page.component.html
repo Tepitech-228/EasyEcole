@@ -1,4 +1,31 @@
-fait <div class="pointage-page-shell max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+fait <div class="pointage-page-shell">
+  <header class="pointage-kiosk-header" role="banner">
+    <div class="pointage-kiosk-brand">
+      <img src="assets/images/logo-esa.png" alt="ESA">
+      <div>
+        <strong>ESA - ÉCOLE SUPÉRIEURE DES AFFAIRES</strong>
+        <span>PORTAIL ÉTUDIANT - TERMINAL DE POINTAGE</span>
+        <small>Système EasyEcole v3.3</small>
+      </div>
+      <footer class="pointage-kiosk-footer" role="contentinfo">
+        ESA - ÉCOLE SUPÉRIEURE DES AFFAIRES - MODULE EASYECOLE - POINTAGE ÉTUDIANTS : SCOLARITÉ &amp; FINANCE
+      </footer>
+    </div>
+    <div class="pointage-kiosk-academic">
+      <span class="pointage-kiosk-status"
+        [ngClass]="{
+          'is-settled': estDernierPointageEtudiant && statutFinancierDernierPointage === 'solde',
+          'is-ok': estDernierPointageEtudiant && statutFinancierDernierPointage === 'a-jour',
+          'is-late': estDernierPointageEtudiant && statutFinancierDernierPointage === 'non-a-jour'
+        }">
+        {{ estDernierPointageEtudiant
+          ? libelleStatutFinancierDernierPointage
+          : 'Système prêt' }}
+      </span>
+      <small>Année Académique 2025-2026 · Terminal Entrée</small>
+      <time>{{ kioskClock | date:'HH:mm':'Africa/Douala' }}</time>
+    </div>
+  </header>
   <header class="pointage-hero mb-7">
     <div class="pointage-hero-copy">
       <span class="pointage-eyebrow"><span></span> PRÉSENCE · CONTRÔLE D’ACCÈS</span>

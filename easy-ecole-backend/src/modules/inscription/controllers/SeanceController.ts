@@ -268,13 +268,30 @@ export default class SeanceController {
                     commentaire: null,
                     publieLe: maintenant,
                 }, { transaction });
-                return { status: 200 as const, approbationId: approbation.id };
+                return {
+                    status: 200 as const,
+                    approbationId: approbation.id,
+                    soumisPar: Number(approbation.soumisPar),
+                };
             });
             if ('body' in result) return res.status(result.status).json(result.body);
-            let notifications: { enseignantsNotifies: number; etudiantsNotifies: number; parentsNotifies: number } | null = null;
+            let notifications: {
+                enseignantsNotifies: number;
+                etudiantsNotifies: number;
+                parentsNotifies: number;
+                superviseursCibles: number;
+                superviseursNotifies: number;
+                emailsSuperviseursEnvoyes: number;
+                emailsSuperviseursEchoues: number;
+            } | null = null;
             let avertissement: string | undefined;
             try {
-                notifications = await SeanceController.notifierPublicationEmploiDuTemps(etablissementId);
+                notifications = await SeanceController.notifierPublicationEmploiDuTemps(etablissementId, result.soumisPar);
+                if (notifications.superviseursCibles === 0) {
+                    avertissement = "Aucun superviseur général n'est associé à ce site pour recevoir la notification.";
+                } else if (notifications.emailsSuperviseursEchoues > 0) {
+                    avertissement = "L'emploi du temps est publié, mais un ou plusieurs courriels au superviseur général n'ont pas pu être envoyés.";
+                }
             } catch (error) {
                 console.error("[Seance] L'emploi du temps est publié, mais les notifications n'ont pas toutes été envoyées", error);
                 avertissement = "L'emploi du temps est publié, mais une partie des notifications n'a pas pu être envoyée.";
@@ -1380,10 +1397,14 @@ export default class SeanceController {
         });
     }
 
-    private static async notifierPublicationEmploiDuTemps(etablissementId: number): Promise<{
+    private static async notifierPublicationEmploiDuTemps(etablissementId: number, soumisPar?: number): Promise<{
         enseignantsNotifies: number;
         etudiantsNotifies: number;
         parentsNotifies: number;
+        superviseursCibles: number;
+        superviseursNotifies: number;
+        emailsSuperviseursEnvoyes: number;
+        emailsSuperviseursEchoues: number;
     }> {
         const seances = await Seance.findAll({
             where: { etablissementId },
@@ -1458,6 +1479,29 @@ export default class SeanceController {
             })
             : [];
         const parentIds = Array.from(new Set(parents.map(parent => Number(parent.parentUtilisateurId))));
+        const affectations = await SiteUtilisateur.findAll({
+            where: { etablissementId },
+            attributes: ['utilisateurId'],
+        });
+        const superviseurCandidats = Array.from(new Set([
+            ...affectations.map(affectation => Number(affectation.utilisateurId)),
+            ...(soumisPar ? [Number(soumisPar)] : []),
+        ].filter(id => Number.isSafeInteger(id) && id > 0)));
+        const superviseurs = superviseurCandidats.length
+            ? await Utilisateur.findAll({
+                where: {
+                    role: RolesUtilisateur.SUPERVISEUR_GENERAL,
+                    [Op.or]: [
+                        { etablissementId },
+                        { id: { [Op.in]: superviseurCandidats } },
+                    ],
+                },
+                attributes: ['id', 'nom', 'prenoms', 'email'],
+            })
+            : [];
+        let superviseursNotifies = 0;
+        let emailsSuperviseursEnvoyes = 0;
+        let emailsSuperviseursEchoues = 0;
 
         if (enseignantIds.length > 0) {
             await NotificationHelper.envoyerNotificationMultiples(
@@ -1489,10 +1533,51 @@ export default class SeanceController {
                 false
             );
         }
+        const lienDirection = '/direction/emplois-du-temps';
+        const messageSuperviseur = "L'emploi du temps de votre site a été approuvé et publié. Consultez le planning dans le pôle Direction.";
+        const emailSender = EmailSender.getInstance();
+        const frontendUrl = (process.env.FRONTEND_URL || 'https://easyecole.esaecole.com').replace(/\/$/, '');
+        for (const superviseur of superviseurs) {
+            try {
+                await NotificationHelper.envoyerNotification(
+                    Number(superviseur.id),
+                    'edt_publie',
+                    'Emploi du temps publié',
+                    messageSuperviseur,
+                    lienDirection,
+                );
+                superviseursNotifies++;
+            } catch (error) {
+                console.error(`[Seance] Notification de publication non remise au superviseur ${superviseur.id}`, error);
+            }
+
+            if (!superviseur.email || !emailSender.isConfigured()) {
+                emailsSuperviseursEchoues++;
+                console.warn(`[Seance][email] Courriel au superviseur ${superviseur.id} non envoyé : adresse absente ou service non configuré.`);
+                continue;
+            }
+            try {
+                await emailSender.sendMail({
+                    to: superviseur.email,
+                    subject: 'ESA ECOLE : emploi du temps publié',
+                    html: `<p>Bonjour,</p>
+                        <p>${messageSuperviseur}</p>
+                        <p><a href="${frontendUrl}${lienDirection}">Voir l’emploi du temps dans le pôle Direction</a></p>`,
+                });
+                emailsSuperviseursEnvoyes++;
+            } catch (error) {
+                emailsSuperviseursEchoues++;
+                console.error(`[Seance][email] Échec du courriel de publication au superviseur ${superviseur.id}`, error);
+            }
+        }
         return {
             enseignantsNotifies: enseignantIds.length,
             etudiantsNotifies: etudiantIds.length,
             parentsNotifies: parentIds.length,
+            superviseursCibles: superviseurs.length,
+            superviseursNotifies,
+            emailsSuperviseursEnvoyes,
+            emailsSuperviseursEchoues,
         };
     }
 

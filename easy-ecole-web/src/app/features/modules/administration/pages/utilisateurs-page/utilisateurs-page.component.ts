@@ -7,6 +7,7 @@ import { Router } from '@angular/router';
 import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 import { Observable } from 'rxjs';
 import { ExcelService } from 'src/app/data/modules/inscription/services/excel.service';
+import { environment } from 'src/environments/environment';
 
 @Component({
   selector: 'app-utilisateurs-page',
@@ -23,6 +24,7 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
 
   showModal: boolean = false
   editingUser: any = null
+  photoApercu: any = null
   formData: any = {}
   readonly diplomesPrepareOptions = ['BTS', 'LICENCE', 'MASTER']
   selectedPhoto: File | null = null
@@ -105,7 +107,9 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
     const siteId = this.siteFilter ? Number(this.siteFilter) : undefined
     this.utilisateurService.getAll(siteId).subscribe({
       next: (res) => {
-        this.utilisateurs = Array.isArray(res) ? res : []
+        this.utilisateurs = Array.isArray(res)
+          ? res.map(user => ({ ...user, photoLoadFailed: false }))
+          : []
         this.loading = false
       },
       error: () => {
@@ -223,6 +227,26 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
 
   getStatut(user: any): string {
     return user.dateVerificationEmail ? 'Actif' : 'Inactif'
+  }
+
+  photoProfilUrl(photo: string | null | undefined): string {
+    return photo ? `${environment.MEDIAS_PATH.AUTH.PROFILES}${encodeURIComponent(photo)}` : ''
+  }
+
+  photoIndisponible(user: any): void {
+    user.photoLoadFailed = true
+  }
+
+  ouvrirPhotoProfil(user: any): void {
+    if (user.photoDeProfil && !user.photoLoadFailed) this.photoApercu = user
+  }
+
+  fermerPhotoProfil(): void {
+    this.photoApercu = null
+  }
+
+  initialesUtilisateur(user: any): string {
+    return `${user.nom?.charAt(0) || ''}${user.prenoms?.charAt(0) || ''}`.toUpperCase() || '?'
   }
 
   getStatutColor(statut: string): string {

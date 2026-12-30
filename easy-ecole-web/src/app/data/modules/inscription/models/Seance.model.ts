@@ -45,6 +45,7 @@ export interface PlanningEvent {
   enseignant?: Enseignant
   etablissementId?: number
   etablissement?: { id: number, nom: string }
+  publieeLe?: Date | string | null
   pointage?: {
     heureDebutReelle?: string | null
     heureDebutEffective?: string | null

@@ -6,9 +6,21 @@ import { environment } from 'src/environments/environment';
 export interface TauxHoraireEnseignant {
   id: number;
   niveauEtudeId: number;
-  coursId: number;
-  enseignantId: number | null;
+  niveauProfesseur: string;
   tauxHoraire: number;
+}
+
+export interface OptionsTauxHoraireEnseignant {
+  niveaux: Array<{ id: number; libelle: string }>;
+  niveauxProfesseur: string[];
+  enseignantUtilisateurIds: number[];
+  enseignants: Array<{
+    utilisateurId: number;
+    nom: string;
+    prenoms: string;
+    plusHautDiplome: string;
+    nifFourni: boolean;
+  }>;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -21,8 +33,8 @@ export class RhTauxHoraireEnseignantService {
     return this.http.get<TauxHoraireEnseignant[]>(this.url);
   }
 
-  getOptions(): Observable<any> {
-    return this.http.get<any>(`${this.url}/options`);
+  getOptions(): Observable<OptionsTauxHoraireEnseignant> {
+    return this.http.get<OptionsTauxHoraireEnseignant>(`${this.url}/options`);
   }
 
   save(taux: Omit<TauxHoraireEnseignant, 'id'>): Observable<TauxHoraireEnseignant> {

@@ -158,6 +158,8 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
   private static readonly CACHE_TTL_MS = 60000
   private audioCtx: AudioContext | null = null
   private permanenceAnnouncementTimer: number | null = null
+  kioskClock = new Date()
+  private kioskClockTimer: number | null = null
   private static lastPermanenceAnnouncementDate: string | null = null
 
   // Lecteur QR externe « Tovi » (clavier HID) : la carte TAPE les caractères.
@@ -197,6 +199,9 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
     })
     this.verifierAnnoncePermanence()
     this.permanenceAnnouncementTimer = window.setInterval(() => this.verifierAnnoncePermanence(), 15000)
+    this.kioskClockTimer = window.setInterval(() => {
+      this.ngZone.run(() => { this.kioskClock = new Date() })
+    }, 1000)
   }
 
   private chargerConfigurationTerminaux(): void {
@@ -709,6 +714,9 @@ export class TerminalPointagePageComponent extends BaseComponentClass implements
 
   ngOnDestroy(): void {
     this.terminalAttendanceSubscription?.unsubscribe()
+    if (this.kioskClockTimer !== null) {
+      window.clearInterval(this.kioskClockTimer)
+    }
     if (this.permanenceAnnouncementTimer !== null) {
       window.clearInterval(this.permanenceAnnouncementTimer)
     }

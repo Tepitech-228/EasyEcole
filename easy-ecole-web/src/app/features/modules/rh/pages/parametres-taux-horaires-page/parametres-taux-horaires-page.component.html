@@ -1,0 +1,187 @@
+<div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+  <app-header-title
+    title="Paramétrage des taux horaires"
+    subtitle="Configurez les rémunérations horaires du personnel administratif et des professeurs prestataires">
+  </app-header-title>
+
+  <nav class="rate-population-tabs mb-6" role="tablist" aria-label="Population des taux horaires">
+    <button type="button" role="tab" [attr.aria-selected]="population === 'personnel'"
+      [class.rate-population-tab--active]="population === 'personnel'"
+      class="rate-population-tab" (click)="selectionnerPopulation('personnel')">
+      <span class="material-symbols-outlined" aria-hidden="true">groups</span>
+      <span><strong>Personnel administratif</strong><small>Taux normal et heures supplémentaires</small></span>
+    </button>
+    <button type="button" role="tab" [attr.aria-selected]="population === 'enseignants'"
+      [class.rate-population-tab--active]="population === 'enseignants'"
+      class="rate-population-tab" (click)="selectionnerPopulation('enseignants')">
+      <span class="material-symbols-outlined" aria-hidden="true">school</span>
+      <span><strong>Professeurs prestataires</strong><small>Taux par diplôme et niveau de classe</small></span>
+    </button>
+  </nav>
+
+  <section *ngIf="population === 'personnel'" role="tabpanel">
+    <div class="mb-5 rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-800">
+      Le salaire du personnel est calculé à partir du taux horaire normal et des taux des heures supplémentaires validées.
+    </div>
+    <div *ngIf="personnelError" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+      {{ personnelError }}
+    </div>
+    <app-loading-spinner *ngIf="loadingPersonnel"></app-loading-spinner>
+    <section *ngIf="!loadingPersonnel" class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+      <div class="border-b border-gray-100 px-5 py-4">
+        <h2 class="font-semibold text-gray-900">Taux du personnel administratif</h2>
+        <p class="mt-1 text-sm text-gray-500">Les taux sont modifiables individuellement pour chaque employé actif.</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-gray-500">Employé</th>
+              <th class="px-5 py-3 text-right text-xs font-semibold uppercase text-gray-500">Taux horaire normal (XAF)</th>
+              <th class="px-5 py-3 text-right text-xs font-semibold uppercase text-gray-500">Taux supplémentaire (XAF)</th>
+              <th class="px-5 py-3 text-right text-xs font-semibold uppercase text-gray-500">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <tr *ngFor="let employe of employes" class="hover:bg-gray-50">
+              <td class="px-5 py-3">
+                <strong class="block text-sm text-gray-800">{{ nomEmploye(employe) }}</strong>
+                <small class="text-gray-500">{{ employe.matricule || 'Sans matricule' }}</small>
+                <span *ngIf="erreurEmploye(employe.id)" class="mt-1 block text-xs text-red-600" role="alert">{{ erreurEmploye(employe.id) }}</span>
+              </td>
+              <td class="px-5 py-3 text-right">
+                <input [(ngModel)]="employe.tauxHoraireNormal" [ngModelOptions]="{standalone: true}"
+                  type="number" min="0" step="1" [attr.aria-label]="'Taux normal de ' + nomEmploye(employe)"
+                  class="w-40 rounded-lg border border-gray-300 px-3 py-2 text-right text-sm">
+              </td>
+              <td class="px-5 py-3 text-right">
+                <input [(ngModel)]="employe.tauxHoraireSupplementaire" [ngModelOptions]="{standalone: true}"
+                  type="number" min="0" step="1" [attr.aria-label]="'Taux supplémentaire de ' + nomEmploye(employe)"
+                  class="w-40 rounded-lg border border-gray-300 px-3 py-2 text-right text-sm">
+              </td>
+              <td class="px-5 py-3 text-right">
+                <button type="button" [disabled]="tauxPersonnelEnCours(employe.id)"
+                  (click)="enregistrerTauxPersonnel(employe)"
+                  class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+                  {{ tauxPersonnelEnCours(employe.id) ? 'Enregistrement…' : 'Enregistrer' }}
+                </button>
+              </td>
+            </tr>
+            <tr *ngIf="employes.length === 0">
+              <td colspan="4" class="px-5 py-10 text-center text-sm text-gray-500">Aucun employé administratif actif à paramétrer.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+
+  <section *ngIf="population === 'enseignants'" role="tabpanel" class="space-y-6">
+    <div class="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-800">
+      Un taux s’applique à chaque heure de cours pointée selon le plus haut diplôme du professeur et le niveau de la classe.
+      La retenue sur le brut est de 5 % avec NIF et de 20 % sans NIF.
+    </div>
+    <div *ngIf="tauxError" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+      {{ tauxError }}
+    </div>
+    <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h2 class="text-lg font-semibold text-gray-900">Ajouter ou modifier un taux</h2>
+      <form (ngSubmit)="enregistrerTauxEnseignant()" class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+        <label class="text-sm font-medium text-gray-700">
+          Plus haut diplôme du professeur *
+          <input [(ngModel)]="tauxForm.niveauProfesseur" name="niveauProfesseur" list="diplomes-professeurs"
+            maxlength="150" required placeholder="Ex. Master, Doctorat"
+            class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+          <datalist id="diplomes-professeurs">
+            <option *ngFor="let diplome of niveauxProfesseur" [value]="diplome"></option>
+          </datalist>
+        </label>
+        <label class="text-sm font-medium text-gray-700">
+          Niveau de la classe enseignée *
+          <select [(ngModel)]="tauxForm.niveauEtudeId" name="niveauEtudeId" required
+            class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2">
+            <option [ngValue]="null">Choisir un niveau de classe</option>
+            <option *ngFor="let niveau of niveauxEtude" [ngValue]="niveau.id">{{ niveau.libelle }}</option>
+          </select>
+        </label>
+        <label class="text-sm font-medium text-gray-700">
+          Taux horaire (XAF) *
+          <input [(ngModel)]="tauxForm.tauxHoraire" name="tauxHoraire" type="number" min="0.01" step="1" required
+            class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" placeholder="Ex. 10 000">
+        </label>
+        <div class="md:col-span-3">
+          <button type="submit" [disabled]="savingTaux || loadingEnseignants || !niveauxEtude.length"
+            class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">
+            {{ savingTaux ? 'Enregistrement…' : 'Enregistrer le taux' }}
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+      <div class="border-b border-gray-100 px-5 py-4">
+        <h2 class="font-semibold text-gray-900">Barème des taux horaires</h2>
+      </div>
+      <app-loading-spinner *ngIf="loadingEnseignants"></app-loading-spinner>
+      <div *ngIf="!loadingEnseignants" class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-gray-500">Diplôme du professeur</th>
+              <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-gray-500">Niveau de la classe</th>
+              <th class="px-5 py-3 text-right text-xs font-semibold uppercase text-gray-500">Taux horaire</th>
+              <th class="px-5 py-3 text-right text-xs font-semibold uppercase text-gray-500">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <tr *ngFor="let taux of tauxEnseignants">
+              <td class="px-5 py-3 text-sm font-medium text-gray-800">{{ taux.niveauProfesseur }}</td>
+              <td class="px-5 py-3 text-sm text-gray-600">{{ libelleNiveauEtude(taux.niveauEtudeId) }}</td>
+              <td class="px-5 py-3 text-right text-sm font-semibold">{{ taux.tauxHoraire | number:'1.0-2' }} XAF / h</td>
+              <td class="px-5 py-3 text-right">
+                <button type="button" (click)="supprimerTauxEnseignant(taux)" class="text-sm font-medium text-red-600 hover:text-red-800">Supprimer</button>
+              </td>
+            </tr>
+            <tr *ngIf="tauxEnseignants.length === 0">
+              <td colspan="4" class="px-5 py-10 text-center text-sm text-gray-500">Aucun taux de prestation configuré pour le moment.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+      <div class="border-b border-gray-100 px-5 py-4">
+        <h2 class="font-semibold text-gray-900">Professeurs enregistrés dans la base</h2>
+        <p class="mt-1 text-sm text-gray-500">Les noms et diplômes proviennent des profils enseignant reliés au personnel RH actif.</p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-gray-500">Professeur</th>
+              <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-gray-500">Plus haut diplôme</th>
+              <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-gray-500">NIF</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <tr *ngFor="let enseignant of enseignants">
+              <td class="px-5 py-3 text-sm font-medium text-gray-800">{{ nomProfesseur(enseignant) }}</td>
+              <td class="px-5 py-3 text-sm text-gray-600">{{ enseignant.plusHautDiplome || 'Non renseigné' }}</td>
+              <td class="px-5 py-3">
+                <span class="nif-badge" [ngClass]="enseignant.nifFourni ? 'nif-badge--provided' : 'nif-badge--missing'">
+                  {{ enseignant.nifFourni ? 'Fourni' : 'Non fourni' }}
+                </span>
+              </td>
+            </tr>
+            <tr *ngIf="!loadingEnseignants && enseignants.length === 0">
+              <td colspan="3" class="px-5 py-8 text-center text-sm text-gray-500">
+                Aucun professeur relié à un employé RH actif n’a été trouvé.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </section>
+</div>

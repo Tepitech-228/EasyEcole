@@ -22,6 +22,7 @@ import { ListeContratsPageComponent } from './pages/liste-contrats-page/liste-co
 import { PlanningPersonnelPageComponent } from './pages/planning-personnel-page/planning-personnel-page.component';
 import { ListeCategoriesProfessionnellesPageComponent } from './pages/liste-categories-professionnelles-page/liste-categories-professionnelles-page.component';
 import { ListeGrillesSalarialesPageComponent } from './pages/liste-grilles-salariales-page/liste-grilles-salariales-page.component';
+import { ParametresTauxHorairesPageComponent } from './pages/parametres-taux-horaires-page/parametres-taux-horaires-page.component';
 import { ListeHeuresSupplementairesPageComponent } from './pages/liste-heures-supplementaires-page/liste-heures-supplementaires-page.component';
 import { ListePretsPageComponent } from './pages/liste-prets-page/liste-prets-page.component';
 import { ListeRemboursementsPretPageComponent } from './pages/liste-remboursements-pret-page/liste-remboursements-pret-page.component';
@@ -30,7 +31,6 @@ import { ListePrestatairesPageComponent } from './pages/liste-prestataires-page/
 import { IndemnitesPrestatairePageComponent } from './pages/indemnites-prestataire-page/indemnites-prestataire-page.component';
 import { DemandesCongePageComponent } from './pages/demandes-conge-page/demandes-conge-page.component';
 import { SoldesCongePageComponent } from './pages/soldes-conge-page/soldes-conge-page.component';
-import { TauxHorairesEnseignantsPageComponent } from './pages/taux-horaires-enseignants-page/taux-horaires-enseignants-page.component';
 
 @NgModule({
   declarations: [
@@ -53,6 +53,7 @@ import { TauxHorairesEnseignantsPageComponent } from './pages/taux-horaires-ense
     PlanningPersonnelPageComponent,
     ListeCategoriesProfessionnellesPageComponent,
     ListeGrillesSalarialesPageComponent,
+    ParametresTauxHorairesPageComponent,
     ListeHeuresSupplementairesPageComponent,
     ListePretsPageComponent,
     ListeRemboursementsPretPageComponent,
@@ -61,7 +62,6 @@ import { TauxHorairesEnseignantsPageComponent } from './pages/taux-horaires-ense
     IndemnitesPrestatairePageComponent,
     DemandesCongePageComponent,
     SoldesCongePageComponent,
-    TauxHorairesEnseignantsPageComponent,
   ],
   imports: [
     CommonModule,

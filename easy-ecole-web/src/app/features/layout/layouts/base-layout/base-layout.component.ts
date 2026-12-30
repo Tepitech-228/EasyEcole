@@ -51,6 +51,10 @@ export class BaseLayoutComponent extends BaseComponentClass implements OnInit, O
 
   soundEnabled: boolean = true
 
+  get isPointageTerminalRoute(): boolean {
+    return this.router.url.split('?')[0].replace(/\/+$/, '') === '/pointage'
+  }
+
   constructor(
     private panierParcoursChoisiService: PanierParcoursChoisiService,
     private authService: AuthService,

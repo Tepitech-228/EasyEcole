@@ -8,6 +8,7 @@ import { RolesUtilisateur } from 'src/app/data/enums/RolesUtilisateur';
 import { AuthService, SiteUtilisateur } from 'src/app/data/modules/auth/services/auth.service';
 import { ReportingService } from 'src/app/data/modules/reporting/services/reporting.service';
 import { EmploiDuTempsApprobation, SeanceService } from 'src/app/data/modules/inscription/services/seance.service';
+import { PlanningEvent } from 'src/app/data/modules/inscription/models/Seance.model';
 
 type DirectionPageKey = 'accueil' | 'validations' | 'planning' | 'services' | 'rapports' | 'decisions';
 
@@ -113,6 +114,12 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
   get peutDeciderPlanning(): boolean {
     const role = BaseComponentClass.utilisateur.role;
     return role === RolesUtilisateur.INSTITUTION || role === RolesUtilisateur.ADMIN;
+  }
+
+  get visibleLinks(): DirectionLink[] {
+    return BaseComponentClass.utilisateur.role === RolesUtilisateur.SUPERVISEUR_GENERAL
+      ? this.links.filter(link => link.key === 'planning')
+      : this.links;
   }
 
   get pageTitle(): string {
@@ -293,7 +300,7 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
     ).pipe(untilDestroyed(this)).subscribe({
       next: events => {
         if (requestId !== this.planningLoadId) return;
-        this.seancesPubliees = events || [];
+        this.seancesPubliees = (events || []).filter((event: PlanningEvent) => Boolean(event.publieeLe));
         this.seancesPublieesParDate = this.grouperSeancesParDate(this.seancesPubliees, 'date');
         this.loadingPlanning = false;
       },
@@ -314,7 +321,7 @@ export class EspaceDirectionPageComponent extends BaseComponentClass implements 
         this.actionId = null;
         const notifications = result.notifications;
         const bilanNotifications = notifications
-          ? ` Notifications : ${notifications.enseignantsNotifies} enseignant(s), ${notifications.etudiantsNotifies} apprenant(s) et ${notifications.parentsNotifies} parent(s).`
+          ? ` Notifications : ${notifications.enseignantsNotifies} enseignant(s), ${notifications.etudiantsNotifies} apprenant(s), ${notifications.parentsNotifies} parent(s) et ${notifications.superviseursNotifies || 0} SG. Courriels envoyés aux SG : ${notifications.emailsSuperviseursEnvoyes || 0}.`
           : '';
         this.success = `${result.message || 'Emploi du temps approuvé et publié.'}${bilanNotifications}${result.avertissement ? ` ${result.avertissement}` : ''}`;
         this.loadApprobations();

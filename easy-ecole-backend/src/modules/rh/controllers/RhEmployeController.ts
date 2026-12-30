@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
+import { Op } from "sequelize";
 import { RhEmploye } from "../models/RhEmploye";
+import { Utilisateur } from "../../auth/models/Utilisateur";
 
 const CHAMPS_AUTORISES = ['matricule', 'nom', 'prenoms', 'dateEmbauche', 'salaireBase', 'tauxHoraireNormal', 'tauxHoraireSupplementaire', 'niveauProfessionnel', 'qualification', 'grilleSalariale', 'numeroFiscal', 'tauxFiscal', 'numeroCompte', 'banque', 'statut', 'departementId', 'posteId', 'typeContratId', 'utilisateurId'];
 
@@ -11,7 +13,22 @@ export default class RhEmployeController {
   static async getAll(req: Request, res: Response): Promise<Response> {
     try {
       const data = await RhEmploye.findAll({ include: [RhEmploye.associations.poste, RhEmploye.associations.departement, RhEmploye.associations.typeContrat] });
-      return res.status(200).send(data);
+      const utilisateurIds = data.map(employe => Number(employe.utilisateurId));
+      const utilisateurs = utilisateurIds.length
+        ? await Utilisateur.findAll({
+          where: { id: { [Op.in]: utilisateurIds } },
+          attributes: ["id", "nom", "prenoms"]
+        })
+        : [];
+      const utilisateursParId = new Map(utilisateurs.map(utilisateur => [Number(utilisateur.id), utilisateur]));
+      return res.status(200).send(data.map(employe => {
+        const utilisateur = utilisateursParId.get(Number(employe.utilisateurId));
+        return {
+          ...employe.toJSON(),
+          nom: employe.nom || utilisateur?.nom || "",
+          prenoms: employe.prenoms || utilisateur?.prenoms || ""
+        };
+      }));
     } catch (error) {
       console.error(error);
       return res.status(500).json({ success: false, message: 'Erreur interne serveur' });
@@ -53,6 +70,14 @@ export default class RhEmployeController {
   }
 
   static async update(req: Request, res: Response): Promise<Response> {
+    for (const field of ['tauxHoraireNormal', 'tauxHoraireSupplementaire']) {
+      if (req.body[field] === undefined) continue;
+      const value = Number(req.body[field]);
+      if (!Number.isFinite(value) || value < 0) {
+        return res.status(400).json({ success: false, message: "Les taux horaires doivent être des montants positifs ou nuls." });
+      }
+      req.body[field] = value;
+    }
     try {
       const data = await RhEmploye.findByPk(req.params.id);
       if (!data) return res.status(404).json({ success: false, message: "Employé non trouvé" });

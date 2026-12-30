@@ -63,6 +63,31 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     expect(component.sitesPlanning).toEqual([{ id: 3, nom: 'Campus principal' }]);
   });
 
+  it('shows the latest approval status for the selected site', () => {
+    component.rolesValue.isSuperviseurGeneral = true;
+    component.filterSiteId = '3';
+    const seanceService = TestBed.inject(SeanceService);
+    spyOn(seanceService, 'getApprobations').and.returnValue(of({
+      success: true,
+      data: [{
+        id: 12,
+        etablissementId: 3,
+        statut: 'publie' as const,
+        soumisPar: 10,
+        soumisLe: '2026-12-30T10:00:00.000Z',
+        traitePar: 2,
+        traiteLe: '2026-12-30T11:00:00.000Z',
+        commentaire: null,
+        publieLe: '2026-12-30T11:00:00.000Z',
+      }],
+      apercu: [],
+    }));
+
+    component.chargerStatutPublication();
+
+    expect(component.statutPublicationLabel).toBe('Publié');
+  });
+
   it('keeps the selected site and displays only its schedule events', () => {
     const seanceService = TestBed.inject(SeanceService);
     spyOn(seanceService, 'getPlanning').and.returnValue(of([
@@ -96,6 +121,54 @@ describe('ListeEmploisDuTempsPageComponent', () => {
     expect(component.calendarOptions?.events).toEqual([
       jasmine.objectContaining({ title: 'Séance du site sélectionné' }),
     ]);
+  });
+
+  it('stacks overlapping sessions and keeps short sessions compact', () => {
+    const seanceService = TestBed.inject(SeanceService);
+    spyOn(seanceService, 'getPlanning').and.returnValue(of([
+      {
+        id: 'short-event',
+        seanceId: 'short-session',
+        titre: 'Communication et Expression Française',
+        date: '2026-12-30',
+        jourSemaine: '3',
+        heureDebut: new Date(1970, 0, 1, 13, 40),
+        heureFin: new Date(1970, 0, 1, 13, 50),
+        salle: null,
+        etablissementId: 3,
+      },
+      {
+        id: 'long-event-a',
+        seanceId: 'long-session-a',
+        titre: 'Mathématiques A',
+        date: '2026-12-30',
+        jourSemaine: '3',
+        heureDebut: new Date(1970, 0, 1, 14, 0),
+        heureFin: new Date(1970, 0, 1, 15, 0),
+        salle: null,
+        etablissementId: 3,
+      },
+      {
+        id: 'long-event-b',
+        seanceId: 'long-session-b',
+        titre: 'Mathématiques B',
+        date: '2026-12-30',
+        jourSemaine: '3',
+        heureDebut: new Date(1970, 0, 1, 14, 0),
+        heureFin: new Date(1970, 0, 1, 15, 0),
+        salle: null,
+        etablissementId: 3,
+      },
+    ] as PlanningEvent[]));
+
+    component.loadPlanning('2026-12-28', '2027-01-03');
+
+    const events = component.calendarOptions?.events as any[];
+    expect(events.length).toBe(2);
+    expect(events.find(event => event.id === 'short-event').extendedProps.compact).toBe(true);
+    const groupe = events.find(event => event.extendedProps.stackedSessions);
+    expect(groupe.extendedProps.stackedSessions.map((session: any) => session.seanceId))
+      .toEqual(['long-session-a', 'long-session-b']);
   });
 
   it('keeps the selected planning site when the site options are recomputed', () => {

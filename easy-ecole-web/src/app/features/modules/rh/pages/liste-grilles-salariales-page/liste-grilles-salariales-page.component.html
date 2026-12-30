@@ -1,9 +1,25 @@
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
   <app-header-title
-    title="Grilles salariales"
-    subtitle="Gérez les grilles salariales par catégorie professionnelle">
+    title="Grilles de rémunération"
+    subtitle="Gérez les salaires du personnel et les indemnités horaires des professeurs">
   </app-header-title>
 
+  <div class="mb-6 grid grid-cols-1 gap-3 rounded-2xl bg-slate-100 p-2 sm:grid-cols-2" role="tablist" aria-label="Type de rémunération">
+    <button type="button" role="tab" [attr.aria-selected]="activePart === 'salaries'"
+      [class.grille-tab--active]="activePart === 'salaries'" class="grille-tab"
+      (click)="setPart('salaries')">
+      <span class="material-symbols-outlined" aria-hidden="true">groups</span>
+      <span><strong>Salariés</strong><small>Grilles de salaires fixes</small></span>
+    </button>
+    <button type="button" role="tab" [attr.aria-selected]="activePart === 'enseignants'"
+      [class.grille-tab--active]="activePart === 'enseignants'" class="grille-tab"
+      (click)="setPart('enseignants')">
+      <span class="material-symbols-outlined" aria-hidden="true">school</span>
+      <span><strong>Professeurs prestataires</strong><small>Indemnités calculées par heure</small></span>
+    </button>
+  </div>
+
+  <section *ngIf="activePart === 'salaries'" role="tabpanel">
   <div *ngIf="filterCategorieId" class="mb-4">
     <span class="inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium bg-red-50 text-red-700">
       Filtre: {{ getCategorieNom(filterCategorieId) }}
@@ -11,28 +27,28 @@
     </span>
   </div>
 
+  <div *ngIf="grilleError" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+    {{ grilleError }}
+  </div>
+
   <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-6">
-    <div class="flex justify-end">
+    <div class="flex items-center justify-between gap-4">
+      <div>
+        <h2 class="text-lg font-semibold text-slate-900">Grilles salariales du personnel</h2>
+        <p class="mt-1 text-sm text-slate-500">Définies par catégorie professionnelle, échelon et année de vigueur.</p>
+      </div>
       <app-custom-button *ngIf="rolesValue.isRessourcesHumaines || rolesValue.isAdmin || rolesValue.isInstitution" (click)="ouvrirFormulaire()" text="Nouvelle grille" color="primary"></app-custom-button>
     </div>
   </div>
 
   <div *ngIf="showForm" class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-6">
-    <h3 class="text-lg font-semibold text-gray-900 mb-4">Nouvelle grille salariale</h3>
+    <h3 class="text-lg font-semibold text-gray-900 mb-4">Nouvelle grille salariale du personnel</h3>
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
       <div>
-        <label class="block text-xs font-medium text-gray-500 mb-1">Code *</label>
-        <input [(ngModel)]="formData.code" type="text" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" placeholder="GRL-001" />
-      </div>
-      <div>
-        <label class="block text-xs font-medium text-gray-500 mb-1">Nom *</label>
-        <input [(ngModel)]="formData.nom" type="text" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" placeholder="Nom de la grille" />
-      </div>
-      <div>
-        <label class="block text-xs font-medium text-gray-500 mb-1">Catégorie</label>
-        <select [(ngModel)]="formData.categorieProfessionnelleId" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500">
-          <option value="">Sélectionner</option>
-          <option *ngFor="let c of categories" [value]="c.id">{{ c.nom }}</option>
+        <label class="block text-xs font-medium text-gray-500 mb-1">Catégorie professionnelle *</label>
+        <select [(ngModel)]="formData.categorieId" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500">
+          <option value="">Sélectionner une catégorie</option>
+          <option *ngFor="let c of categories" [value]="c.id">{{ c.libelle }}</option>
         </select>
       </div>
       <div>
@@ -40,16 +56,16 @@
         <input [(ngModel)]="formData.echelon" type="text" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" placeholder="E1" />
       </div>
       <div>
-        <label class="block text-xs font-medium text-gray-500 mb-1">Salaire minimum</label>
-        <input [(ngModel)]="formData.salaireMinimum" type="number" step="0.01" min="0" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" placeholder="0" />
+        <label class="block text-xs font-medium text-gray-500 mb-1">Salaire minimum (XAF) *</label>
+        <input [(ngModel)]="formData.salaireMin" type="number" step="0.01" min="0" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" placeholder="0" />
       </div>
       <div>
-        <label class="block text-xs font-medium text-gray-500 mb-1">Salaire maximum</label>
-        <input [(ngModel)]="formData.salaireMaximum" type="number" step="0.01" min="0" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" placeholder="0" />
+        <label class="block text-xs font-medium text-gray-500 mb-1">Salaire maximum (XAF) *</label>
+        <input [(ngModel)]="formData.salaireMax" type="number" step="0.01" min="0" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" placeholder="0" />
       </div>
       <div>
-        <label class="block text-xs font-medium text-gray-500 mb-1">Prime ancienneté</label>
-        <input [(ngModel)]="formData.primeAnciennete" type="number" step="0.01" min="0" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" placeholder="0" />
+        <label class="block text-xs font-medium text-gray-500 mb-1">Année de vigueur *</label>
+        <input [(ngModel)]="formData.anneeVigueur" type="number" min="2000" step="1" class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" />
       </div>
     </div>
     <div class="flex justify-end gap-3 mt-4">
@@ -63,25 +79,21 @@
       <table class="min-w-full divide-y divide-gray-100">
         <thead>
           <tr class="bg-gray-50/50">
-            <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Code</th>
-            <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Nom</th>
             <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Catégorie</th>
             <th class="px-5 py-3.5 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider">Échelon</th>
-            <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Salaire min</th>
-            <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Salaire max</th>
-            <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Prime ancienneté</th>
+                <th class="px-5 py-3.5 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">Année</th>
+                <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Salaire minimum</th>
+                <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Salaire maximum</th>
             <th class="px-5 py-3.5 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-50">
           <tr *ngFor="let g of filteredGrilles; trackBy: trackByFn" class="hover:bg-gray-50/50 transition-colors">
-            <td class="px-5 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{{ g.code }}</td>
-            <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-700">{{ g.nom }}</td>
-            <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-500">{{ getCategorieNom(g.categorieProfessionnelleId) }}</td>
+                <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-700">{{ getCategorieNom(g.categorieId) }}</td>
             <td class="px-5 py-4 whitespace-nowrap text-sm text-gray-500">{{ g.echelon || '-' }}</td>
-            <td class="px-5 py-4 whitespace-nowrap text-right text-sm text-gray-700">{{ g.salaireMinimum != null ? g.salaireMinimum + ' F' : '-' }}</td>
-            <td class="px-5 py-4 whitespace-nowrap text-right text-sm text-gray-700">{{ g.salaireMaximum != null ? g.salaireMaximum + ' F' : '-' }}</td>
-            <td class="px-5 py-4 whitespace-nowrap text-right text-sm text-gray-700">{{ g.primeAnciennete != null ? g.primeAnciennete + ' F' : '-' }}</td>
+                <td class="px-5 py-4 whitespace-nowrap text-center text-sm text-gray-500">{{ g.anneeVigueur || '-' }}</td>
+                <td class="px-5 py-4 whitespace-nowrap text-right text-sm text-gray-700">{{ g.salaireMin != null ? (g.salaireMin | number:'1.0-2') + ' XAF' : '-' }}</td>
+                <td class="px-5 py-4 whitespace-nowrap text-right text-sm text-gray-700">{{ g.salaireMax != null ? (g.salaireMax | number:'1.0-2') + ' XAF' : '-' }}</td>
             <td class="px-5 py-4 whitespace-nowrap text-right">
               <div class="flex items-center justify-end gap-2">
                 <app-custom-button *ngIf="rolesValue.isRessourcesHumaines || rolesValue.isAdmin || rolesValue.isInstitution" (click)="supprimer(g.id)" text="Supprimer" color="primary" [outlined]="true"></app-custom-button>
@@ -97,4 +109,68 @@
       <p class="mt-4 text-sm text-gray-500">Aucune grille salariale</p>
     </div>
   </div>
+  </section>
+
+  <section *ngIf="activePart === 'enseignants'" role="tabpanel" class="space-y-6">
+    <header class="rounded-2xl bg-gradient-to-r from-slate-900 to-indigo-900 p-6 text-white shadow-lg">
+      <p class="text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Professeurs prestataires</p>
+      <h2 class="mt-2 text-2xl font-bold">Indemnités de prestation</h2>
+      <p class="mt-2 max-w-3xl text-sm text-indigo-100">
+        L’indemnité est calculée selon les heures réellement pointées, le plus haut diplôme du professeur et le niveau de la classe enseignée.
+      </p>
+      <div class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div class="rounded-xl border border-white/15 bg-white/10 p-4">
+          <span class="block text-xs font-semibold uppercase tracking-wide text-indigo-100">Avec NIF</span>
+          <strong class="mt-1 block text-2xl">Retenue de 5 %</strong>
+          <span class="text-xs text-indigo-100">du montant brut des prestations</span>
+        </div>
+        <div class="rounded-xl border border-white/15 bg-white/10 p-4">
+          <span class="block text-xs font-semibold uppercase tracking-wide text-indigo-100">Sans NIF</span>
+          <strong class="mt-1 block text-2xl">Retenue de 20 %</strong>
+          <span class="text-xs text-indigo-100">du montant brut des prestations</span>
+        </div>
+      </div>
+    </header>
+
+    <div *ngIf="tauxError" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+      {{ tauxError }}
+    </div>
+
+    <section class="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+      <div class="border-b border-gray-100 px-5 py-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-semibold text-gray-900">Barème des taux horaires</h3>
+            <p class="mt-1 text-sm text-gray-500">Les taux sont déterminés par le diplôme du professeur et le niveau de la classe.</p>
+          </div>
+          <a [routerLink]="['/rh/parametres-taux-horaires']" [queryParams]="{population: 'enseignants'}"
+            class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700">
+            Paramétrer les taux
+          </a>
+        </div>
+      </div>
+      <app-loading-spinner *ngIf="loadingTaux"></app-loading-spinner>
+      <div *ngIf="!loadingTaux" class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+          <thead class="bg-gray-50">
+            <tr>
+              <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-gray-500">Diplôme du professeur</th>
+              <th class="px-5 py-3 text-left text-xs font-semibold uppercase text-gray-500">Niveau de la classe</th>
+              <th class="px-5 py-3 text-right text-xs font-semibold uppercase text-gray-500">Taux horaire</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            <tr *ngFor="let taux of tauxEnseignants" class="hover:bg-gray-50">
+              <td class="px-5 py-3 text-sm font-medium text-gray-800">{{ taux.niveauProfesseur }}</td>
+              <td class="px-5 py-3 text-sm text-gray-600">{{ libelleNiveauEtude(taux.niveauEtudeId) }}</td>
+              <td class="px-5 py-3 text-right text-sm font-semibold text-indigo-700">{{ taux.tauxHoraire | number:'1.0-2' }} XAF / h</td>
+            </tr>
+            <tr *ngIf="tauxEnseignants.length === 0">
+              <td colspan="3" class="px-5 py-10 text-center text-sm text-gray-500">Aucun taux de prestation configuré pour le moment.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </section>
 </div>

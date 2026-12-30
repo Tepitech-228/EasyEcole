@@ -8,7 +8,8 @@ export class RhTauxHoraireEnseignant extends Model<
 > {
   declare id: CreationOptional<number>
   declare niveauEtudeId: number
-  declare coursId: number
+  declare niveauProfesseur: CreationOptional<string | null>
+  declare coursId: CreationOptional<number | null>
   declare enseignantId: CreationOptional<number | null>
   declare tauxHoraire: number
   declare readonly createdAt: CreationOptional<Date>
@@ -18,7 +19,8 @@ export class RhTauxHoraireEnseignant extends Model<
 RhTauxHoraireEnseignant.init({
   id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
   niveauEtudeId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-  coursId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+  niveauProfesseur: { type: DataTypes.STRING(150), allowNull: true },
+  coursId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
   enseignantId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
   tauxHoraire: { type: DataTypes.DECIMAL(12, 2), allowNull: false },
   createdAt: DataTypes.DATE,
@@ -29,6 +31,7 @@ RhTauxHoraireEnseignant.init({
   tableName: MODULE_TABLE_PREFIX + "taux_horaires_enseignants",
   timestamps: true,
   indexes: [
-    { name: "idx_rh_taux_enseignant_cours_niveau", fields: ["enseignantId", "coursId", "niveauEtudeId"] }
+    { name: "idx_rh_taux_enseignant_cours_niveau", fields: ["enseignantId", "coursId", "niveauEtudeId"] },
+    { name: "uq_rh_taux_niveau_diplome", unique: true, fields: ["niveauEtudeId", "niveauProfesseur"] }
   ],
 })

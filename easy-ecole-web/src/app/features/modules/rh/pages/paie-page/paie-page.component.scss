@@ -3,6 +3,66 @@
   animation: fadeInPage 0.35s ease-out;
 }
 
+.paie-population-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.65rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  padding: 0.55rem;
+  background: #f1f5f9;
+
+  > a {
+    display: flex;
+    align-items: center;
+  }
+}
+
+.paie-population-tab {
+  display: flex;
+  min-height: 70px;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  color: #475569;
+  background: transparent;
+  text-align: left;
+  transition: background-color 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+
+  > .material-symbols-outlined {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 0.65rem;
+    background: #e2e8f0;
+  }
+
+  > span:last-child {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  strong { font-size: 0.85rem; }
+  small { color: #64748b; font-size: 0.7rem; }
+  &:hover { background: #fff; }
+  &:focus-visible { outline: 3px solid rgba(79, 70, 229, 0.3); outline-offset: 2px; }
+
+  &--active {
+    border-color: #c7d2fe;
+    color: #312e81;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(49, 46, 129, 0.08);
+
+    > .material-symbols-outlined { color: #fff; background: #4338ca; }
+    small { color: #6366f1; }
+  }
+}
+
 @keyframes fadeInPage {
   from { opacity: 0; transform: translateY(12px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -195,6 +255,8 @@
       text-align: left;
       white-space: nowrap;
     }
+
+    th.text-right { text-align: right; }
   }
 
   tbody {
@@ -382,6 +444,347 @@
 .paie-form-label {
   @apply block text-sm font-medium mb-1.5;
   color: #374151;
+}
+
+.paie-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  color: #1f2937;
+}
+
+.paie-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.paie-toolbar,
+.paie-table-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.paie-toolbar-button,
+.paie-icon-button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.55rem;
+  padding: 0.5rem 0.75rem;
+  color: #334155;
+  background: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+
+  .material-symbols-outlined { font-size: 1rem; }
+  &:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
+  &:disabled { cursor: not-allowed; opacity: 0.5; }
+
+  &--primary {
+    border-color: #234a98;
+    color: #fff;
+    background: #234a98;
+    &:hover:not(:disabled) { background: #193b80; border-color: #193b80; }
+  }
+}
+
+.paie-icon-button { min-height: 32px; font-size: 0.68rem; }
+.paie-icon-button--danger { color: #b91c1c; }
+
+.export-menu {
+  position: relative;
+
+  > summary { list-style: none; }
+  > summary::-webkit-details-marker { display: none; }
+}
+
+.export-menu--disabled { opacity: 0.5; cursor: not-allowed; }
+
+.export-menu-options {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  display: grid;
+  min-width: 180px;
+  gap: 0.2rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.55rem;
+  padding: 0.3rem;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+
+  button { padding: 0.55rem 0.65rem; color: #334155; font-size: 0.72rem; text-align: left; }
+  button:hover:not(:disabled) { background: #f1f5f9; }
+  button:disabled { cursor: not-allowed; opacity: 0.5; }
+}
+
+.period-picker {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.55rem;
+  padding: 0 0.65rem;
+  color: #475569;
+  background: #fff;
+
+  .material-symbols-outlined { font-size: 1.1rem; }
+  select { border: 0; outline: 0; color: #1f2937; background: transparent; font-size: 0.78rem; }
+}
+
+.paie-population-tabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  margin-bottom: 0;
+  border-radius: 0.6rem 0.6rem 0 0;
+  background: #fff;
+}
+
+.paie-population-tab {
+  position: relative;
+  min-height: 58px;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.45rem 0.45rem 0 0;
+  border-bottom: 2px solid #e5e7eb;
+
+  strong { font-size: 0.78rem; }
+  small { font-size: 0.66rem; }
+  &--active { border-color: #234a98; box-shadow: none; }
+}
+
+.population-count {
+  margin-left: auto;
+  border-radius: 9999px;
+  padding: 0.18rem 0.55rem;
+  color: #334155;
+  background: #e8eefb;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.paie-settings-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0 0.7rem;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  .material-symbols-outlined { font-size: 1.05rem; }
+  &:hover { color: #234a98; }
+}
+
+.nif-rule {
+  display: flex;
+  width: auto;
+  max-width: 100%;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  margin: 0;
+  border: 1px solid #f5df8b;
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.75rem;
+  color: #765512;
+  background: #fff7cc;
+  font-size: 0.68rem;
+}
+
+.paie-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.paie-summary-grid--teachers { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+.paie-summary-card {
+  display: flex;
+  min-height: 86px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.65rem;
+  padding: 0.8rem 1rem;
+  background: #fff;
+
+  span { color: #64748b; font-size: 0.73rem; }
+  strong { color: #111827; font-size: clamp(0.9rem, 1.5vw, 1.15rem); font-weight: 700; }
+  small { width: fit-content; border-radius: 9999px; padding: 0.1rem 0.4rem; color: #765512; background: #fff2bd; font-size: 0.62rem; }
+
+  &--net strong { color: #1f3c75; }
+}
+
+.paie-table-card {
+  .paie-table-header {
+    align-items: flex-start;
+    h2 { margin: 0; color: #1f2937; font-size: 1rem; font-weight: 700; }
+    p { margin: 0.2rem 0 0; color: #64748b; font-size: 0.72rem; }
+  }
+}
+
+.paie-table--bulletins {
+  min-width: 1320px;
+
+  thead {
+    color: #334155;
+    background: #f8fafc;
+    th { padding: 0.65rem 0.7rem; font-size: 0.64rem; letter-spacing: 0.02em; }
+  }
+
+  tbody td { padding: 0.7rem; font-size: 0.74rem; }
+  tbody tr:hover { background: #f8fafc; }
+}
+
+.paie-table--bulletins--personnel { min-width: 900px; }
+
+.employee-name { display: block; min-width: 130px; color: #1f2937; font-size: 0.75rem; }
+.employee-subtitle { display: block; margin-top: 0.15rem; color: #64748b; font-size: 0.65rem; }
+
+.prestation-details {
+  display: flex;
+  min-width: 240px;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1rem;
+
+  li { padding-left: 0.1rem; }
+  li > span { display: block; color: #334155; font-size: 0.69rem; }
+  li > small { display: block; margin-top: 0.1rem; color: #64748b; font-size: 0.64rem; white-space: nowrap; }
+}
+
+.nif-badge {
+  display: inline-flex;
+  border-radius: 9999px;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.62rem;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &--provided { color: #166534; background: #dcfce7; }
+  &--missing { color: #991b1b; background: #fee2e2; }
+}
+
+.bulletin-actions {
+  min-width: 120px;
+  > div { margin-top: 0.35rem; }
+  button, a { color: #1f3c75; font-size: 0.65rem; font-weight: 600; }
+  button:hover, a:hover { text-decoration: underline; }
+}
+
+.rate-decimal {
+  display: block;
+  color: #64748b;
+  font-size: 0.62rem;
+}
+
+.teacher-group-total td {
+  padding: 0.45rem 0.7rem !important;
+  color: #765512;
+  background: #fff7cc;
+  font-size: 0.67rem !important;
+  font-weight: 600;
+  text-align: right;
+
+  span { padding: 0 0.35rem; color: #b08a30; }
+}
+
+.management-link {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 0.2rem;
+  margin-bottom: 0.35rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.35rem;
+  padding: 0.25rem 0.4rem;
+  color: #334155;
+  font-size: 0.65rem;
+
+  .material-symbols-outlined { font-size: 0.85rem; }
+  &:hover { border-color: #94a3b8; background: #f8fafc; text-decoration: none !important; }
+}
+
+.paie-badge--brouillon { color: #475569; background: #e2e8f0; &::before { background: #64748b; } }
+
+.paie-error {
+  margin: 0.8rem;
+  border: 1px solid #fecaca;
+  border-radius: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  color: #b91c1c;
+  background: #fef2f2;
+  font-size: 0.75rem;
+}
+
+.legacy-bulletin-warning {
+  margin: 0.8rem;
+  border: 1px solid #f5df8b;
+  border-radius: 0.5rem;
+  padding: 0.7rem 0.85rem;
+  color: #765512;
+  background: #fff7cc;
+  font-size: 0.75rem;
+}
+
+.paie-loading,
+.paie-empty-state {
+  display: flex;
+  min-height: 190px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  color: #64748b;
+  font-size: 0.8rem;
+  text-align: center;
+
+  .material-symbols-outlined { font-size: 2rem; color: #94a3b8; }
+  strong { color: #334155; }
+  p { margin: 0; }
+}
+
+@media (max-width: 900px) {
+  .paie-heading { flex-direction: column; }
+  .paie-population-tabs { grid-template-columns: 1fr 1fr; }
+  .paie-settings-link { min-height: 38px; justify-content: flex-start; }
+  .paie-summary-grid,
+  .paie-summary-grid--teachers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 560px) {
+  .paie-toolbar { width: 100%; }
+  .paie-toolbar-button { flex: 1 1 auto; }
+  .paie-population-tabs { grid-template-columns: 1fr; }
+  .paie-population-tab { border-radius: 0.45rem; }
+  .paie-summary-grid { gap: 0.5rem; }
+  .paie-summary-card { min-height: 75px; padding: 0.65rem; }
+}
+
+@media print {
+  :host { animation: none; }
+  .paie-toolbar, .paie-settings-link, .paie-table-actions, .paie-table-card .paie-table-header,
+  .bulletin-actions, .paie-population-tabs, .nif-rule { display: none !important; }
+  .paie-page { gap: 0.5rem; }
+  .paie-table-card { border: 0; box-shadow: none; }
+  .paie-table-wrapper { overflow: visible; }
+  .paie-table--bulletins { min-width: 1320px; }
 }
 
 /* =============================================
