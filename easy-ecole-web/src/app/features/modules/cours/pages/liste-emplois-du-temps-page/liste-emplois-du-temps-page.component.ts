@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, OnInit, ViewChild } from '@angular/core';
 import { CalendarOptions, EventInput } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
@@ -92,8 +92,6 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
 
   calendarOptions?: CalendarOptions
   @ViewChild('calendar') calendarComponent!: FullCalendarComponent;
-  @ViewChild('planningCalendar', { read: ElementRef }) planningCalendar!: ElementRef<HTMLElement>;
-  private dayColumnMinWidths: Record<string, number> = {};
 
   showNouvelleSeanceModal: boolean = false
   showModificationSeanceModal: boolean = false
@@ -288,13 +286,6 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       headerToolbar: false,
       allDaySlot: false,
       plugins: [dayGridPlugin, interactionPlugin, timeGridPlugin, listPlugin],
-      dayHeaderDidMount: (arg) => this.applyDayColumnWidth(arg.date, arg.el),
-      dayCellDidMount: (arg) => this.applyDayColumnWidth(arg.date, arg.el),
-      eventDidMount: (arg) => {
-        if (!arg.event.start) return;
-        const column = arg.el.closest('.fc-timegrid-col') as HTMLElement | null;
-        this.applyDayColumnWidth(arg.event.start, column || arg.el);
-      },
       dateClick: (arg) => this.handleDateClick(arg),
       eventClick: (arg) => this.handleEventClick(arg),
       locale: 'fr',
@@ -506,74 +497,6 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
       || this.classes.find((classe) => String(classe.id) === String(classeId))
   }
 
-  private getPlanningTimeValue(value: Date | string): string {
-    const serialized = value instanceof Date ? value.toISOString() : String(value)
-    const time = serialized.includes('T') ? serialized.slice(serialized.indexOf('T') + 1) : serialized
-    return time.slice(0, 8)
-  }
-
-  private getPlanningTimeMinutes(value: Date | string): number {
-    const [heures, minutes] = this.getPlanningTimeValue(value).split(':').map(Number)
-    return heures * 60 + minutes
-  }
-
-  private calculerLargeursColonnes(events: PlanningEvent[]): void {
-    const intervallesParJour = new Map<string, Array<{ debut: number, fin: number }>>()
-    events.forEach((event) => {
-      const debut = this.getPlanningTimeMinutes(event.heureDebut)
-      const fin = this.getPlanningTimeMinutes(event.heureFin)
-      if (!Number.isFinite(debut) || !Number.isFinite(fin) || fin <= debut) return
-      const intervalles = intervallesParJour.get(event.date) || []
-      intervalles.push({ debut, fin })
-      intervallesParJour.set(event.date, intervalles)
-    })
-
-    this.dayColumnMinWidths = {}
-    intervallesParJour.forEach((intervalles, date) => {
-      const points: Array<{ minute: number, variation: number }> = []
-      intervalles.forEach((intervalle) => {
-        points.push(
-          { minute: intervalle.debut, variation: 1 },
-          { minute: intervalle.fin, variation: -1 },
-        )
-      })
-      points.sort((a, b) => a.minute - b.minute || a.variation - b.variation)
-      let simultane = 0
-      let nombreMaxSimultane = 0
-      points.forEach((point) => {
-        simultane += point.variation
-        nombreMaxSimultane = Math.max(nombreMaxSimultane, simultane)
-      })
-      this.dayColumnMinWidths[date] = Math.max(200, nombreMaxSimultane * 210)
-    })
-  }
-
-  private applyDayColumnWidth(date: Date, element: HTMLElement): void {
-    const dateKey = date.toISOString().slice(0, 10)
-    const width = this.dayColumnMinWidths[dateKey] || 200
-    const dateElements = this.planningCalendar?.nativeElement
-      .querySelectorAll<HTMLElement>(`[data-date="${dateKey}"]`)
-    if (dateElements?.length) {
-      dateElements.forEach((dateElement) => this.setDayColumnWidth(dateElement, width))
-    } else {
-      this.setDayColumnWidth(element, width)
-    }
-  }
-
-  private applyDayColumnWidthsToView(): void {
-    const cells = this.planningCalendar?.nativeElement
-      .querySelectorAll<HTMLElement>('.fc-col-header-cell[data-date], .fc-timegrid-col[data-date]')
-    cells?.forEach((cell) => {
-      const date = cell.dataset.date
-      this.setDayColumnWidth(cell, (date && this.dayColumnMinWidths[date]) || 200)
-    })
-  }
-
-  private setDayColumnWidth(element: HTMLElement, width: number): void {
-    element.style.minWidth = `${width}px`
-    element.style.width = `${width}px`
-  }
-
   getClasseBadgeLabel(event: any): string {
     const props = event.extendedProps || {}
     if (props.classeLabel) return props.classeLabel
@@ -632,7 +555,6 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
           this.planningEvents = events
           const filteredEvents = events
             .filter((event) => !this.filterSiteId || String(event.etablissementId) === this.filterSiteId)
-          this.calculerLargeursColonnes(filteredEvents)
           const preparedEvents = filteredEvents.map((event: PlanningEvent, index: number) => {
             const title = event.cours?.intitule || event.titre
             const couleur = this.getCouleurMatiere(`${event.cours?.intitule || ''} ${event.titre}`)
@@ -751,7 +673,6 @@ export class ListeEmploisDuTempsPageComponent extends BaseComponentClass impleme
           if (calendarApi) {
             calendarApi.removeAllEvents()
             calendarApi.addEventSource(calendarEvents)
-            this.applyDayColumnWidthsToView()
             calendarApi.updateSize()
           } else if (this.calendarOptions) {
             this.calendarOptions.events = calendarEvents

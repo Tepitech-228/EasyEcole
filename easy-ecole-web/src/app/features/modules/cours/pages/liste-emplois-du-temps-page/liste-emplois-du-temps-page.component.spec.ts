@@ -274,7 +274,6 @@ describe('ListeEmploisDuTempsPageComponent', () => {
       jasmine.objectContaining({ id: 'event-2' }),
       jasmine.objectContaining({ id: 'event-3' }),
     ]);
-    expect((component as any).dayColumnMinWidths['2026-11-20']).toBe(420);
   });
 
   it('loads classes and rooms for the active site', () => {

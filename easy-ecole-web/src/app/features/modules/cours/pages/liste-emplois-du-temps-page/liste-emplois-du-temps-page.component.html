@@ -162,7 +162,7 @@
             </div>
         </ng-container>
     </div>
-    <div #planningCalendar class="mt-8 planning-calendar-scroll" aria-label="Planning hebdomadaire">
+    <div class="mt-8 planning-calendar-scroll" aria-label="Planning hebdomadaire">
         <full-calendar #calendar [options]="calendarOptions" [deepChangeDetection]="true">
             <ng-template #eventContent let-arg>
                 <article *ngIf="!arg.event.extendedProps.stackedSessions?.length; else stackedSessions"

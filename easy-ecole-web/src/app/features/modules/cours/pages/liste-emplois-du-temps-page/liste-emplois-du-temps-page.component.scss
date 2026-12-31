@@ -4,7 +4,7 @@
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   background: #fff;
-  container-type: size;
+  container-type: inline-size;
 }
 
 .planning-event__stack {
@@ -223,19 +223,20 @@
 }
 
 :host ::ng-deep .planning-calendar-scroll .fc {
-  min-width: 1270px;
+  min-width: 0;
+  width: 100%;
   color: #1f2937;
   font-family: inherit;
 }
 
 :host ::ng-deep .planning-calendar-scroll .fc .fc-col-header-cell,
 :host ::ng-deep .planning-calendar-scroll .fc .fc-timegrid-col {
-  min-width: 200px;
+  min-width: 0;
 }
 
 :host ::ng-deep .planning-calendar-scroll .fc .fc-col-header-cell-cushion {
   padding: 12px 8px;
-  color: #334155;
+  color: #fff;
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
@@ -378,7 +379,7 @@
   }
 }
 
-@container (min-width: 360px) and (min-height: 280px) {
+@container (min-width: 360px) {
   .planning-event__stack {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
