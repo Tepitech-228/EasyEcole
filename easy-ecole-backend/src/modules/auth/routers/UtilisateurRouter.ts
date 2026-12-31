@@ -107,6 +107,7 @@ router
     .get('/:id', [Authenticate], UtilisateurController.getUtilisateur)
     /** PUT /auth/utilisateurs/:id — Modifier un utilisateur (admin/institution) */
     .put('/:id', [Authenticate, upload.single("photo"), decodeUpdatePayload], UtilisateurController.adminUpdateUtilisateur)
+    .patch('/:id/activation', [Authenticate], UtilisateurController.modifierActivationCompte)
     /** PUT /auth/utilisateurs/:id/sites — Affecter un utilisateur à un ou plusieurs sites (admin) */
     .put('/:id/sites', [Authenticate], UtilisateurController.affecterSites)
     /** PUT /auth/utilisateurs — Modifier son propre profil */

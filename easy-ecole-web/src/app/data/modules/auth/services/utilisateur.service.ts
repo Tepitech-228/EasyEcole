@@ -44,6 +44,13 @@ export class UtilisateurService {
     return this.httpClient.put(`${this.SERVICE_URL}/${id}`, formData)
   }
 
+  updateAccountActivation(id: string, compteActif: boolean): Observable<{ success: boolean, data: { compteActif: boolean } }> {
+    return this.httpClient.patch<{ success: boolean, data: { compteActif: boolean } }>(
+      `${this.SERVICE_URL}/${encodeURIComponent(id)}/activation`,
+      { compteActif },
+    )
+  }
+
   delete(id: string): Observable<any> {
     return this.httpClient.delete(`${this.SERVICE_URL}/${id}`)
   }

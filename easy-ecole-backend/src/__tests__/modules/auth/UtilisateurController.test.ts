@@ -203,6 +203,48 @@ describe('UtilisateurController.getAllUtilisateurs', () => {
   })
 })
 
+describe('UtilisateurController.modifierActivationCompte', () => {
+  it('désactive le compte et invalide ses sessions actives', async () => {
+    const utilisateur = {
+      id: 21,
+      role: 'apprenant',
+      compteActif: true,
+      tokenVersion: 4,
+      update: jest.fn().mockResolvedValue(undefined),
+    }
+    const req = mockRequest({
+      utilisateurRole: 'admin',
+      utilisateurId: 1,
+      params: { id: '21' },
+      body: { compteActif: false },
+    } as any)
+    const res = mockResponse()
+    ;(Utilisateur.findByPk as jest.Mock).mockResolvedValue(utilisateur)
+
+    await UtilisateurController.modifierActivationCompte(req, res)
+
+    expect(utilisateur.update).toHaveBeenCalledWith({ compteActif: false, tokenVersion: 5 })
+    expect(res.status).toHaveBeenCalledWith(200)
+    expect(res.json).toHaveBeenCalledWith({ success: true, data: { compteActif: false } })
+  })
+
+  it('refuse à une institution de désactiver un compte administrateur', async () => {
+    const req = mockRequest({
+      utilisateurRole: 'institution',
+      utilisateurId: 2,
+      params: { id: '21' },
+      body: { compteActif: false },
+    } as any)
+    const res = mockResponse()
+    ;(Utilisateur.findByPk as jest.Mock).mockResolvedValue({ id: 21, role: 'admin' })
+
+    await UtilisateurController.modifierActivationCompte(req, res)
+
+    expect(res.status).toHaveBeenCalledWith(403)
+    expect(SiteUtilisateur.findAll).not.toHaveBeenCalled()
+  })
+})
+
 describe('UtilisateurController.getUtilisateur', () => {
   it('retourne 200 avec l\'utilisateur connecté', async () => {
     const req = mockRequest({ utilisateurRole: 'apprenant', utilisateurId: 1 } as any)

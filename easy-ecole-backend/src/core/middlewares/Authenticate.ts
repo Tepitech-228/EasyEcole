@@ -32,9 +32,12 @@ export function createAuthenticate(options: { ignoreActiveSite?: boolean } = {})
             if ((decoded as any).kind === 'external_application') {
                 return res.status(403).json({ success: false, message: 'Un jeton partenaire ne peut pas accéder aux routes utilisateurs' })
             }
-            const user = await Utilisateur.findByPk(decoded.id, { attributes: ['tokenVersion'] })
+            const user = await Utilisateur.findByPk(decoded.id, { attributes: ['tokenVersion', 'compteActif'] })
             if (!user || user.tokenVersion !== decoded.tokenVersion) {
                 return res.status(401).json({ success: false, message: 'Token invalide (session expirée)' })
+            }
+            if (user.compteActif === false) {
+                return res.status(403).json({ success: false, message: 'Ce compte est désactivé' })
             }
             req.utilisateurId = decoded.id;
             req.utilisateurIdentifiant = decoded.identifiant;

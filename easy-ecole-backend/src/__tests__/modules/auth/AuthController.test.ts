@@ -128,6 +128,25 @@ describe('AuthController.login', () => {
     expect(res.json).toHaveBeenCalledWith({ message: 'Utilisateur non trouvé' })
   })
 
+  it('refuse la connexion par mot de passe si le compte est désactivé', async () => {
+    const req = mockRequest({ body: { email: 'test@test.com', motDePasse: 'correct' } })
+    const res = mockResponse()
+    ;(Utilisateur.findOne as jest.Mock).mockResolvedValue({
+      id: 1,
+      motDePasse: 'hashed',
+      email: 'test@test.com',
+      identifiant: 'user1',
+      role: 'apprenant',
+      compteActif: false,
+    })
+
+    await AuthController.login(req, res)
+
+    expect(res.status).toHaveBeenCalledWith(403)
+    expect(bcrypt.compareSync).not.toHaveBeenCalled()
+    expect(jwt.sign).not.toHaveBeenCalled()
+  })
+
   it('retourne 400 si mot de passe incorrect', async () => {
     const req = mockRequest({ body: { email: 'test@test.com', motDePasse: 'wrong' } })
     const res = mockResponse()

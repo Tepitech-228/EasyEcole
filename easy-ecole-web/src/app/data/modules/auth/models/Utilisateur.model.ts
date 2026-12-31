@@ -18,6 +18,7 @@ export class Utilisateur {
   declare estPrescripteur?: boolean
   declare photoDeProfil?: string
   declare dateVerificationEmail?: Date
+  declare compteActif?: boolean
 
   declare apprenant?: Apprenant
   declare institution?: Institution

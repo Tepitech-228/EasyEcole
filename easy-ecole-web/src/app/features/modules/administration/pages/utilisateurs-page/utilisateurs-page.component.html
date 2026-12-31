@@ -87,7 +87,7 @@
                 <th class="text-left text-xs font-semibold uppercase text-gray-500">Email</th>
                 <th class="text-left text-xs font-semibold uppercase text-gray-500">Contact</th>
                 <th class="text-left text-xs font-semibold uppercase text-gray-500">Rôle</th>
-                <th class="text-center text-xs font-semibold uppercase text-gray-500">Statut</th>
+                <th class="text-center text-xs font-semibold uppercase text-gray-500">Compte</th>
                 <th *ngIf="!rolesValue.isSurveillant" class="text-right text-xs font-semibold uppercase text-gray-500">Actions</th>
             </tr>
         </thead>
@@ -126,9 +126,12 @@
                     <span [ngClass]="{
                         'user-status': true,
                         'user-status--active': getStatut(u) === 'Actif',
-                        'user-status--inactive': getStatut(u) === 'Inactif'
+                        'user-status--inactive': getStatut(u) === 'Désactivé'
                     }">
                         {{ getStatut(u) }}
+                    </span>
+                    <span class="user-status__email">
+                        {{ u.dateVerificationEmail ? 'Email vérifié' : 'Email non vérifié' }}
                     </span>
                 </td>
                 <td *ngIf="!rolesValue.isSurveillant" class="text-right">
@@ -140,6 +143,16 @@
                         <button type="button" (click)="openPermissions(u)" class="user-action user-action--permissions"
                             [attr.aria-label]="'Gérer les permissions de ' + u.nom + ' ' + u.prenoms" title="Permissions">
                             <span class="material-symbols-outlined" aria-hidden="true">manage_accounts</span>
+                        </button>
+                        <button *ngIf="rolesValue.isAdmin || rolesValue.isInstitution" type="button"
+                            (click)="openActivationModal(u)"
+                            class="user-action user-action--activation"
+                            [ngClass]="u.compteActif === false ? 'user-action--reactivate' : 'user-action--deactivate'"
+                            [attr.aria-label]="(u.compteActif === false ? 'Réactiver' : 'Désactiver') + ' le compte de ' + u.nom + ' ' + u.prenoms"
+                            [title]="u.compteActif === false ? 'Réactiver le compte' : 'Désactiver le compte'">
+                            <span class="material-symbols-outlined" aria-hidden="true">
+                                {{ u.compteActif === false ? 'lock_open' : 'block' }}
+                            </span>
                         </button>
                         <button type="button" (click)="confirmDelete(u)" class="user-action user-action--delete"
                             [attr.aria-label]="'Supprimer ' + u.nom + ' ' + u.prenoms" title="Supprimer">
@@ -666,6 +679,59 @@
                     <span class="material-symbols-outlined" *ngIf="!saving">{{ editingUser ? 'save' : 'person_add' }}</span>
                     <span class="premium-spinner" *ngIf="saving"></span>
                     {{ saving ? 'Enregistrement…' : (editingUser ? 'Enregistrer' : 'Créer le compte') }}
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Confirmation activation / désactivation -->
+<div *ngIf="showActivationModal" class="premium-modal-backdrop">
+    <div class="premium-modal premium-modal--sm">
+        <div class="premium-modal__header" [class.premium-modal__header--danger]="activationTarget?.compteActif !== false">
+            <div class="premium-modal__identity">
+                <span class="premium-modal__icon"
+                    [class.premium-modal__icon--danger]="activationTarget?.compteActif !== false">
+                    <span class="material-symbols-outlined">
+                        {{ activationTarget?.compteActif === false ? 'lock_open' : 'block' }}
+                    </span>
+                </span>
+                <div>
+                    <p class="premium-modal__eyebrow">Gestion du compte</p>
+                    <h3>{{ activationTarget?.compteActif === false ? 'Réactiver le compte' : 'Désactiver le compte' }}</h3>
+                    <p>{{ activationTarget?.compteActif === false
+                        ? 'L’utilisateur pourra de nouveau se connecter.'
+                        : 'L’utilisateur sera déconnecté et ne pourra plus se connecter.' }}</p>
+                </div>
+            </div>
+            <button type="button" class="premium-modal__close" (click)="closeActivationModal()"
+                [disabled]="changingActivation" aria-label="Fermer">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+
+        <div class="premium-modal__body premium-modal__body--compact">
+            <div class="premium-danger-panel">
+                <span class="material-symbols-outlined">person</span>
+                <p>
+                    Confirmer pour
+                    <strong>{{ activationTarget?.nom }} {{ activationTarget?.prenoms }}</strong> ?
+                </p>
+            </div>
+        </div>
+
+        <div class="premium-modal__footer">
+            <div class="premium-modal__actions">
+                <button type="button" (click)="closeActivationModal()" [disabled]="changingActivation"
+                    class="premium-btn premium-btn--ghost">Annuler</button>
+                <button type="button" (click)="confirmActivationChange()" [disabled]="changingActivation"
+                    class="premium-btn"
+                    [ngClass]="activationTarget?.compteActif === false ? 'premium-btn--primary' : 'premium-btn--danger'">
+                    <span class="material-symbols-outlined" *ngIf="!changingActivation">
+                        {{ activationTarget?.compteActif === false ? 'lock_open' : 'block' }}
+                    </span>
+                    <span class="premium-spinner" *ngIf="changingActivation"></span>
+                    {{ changingActivation ? 'Enregistrement…' : (activationTarget?.compteActif === false ? 'Réactiver le compte' : 'Désactiver le compte') }}
                 </button>
             </div>
         </div>

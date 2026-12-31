@@ -106,9 +106,17 @@
   &--inactive { color: #b91c1c; background: #fee2e2; }
 }
 
+.user-status__email {
+  display: block;
+  margin-top: 0.2rem;
+  color: #64748b;
+  font-size: 0.65rem;
+  white-space: nowrap;
+}
+
 .users-table__actions {
   display: grid;
-  grid-template-columns: repeat(3, 1.75rem);
+  grid-template-columns: repeat(4, 1.75rem);
   justify-content: flex-end;
   gap: 0.25rem;
 }
@@ -146,6 +154,16 @@
   &--permissions {
     color: #2563eb;
     &:hover { border-color: #bfdbfe; background: #eff6ff; }
+  }
+
+  &--deactivate {
+    color: #dc2626;
+    &:hover { border-color: #fecaca; background: #fef2f2; }
+  }
+
+  &--reactivate {
+    color: #15803d;
+    &:hover { border-color: #bbf7d0; background: #f0fdf4; }
   }
 
   &--delete {

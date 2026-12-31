@@ -25,6 +25,7 @@ export class Utilisateur extends Model<InferAttributes<Utilisateur>, InferCreati
   declare etablissementId: ForeignKey<Etablissement['id'] | null>
   declare etablissement?: NonAttribute<Etablissement>
   declare dateVerificationEmail: CreationOptional<Date>
+  declare compteActif: CreationOptional<boolean>
   declare deletedAt: CreationOptional<Date | null>
   declare readonly createdAt: CreationOptional<Date>
   declare readonly updatedAt: CreationOptional<Date>
@@ -94,6 +95,7 @@ Utilisateur.init({
   },
   etablissementId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
   dateVerificationEmail: { type: DataTypes.DATE, allowNull: true },
+  compteActif: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
   deletedAt: { type: DataTypes.DATE, allowNull: true },
   createdAt: { type: DataTypes.DATE, allowNull: true },
   updatedAt: DataTypes.DATE,

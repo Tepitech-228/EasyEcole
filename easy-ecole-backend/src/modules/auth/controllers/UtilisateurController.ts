@@ -266,7 +266,7 @@ export default class UtilisateurController {
         }
 
         let options: FindOptions<InferAttributes<Utilisateur>> = {
-            attributes: ['id', 'nom', 'prenoms', 'identifiant', 'email', 'role', 'contact', 'photoDeProfil', 'dateVerificationEmail', 'etablissementId', 'createdAt'],
+            attributes: ['id', 'nom', 'prenoms', 'identifiant', 'email', 'role', 'contact', 'photoDeProfil', 'dateVerificationEmail', 'compteActif', 'etablissementId', 'createdAt'],
             include: [
                 Utilisateur.associations.apprenant,
                 Utilisateur.associations.enseignant,
@@ -337,6 +337,63 @@ export default class UtilisateurController {
             return res.status(200).send(utilisateurs);
         } catch (error) {
             return res.status(500).json({ success: false, message: "Erreur interne du serveur" });
+        }
+    }
+
+    static async modifierActivationCompte(req: Request, res: Response): Promise<Response> {
+        const role = req.utilisateurRole;
+        if (role !== RolesUtilisateur.ADMIN && role !== RolesUtilisateur.INSTITUTION) {
+            return res.status(403).json({ success: false, message: "Réservé à l'administration" });
+        }
+
+        const utilisateurId = Number(req.params.id);
+        const compteActif = req.body?.compteActif;
+        if (!Number.isSafeInteger(utilisateurId) || utilisateurId <= 0 || typeof compteActif !== 'boolean') {
+            return res.status(400).json({ success: false, message: "Identifiant ou état du compte invalide." });
+        }
+        if (!compteActif && utilisateurId === Number(req.utilisateurId)) {
+            return res.status(400).json({ success: false, message: "Vous ne pouvez pas désactiver votre propre compte." });
+        }
+
+        try {
+            const utilisateur = await Utilisateur.findByPk(utilisateurId);
+            if (!utilisateur) {
+                return res.status(404).json({ success: false, message: "Utilisateur non trouvé" });
+            }
+
+            if (role === RolesUtilisateur.INSTITUTION) {
+                if ([RolesUtilisateur.ADMIN, RolesUtilisateur.INSTITUTION].includes(utilisateur.role)) {
+                    return res.status(403).json({ success: false, message: "Une institution ne peut pas modifier l’activation d’un compte administrateur ou institution." });
+                }
+                const affectations = await SiteUtilisateur.findAll({
+                    where: { utilisateurId },
+                    attributes: ['etablissementId'],
+                });
+                const sitesUtilisateur = new Set([
+                    ...affectations.map(affectation => Number(affectation.etablissementId)),
+                    ...(utilisateur.etablissementId ? [Number(utilisateur.etablissementId)] : []),
+                ]);
+                const sitesAccessibles = new Set(await UtilisateurController.sitesAccessibles(req));
+                if (
+                    sitesUtilisateur.size === 0
+                    || [...sitesUtilisateur].some(etablissementId => !sitesAccessibles.has(etablissementId))
+                ) {
+                    return res.status(403).json({ success: false, message: "Vous ne pouvez modifier que les comptes rattachés à vos sites." });
+                }
+            }
+
+            if ((utilisateur.compteActif !== false) === compteActif) {
+                return res.status(200).json({ success: true, data: { compteActif: utilisateur.compteActif !== false } });
+            }
+
+            await utilisateur.update({
+                compteActif,
+                tokenVersion: (Number(utilisateur.tokenVersion) || 0) + 1,
+            });
+            return res.status(200).json({ success: true, data: { compteActif } });
+        } catch (error) {
+            console.error("[Utilisateur] Impossible de modifier l’activation du compte", error);
+            return res.status(500).json({ success: false, message: "L’état du compte n’a pas pu être modifié." });
         }
     }
 

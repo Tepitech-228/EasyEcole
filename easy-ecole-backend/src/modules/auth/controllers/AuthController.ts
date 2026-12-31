@@ -79,6 +79,10 @@ export default class AuthController {
         return res.status(404).json({ message: 'Utilisateur non trouvé' });
       }
 
+      if (utilisateur.compteActif === false) {
+        return res.status(403).json({ message: 'Ce compte est désactivé. Contactez l’administration.' });
+      }
+
       if (bcrypt.compareSync(req.body.motDePasse, utilisateur.motDePasse)) {
         return res.status(200).json({
           otpRequired: false,
@@ -159,6 +163,9 @@ export default class AuthController {
         response,
         req.get("origin") || "",
       );
+      if (result.utilisateur.compteActif === false) {
+        return res.status(403).json({ message: "Ce compte est désactivé. Contactez l’administration." });
+      }
       return res.status(200).json({ token: signToken(result.utilisateur) });
     } catch (error) {
       console.warn("[PASSKEY][CONNEXION][VERIFICATION]", error);

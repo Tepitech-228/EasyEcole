@@ -37,6 +37,9 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
 
   showDeleteModal: boolean = false
   deletingUser: any = null
+  showActivationModal: boolean = false
+  activationTarget: any = null
+  changingActivation: boolean = false
 
   roleKeys = Object.keys(RolesUtilisateur).filter(k => isNaN(Number(k)))
   roleLabels: { [key: string]: string } = {
@@ -172,11 +175,11 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
   }
 
   get activeUsersCount(): number {
-    return this.siteFilteredUtilisateurs.filter(user => Boolean(user.dateVerificationEmail)).length
+    return this.siteFilteredUtilisateurs.filter(user => user.compteActif !== false).length
   }
 
   get inactiveUsersCount(): number {
-    return this.siteFilteredUtilisateurs.length - this.activeUsersCount
+    return this.siteFilteredUtilisateurs.filter(user => user.compteActif === false).length
   }
 
   get filteredUtilisateurs(): any[] {
@@ -226,7 +229,7 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
   }
 
   getStatut(user: any): string {
-    return user.dateVerificationEmail ? 'Actif' : 'Inactif'
+    return user.compteActif === false ? 'Désactivé' : 'Actif'
   }
 
   photoProfilUrl(photo: string | null | undefined): string {
@@ -567,6 +570,42 @@ export class UtilisateursPageComponent extends BaseComponentClass implements OnI
         this.saving = false
         this.closeDeleteModal()
         this.toastService.error(err.error?.message || 'Erreur lors de la suppression')
+      }
+    })
+  }
+
+  openActivationModal(user: any): void {
+    this.activationTarget = user
+    this.showActivationModal = true
+  }
+
+  closeActivationModal(): void {
+    if (this.changingActivation) return
+    this.showActivationModal = false
+    this.activationTarget = null
+  }
+
+  confirmActivationChange(): void {
+    if (!this.activationTarget || this.changingActivation) return
+
+    const user = this.activationTarget
+    const compteActif = user.compteActif === false
+    this.changingActivation = true
+    this.utilisateurService.updateAccountActivation(String(user.id), compteActif).subscribe({
+      next: response => {
+        this.utilisateurs = this.utilisateurs.map(current =>
+          String(current.id) === String(user.id)
+            ? { ...current, compteActif: response.data.compteActif }
+            : current
+        )
+        this.changingActivation = false
+        this.showActivationModal = false
+        this.activationTarget = null
+        this.toastService.success(compteActif ? 'Compte réactivé' : 'Compte désactivé')
+      },
+      error: err => {
+        this.changingActivation = false
+        this.toastService.error(err.error?.message || 'Impossible de modifier l’état du compte')
       }
     })
   }
